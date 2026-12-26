@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moe-run-offline-v23';
+const CACHE_NAME = 'moe-run-offline-v24';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -15,12 +15,42 @@ const PRECACHE_ASSETS = [
   './data/nhatrang-map.json.gz',
   './data/bmt-map.json.gz',
   './assets/bg-gym.png',
+  './assets/gym/goblet_squat_0.jpg',
+  './assets/gym/goblet_squat_1.jpg',
+  './assets/gym/glute_bridge_0.jpg',
+  './assets/gym/glute_bridge_1.jpg',
+  './assets/gym/calf_raise_0.jpg',
+  './assets/gym/calf_raise_1.jpg',
+  './assets/gym/dead_bug_0.jpg',
+  './assets/gym/dead_bug_1.jpg',
+  './assets/gym/push_up_0.jpg',
+  './assets/gym/push_up_1.jpg',
+  './assets/gym/back_squat_0.jpg',
+  './assets/gym/back_squat_1.jpg',
+  './assets/gym/rdl_0.jpg',
+  './assets/gym/rdl_1.jpg',
+  './assets/gym/split_squat_0.jpg',
+  './assets/gym/split_squat_1.jpg',
+  './assets/gym/barbell_row_0.jpg',
+  './assets/gym/barbell_row_1.jpg',
+  './assets/gym/side_plank_0.jpg',
+  './assets/gym/side_plank_1.jpg',
+  './assets/gym/deadlift_0.jpg',
+  './assets/gym/deadlift_1.jpg',
+  './assets/gym/single_leg_rdl_0.jpg',
+  './assets/gym/single_leg_rdl_1.jpg',
+  './assets/gym/pogo_jump_0.jpg',
+  './assets/gym/pogo_jump_1.jpg',
+  './assets/gym/box_jump_0.jpg',
+  './assets/gym/box_jump_1.jpg',
+  './assets/gym/leg_raise_0.jpg',
+  './assets/gym/leg_raise_1.jpg',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];
 
-const STATIC_CACHE_FIRST_RE = /\.(png|svg|ico|json|gz|webmanifest)$/i;
+const STATIC_CACHE_FIRST_RE = /\.(png|jpg|jpeg|svg|ico|json|gz|webmanifest)$/i;
 
 function fetchWithTimeout(req, ms = 2500) {
   if (typeof AbortController === 'undefined') return fetch(req);

@@ -1499,6 +1499,16 @@ export const GYM_PROGRAMS = [
   },
 ];
 
+export function getExercisePhotos(animKey = 'goblet_squat') {
+  const valid = new Set([
+    'goblet_squat', 'glute_bridge', 'calf_raise', 'dead_bug', 'push_up',
+    'back_squat', 'rdl', 'split_squat', 'barbell_row', 'side_plank',
+    'deadlift', 'single_leg_rdl', 'pogo_jump', 'box_jump', 'leg_raise',
+  ]);
+  const key = valid.has(animKey) ? animKey : 'goblet_squat';
+  return [`./assets/gym/${key}_0.jpg`, `./assets/gym/${key}_1.jpg`];
+}
+
 export function recommendGymProgram(profile = {}) {
   const { bmi } = calculateBMI(profile.weightKg, profile.heightCm);
   const lv = RUNNING_LEVELS.find((l) => l.id === profile.levelId) || RUNNING_LEVELS[1];

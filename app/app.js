@@ -21,6 +21,7 @@ import {
   classifyRunnerLevel,
   GYM_PROGRAMS,
   GYM_SCIENCE_PILLARS,
+  getExercisePhotos,
   calculateNutritionAndStrengthTargets,
   computeSuggestedGymLoad,
   recommendGymProgram,
@@ -212,9 +213,16 @@ const el = {
   gymNote: $('gym-note'),
   gymStageTitle: $('gym-stage-title'),
   gymStageTempo: $('gym-stage-tempo'),
+  btnGymMode: $('btn-gym-mode'),
   btnGymPlay: $('btn-gym-play'),
   btnGymSpeed: $('btn-gym-speed'),
   btnGymAngle: $('btn-gym-angle'),
+  gymPhotoStage: $('gym-photo-stage'),
+  gymPhoto0: $('gym-photo-0'),
+  gymPhoto1: $('gym-photo-1'),
+  gymPhotoPhase: $('gym-photo-phase'),
+  btnGymFrame0: $('btn-gym-frame-0'),
+  btnGymFrame1: $('btn-gym-frame-1'),
   gymCanvas: $('gym-canvas'),
   gymMuscleMap: $('gym-muscle-map'),
   gymMuscleTags: $('gym-muscle-tags'),
@@ -340,6 +348,11 @@ let planState = loadPlanProgress();
 let gymState = loadGymProgress();
 let selectedGymExId = null;
 let gymMuscleFilterMode = 'all';
+let gymVisualMode = 'photo'; // 'photo' | '3d'
+let gymPhotoPlaying = true;
+let gymPhotoFrame = 0;
+let gymPhotoSpeed = 1;
+let gymPhotoTimer = null;
 let gymPlayer = null;
 let gymTimerId = null;
 let gymTimerEndMs = 0;
@@ -805,20 +818,24 @@ function showTab(tab) {
     btn.setAttribute('aria-selected', String(active));
   }
   if (tab === 'run') {
-    gymPlayer?.stop();
+    stopGymPlayback();
     map.resize();
   } else if (tab === 'gym') {
     renderGymView();
-    gymPlayer?.resize();
-    gymPlayer?.start();
+    if (gymVisualMode === '3d') {
+      gymPlayer?.resize();
+      gymPlayer?.start();
+    } else {
+      startGymPhotoLoop();
+    }
   } else if (tab === 'plan') {
-    gymPlayer?.stop();
+    stopGymPlayback();
     renderPlanView();
   } else if (tab === 'analytics') {
-    gymPlayer?.stop();
+    stopGymPlayback();
     renderAnalytics();
   } else if (tab === 'history') {
-    gymPlayer?.stop();
+    stopGymPlayback();
     renderHistory();
   }
 }
@@ -1005,16 +1022,67 @@ function renderPlanView() {
   renderGymView();
 }
 
-function syncGymStageControls() {
-  if (!gymPlayer) return;
-  const st = gymPlayer.getState();
-  if (el.btnGymPlay) {
-    el.btnGymPlay.textContent = st.playing ? '⏸' : '▶';
-    el.btnGymPlay.classList.toggle('active', st.playing);
-    el.btnGymPlay.setAttribute('aria-pressed', String(st.playing));
+function applyGymPhotoFrame(frameIdx = 0) {
+  gymPhotoFrame = frameIdx ? 1 : 0;
+  el.gymPhoto0?.classList.toggle('active', gymPhotoFrame === 0);
+  el.gymPhoto1?.classList.toggle('active', gymPhotoFrame === 1);
+  el.btnGymFrame0?.classList.toggle('active', gymPhotoFrame === 0);
+  el.btnGymFrame1?.classList.toggle('active', gymPhotoFrame === 1);
+  if (el.gymPhotoPhase) {
+    el.gymPhotoPhase.textContent = gymPhotoFrame === 0
+      ? 'TƯ THẾ 1/2 · BẮT ĐẦU'
+      : 'TƯ THẾ 2/2 · ĐỈNH ĐỘNG TÁC';
   }
-  if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${st.speed}x`;
-  if (el.btnGymAngle) el.btnGymAngle.textContent = st.angleLabel;
+}
+
+function stopGymPhotoLoop() {
+  if (gymPhotoTimer !== null) {
+    clearInterval(gymPhotoTimer);
+    gymPhotoTimer = null;
+  }
+}
+
+function startGymPhotoLoop() {
+  stopGymPhotoLoop();
+  if (gymVisualMode !== 'photo' || !gymPhotoPlaying || currentTab !== 'gym') return;
+  const intervalMs = Math.round(1350 / (gymPhotoSpeed || 1));
+  gymPhotoTimer = setInterval(() => {
+    applyGymPhotoFrame(gymPhotoFrame === 0 ? 1 : 0);
+  }, intervalMs);
+}
+
+function stopGymPlayback() {
+  stopGymPhotoLoop();
+  gymPlayer?.stop();
+}
+
+function syncGymStageControls() {
+  const is3d = gymVisualMode === '3d';
+  if (el.btnGymMode) {
+    el.btnGymMode.textContent = is3d ? '🧊 3D xoay' : '📸 Ảnh thật';
+    el.btnGymMode.classList.toggle('active', true);
+  }
+  if (el.gymPhotoStage) el.gymPhotoStage.hidden = is3d;
+  if (el.gymCanvas) el.gymCanvas.hidden = !is3d;
+  if (el.btnGymAngle) el.btnGymAngle.hidden = !is3d;
+
+  if (is3d && gymPlayer) {
+    const st = gymPlayer.getState();
+    if (el.btnGymPlay) {
+      el.btnGymPlay.textContent = st.playing ? '⏸' : '▶';
+      el.btnGymPlay.classList.toggle('active', st.playing);
+      el.btnGymPlay.setAttribute('aria-pressed', String(st.playing));
+    }
+    if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${st.speed}x`;
+    if (el.btnGymAngle) el.btnGymAngle.textContent = st.angleLabel;
+  } else {
+    if (el.btnGymPlay) {
+      el.btnGymPlay.textContent = gymPhotoPlaying ? '⏸' : '▶';
+      el.btnGymPlay.classList.toggle('active', gymPhotoPlaying);
+      el.btnGymPlay.setAttribute('aria-pressed', String(gymPhotoPlaying));
+    }
+    if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${gymPhotoSpeed}x`;
+  }
 }
 
 function matchesMuscleFilter(ex, mode) {
@@ -1162,14 +1230,30 @@ function renderGymStage(ex) {
     el.gymMuscleTags.innerHTML = [...pTags, ...sTags].join('');
   }
   renderGymSetLogger(ex);
-  if (gymPlayer) {
-    gymPlayer.setExercise(ex);
-    if (currentTab === 'gym') {
+  // Real-human exercise photos (free-exercise-db, offline)
+  const [p0, p1] = getExercisePhotos(ex.animKey);
+  if (el.gymPhoto0 && el.gymPhoto0.getAttribute('src') !== p0) {
+    el.gymPhoto0.setAttribute('src', p0);
+    el.gymPhoto0.alt = `${ex.name} — tư thế bắt đầu`;
+  }
+  if (el.gymPhoto1 && el.gymPhoto1.getAttribute('src') !== p1) {
+    el.gymPhoto1.setAttribute('src', p1);
+    el.gymPhoto1.alt = `${ex.name} — tư thế đỉnh động tác`;
+  }
+  applyGymPhotoFrame(0);
+  if (gymPlayer) gymPlayer.setExercise(ex);
+
+  if (gymVisualMode === '3d') {
+    stopGymPhotoLoop();
+    if (currentTab === 'gym' && gymPlayer) {
       gymPlayer.resize();
       gymPlayer.start();
     }
-    syncGymStageControls();
+  } else {
+    gymPlayer?.stop();
+    if (currentTab === 'gym') startGymPhotoLoop();
   }
+  syncGymStageControls();
 }
 
 function renderGymView() {
@@ -1236,9 +1320,14 @@ function renderGymView() {
     main.append(nm, meta);
     const cue = document.createElement('div');
     cue.className = 'gym-item-cue';
-    cue.textContent = `${ex.muscle} — chạm để xem 3D & ghi hiệp`;
+    cue.textContent = `${ex.muscle} — chạm để xem ảnh & ghi hiệp`;
     body.append(main, cue);
-    li.append(cb, body);
+    const thumb = document.createElement('img');
+    thumb.className = 'gym-item-thumb';
+    thumb.loading = 'lazy';
+    thumb.src = getExercisePhotos(ex.animKey)[0];
+    thumb.alt = ex.name;
+    li.append(cb, thumb, body);
     li.addEventListener('click', () => {
       selectedGymExId = ex.id;
       for (const row of el.gymExercises.querySelectorAll('.gym-item')) row.classList.remove('selected');
@@ -1968,15 +2057,56 @@ el.btnGymLogSession?.addEventListener('click', () => {
   el.statusNote.textContent = `Đã ghi nhận buổi Gym #${gymState.sessionsCount} (+120 điểm thể hình)`;
 });
 
+el.btnGymMode?.addEventListener('click', () => {
+  gymVisualMode = gymVisualMode === 'photo' ? '3d' : 'photo';
+  if (gymVisualMode === '3d') {
+    stopGymPhotoLoop();
+    if (currentTab === 'gym' && gymPlayer) {
+      gymPlayer.resize();
+      gymPlayer.start();
+    }
+  } else {
+    gymPlayer?.stop();
+    if (currentTab === 'gym') startGymPhotoLoop();
+  }
+  syncGymStageControls();
+});
+
+el.btnGymFrame0?.addEventListener('click', () => {
+  gymPhotoPlaying = false;
+  stopGymPhotoLoop();
+  applyGymPhotoFrame(0);
+  syncGymStageControls();
+});
+
+el.btnGymFrame1?.addEventListener('click', () => {
+  gymPhotoPlaying = false;
+  stopGymPhotoLoop();
+  applyGymPhotoFrame(1);
+  syncGymStageControls();
+});
+
 el.btnGymPlay?.addEventListener('click', () => {
-  if (!gymPlayer) return;
-  gymPlayer.togglePlay();
+  if (gymVisualMode === '3d') {
+    if (!gymPlayer) return;
+    gymPlayer.togglePlay();
+  } else {
+    gymPhotoPlaying = !gymPhotoPlaying;
+    if (gymPhotoPlaying) startGymPhotoLoop();
+    else stopGymPhotoLoop();
+  }
   syncGymStageControls();
 });
 
 el.btnGymSpeed?.addEventListener('click', () => {
-  if (!gymPlayer) return;
-  gymPlayer.cycleSpeed();
+  if (gymVisualMode === '3d') {
+    if (!gymPlayer) return;
+    gymPlayer.cycleSpeed();
+  } else {
+    const speeds = [0.75, 1, 1.25];
+    gymPhotoSpeed = speeds[(speeds.indexOf(gymPhotoSpeed) + 1) % speeds.length];
+    if (gymPhotoPlaying) startGymPhotoLoop();
+  }
   syncGymStageControls();
 });
 
@@ -2269,10 +2399,13 @@ window.addEventListener('pageshow', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     flushActiveRun();
-    gymPlayer?.stop();
+    stopGymPlayback();
   } else if (document.visibilityState === 'visible') {
     if (tracker.state === 'running') tracker.onWakeFromBackground();
-    if (currentTab === 'gym') gymPlayer?.start();
+    if (currentTab === 'gym') {
+      if (gymVisualMode === '3d') gymPlayer?.start();
+      else startGymPhotoLoop();
+    }
   }
 });
 

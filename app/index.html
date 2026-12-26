@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=23">
+  <link rel="stylesheet" href="./styles.css?v=24">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v23</span>
+            <span id="version-badge" class="badge badge-volt">v24</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
@@ -171,11 +171,11 @@
       </section>
     </main>
 
-    <!-- Tab 2: Dedicated Gym 3D Studio & Anatomical Muscle Map -->
-    <section id="view-gym" class="view view-scroll" aria-label="Hướng dẫn Gym 3D" hidden>
+    <!-- Tab 2: Dedicated Gym Real-Photo & 3D Studio + Anatomical Muscle Map -->
+    <section id="view-gym" class="view view-scroll" aria-label="Hướng dẫn Gym" hidden>
       <article class="glass-card gym-card">
         <div class="card-head">
-          <h2>GYM 3D &amp; BẢN ĐỒ CƠ</h2>
+          <h2>HƯỚNG DẪN GYM &amp; BẢN ĐỒ CƠ</h2>
           <div class="hist-tools">
             <button id="btn-gym-log-session" type="button" class="chip-btn active" title="Ghi nhận hoàn thành 1 buổi Gym để cộng điểm thể hình">+1 Buổi Gym</button>
             <span id="gym-pct-badge" class="badge badge-volt">0%</span>
@@ -198,13 +198,26 @@
               <span id="gym-stage-tempo" class="badge badge-info">Nhịp 2-1-1 (hạ-giữ-lên) · 3×12</span>
             </div>
             <div class="gym-stage-controls">
+              <button id="btn-gym-mode" type="button" class="chip-btn active" title="Chuyển giữa ảnh người thật và mô hình 3D xoay">📸 Ảnh thật</button>
               <button id="btn-gym-play" type="button" class="chip-btn active" aria-pressed="true" title="Tạm dừng / Phát">⏸</button>
               <button id="btn-gym-speed" type="button" class="chip-btn" title="Đổi tốc độ mô phỏng">1x</button>
-              <button id="btn-gym-angle" type="button" class="chip-btn" title="Đổi góc quay 3D">3/4</button>
+              <button id="btn-gym-angle" type="button" class="chip-btn" title="Đổi góc quay 3D" hidden>3/4</button>
             </div>
           </div>
           <div class="gym-stage-grid">
-            <canvas id="gym-canvas" class="gym-canvas" aria-label="Hoạt họa 3D hướng dẫn động tác Gym, kéo để xoay 360 độ"></canvas>
+            <div class="gym-media-wrap">
+              <div id="gym-photo-stage" class="gym-photo-stage" aria-label="Ảnh người thật hướng dẫn 2 tư thế động tác Gym">
+                <img id="gym-photo-0" class="gym-photo-img active" src="./assets/gym/goblet_squat_0.jpg" alt="Tư thế bắt đầu">
+                <img id="gym-photo-1" class="gym-photo-img" src="./assets/gym/goblet_squat_1.jpg" alt="Tư thế đỉnh động tác">
+                <span id="gym-photo-phase" class="gym-photo-phase">TƯ THẾ 1/2 · BẮT ĐẦU</span>
+                <span id="gym-photo-credit" class="gym-photo-credit">Ảnh thật · free-exercise-db</span>
+                <div class="gym-frame-btns">
+                  <button id="btn-gym-frame-0" type="button" class="gym-frame-btn active" title="Xem tư thế bắt đầu">1</button>
+                  <button id="btn-gym-frame-1" type="button" class="gym-frame-btn" title="Xem tư thế đỉnh động tác">2</button>
+                </div>
+              </div>
+              <canvas id="gym-canvas" class="gym-canvas" aria-label="Hoạt họa 3D hướng dẫn động tác Gym, kéo để xoay 360 độ" hidden></canvas>
+            </div>
             <div class="gym-muscle-panel">
               <div id="gym-muscle-map" class="gym-muscle-map"></div>
               <div class="gym-muscle-legend">
@@ -504,7 +517,7 @@
     <!-- Bottom 5-Tab Nav -->
     <nav class="tabbar" aria-label="Chuyển tab">
       <button id="tab-run" class="tab-btn active" type="button" aria-selected="true"><span class="tab-ico" aria-hidden="true">🏃</span>Chạy</button>
-      <button id="tab-gym" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏋️</span>Gym 3D</button>
+      <button id="tab-gym" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏋️</span>Gym</button>
       <button id="tab-plan" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">📋</span>Giáo án</button>
       <button id="tab-analytics" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">📊</span>Phân tích</button>
       <button id="tab-history" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏆</span>Xếp hạng</button>
@@ -677,6 +690,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=23"></script>
+  <script type="module" src="./app.js?v=24"></script>
 </body>
 </html>

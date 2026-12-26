@@ -1758,6 +1758,107 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   align-items: stretch;
 }
 
+.gym-media-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.gym-photo-stage {
+  position: relative;
+  width: 100%;
+  height: 230px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: #0b0e14;
+  overflow: hidden;
+}
+
+.gym-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #0b0e14;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.gym-photo-img.active {
+  opacity: 1;
+}
+
+.gym-photo-phase {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(5, 6, 9, 0.80);
+  border: 1px solid rgba(198, 255, 0, 0.45);
+  color: #c6ff00;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.gym-photo-credit {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  background: rgba(5, 6, 9, 0.72);
+  color: #cbd5e1;
+  font-size: 8.5px;
+  font-weight: 700;
+}
+
+@media (max-width: 520px) {
+  .gym-photo-credit {
+    display: none;
+  }
+}
+
+.gym-frame-btns {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  display: flex;
+  gap: 4px;
+}
+
+.gym-frame-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(5, 6, 9, 0.78);
+  color: #e2e8f0;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.gym-frame-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.gym-item-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  background: #0b0e14;
+  flex-shrink: 0;
+}
+
 .gym-canvas {
   display: block;
   width: 100%;
@@ -2171,8 +2272,9 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
     overflow-y: auto;
   }
 
-  .gym-canvas {
-    height: 310px;
+  .gym-canvas,
+  .gym-photo-stage {
+    height: 320px;
   }
 
   .gym-muscle-svg {

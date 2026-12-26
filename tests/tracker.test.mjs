@@ -41,6 +41,7 @@ import {
   computePhysiqueProfile,
   GYM_PROGRAMS,
   GYM_SCIENCE_PILLARS,
+  getExercisePhotos,
   calculateNutritionAndStrengthTargets,
   computeSuggestedGymLoad,
   recommendGymProgram,
@@ -280,7 +281,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v23'), 'Expected SW cache moe-run-offline-v23');
+  assert.ok(swText.includes('moe-run-offline-v24'), 'Expected SW cache moe-run-offline-v24');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1105,7 +1106,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v23'), 'Expected v23 badge in index.html');
+  assert.ok(html.includes('v24'), 'Expected v24 badge in index.html');
   assert.ok(html.includes('class="rank-details" open'), '10-tier table must be open by default');
   assert.ok(html.includes('class="refs-details" open'), 'Abbreviation glossary must be open by default');
 
@@ -1168,4 +1169,27 @@ test('v23 Firebase Google config, 1-3 month body check-in, goal explanations & G
   assert.ok(calculateNutritionAndStrengthTargets(p2).proteinOptG > calculateNutritionAndStrengthTargets(p1).proteinOptG);
 
   delete globalThis.localStorage;
+});
+
+test('v24 Real-human exercise photos (30 JPEGs from free-exercise-db) bundled offline & precached', () => {
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes('jpg|jpeg'), 'SW STATIC_CACHE_FIRST_RE must cache jpg/jpeg');
+  const seen = new Set();
+  for (const prog of GYM_PROGRAMS) {
+    for (const ex of prog.exercises) {
+      const photos = getExercisePhotos(ex.animKey);
+      assert.equal(photos.length, 2);
+      for (const rel of photos) {
+        seen.add(rel);
+        const full = path.resolve(APP_DIR, rel);
+        assert.ok(fs.existsSync(full), `Missing photo: ${rel}`);
+        const buf = fs.readFileSync(full);
+        assert.ok(buf.length > 5000, `Photo too small: ${rel} (${buf.length} B)`);
+        assert.equal(buf[0], 0xff, `Invalid JPEG byte 0 in ${rel}`);
+        assert.equal(buf[1], 0xd8, `Invalid JPEG byte 1 in ${rel}`);
+        assert.ok(swText.includes(`'${rel}'`), `Photo missing from SW precache: ${rel}`);
+      }
+    }
+  }
+  assert.equal(seen.size, 30);
 });
