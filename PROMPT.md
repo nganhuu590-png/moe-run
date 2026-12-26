@@ -1,20 +1,16 @@
-# Yêu cầu Moe Run `v20` — Bảng Xếp Hạng Thể Hình, Bỏ Giày Chạy Bộ & Sân Khấu 3D Gym + Bản Đồ Cơ
+# Yêu cầu Moe Run `v21` — Xếp Hạng Thể Hình Siêu Cấp, Giải Thích Toàn Bộ Viết Tắt & Đăng Thẳng Lên Web
 
 ## Mục tiêu
-1. **Bỏ hoàn toàn tính năng Giày chạy bộ (`GIÀY CHẠY BỘ`)** và các thành phần thừa:
-   - Xóa sạch HTML, CSS, JS, hàm CRUD giày, dropdown chọn giày khi kết thúc chạy, cột `Giay` trong CSV, và field `shoes`/`shoeName` trong JSON backup & cloud sync.
-   - Tự động xóa khóa cũ `moe_run_shoes_v1` trong `localStorage` qua `migrateLegacyStorage()`.
-2. **Nâng cấp Bảng Xếp Hạng thành Bảng Xếp Hạng Thể Hình (`Physique Leaderboard`)**:
-   - Kết hợp Chạy bộ (km + giờ + Rank 12 Con Giáp 🐭 Chuột → 🐉 RỒNG) + Gym (số bài hoàn thành + số buổi Gym đã log) + điểm thưởng BMI châu Á.
-   - Minh bạch công thức: `physiqueScore = cardioScore + gymScore + bmiBonus`.
-   - Hiển thị 3 bộ lọc xếp hạng trong hộp thoại Tài khoản: `Thể hình` | `Chạy km` | `Gym`.
-   - Bổ sung nút `+1 Buổi Gym` ngay trên thẻ Gym để ghi nhận buổi tập.
-3. **Thay hướng dẫn Gym bằng Sân khấu 3D Biomechanical Animator + Bản đồ cơ giải phẫu Mặt Trước/Sau (`app/gym-visual.js`)**:
-   - Học hỏi kiến trúc trực quan từ các dự án open-source trên GitHub (`d4nieldev/MuscleMap`, `founden-bot/muscle-map`, `HichamELBSI/react-native-body-highlighter`, `DuarteSantos8/openGym`, `wger-project/wger`, `yuhonas/free-exercise-db`).
-   - 100% offline, 0 `node_modules`, 0 phụ thuộc CDN.
-   - Canvas 2D 3D-shaded athletic mannequin có nền sàn phối cảnh 3D, depth-sorting (Painter's algorithm), thiết bị 3D (thanh đòn, bánh tạ, tạ đơn, Plyo Box, thảm), xoay 3 góc camera (`3/4`, `Ngang`, `Trước`), tốc độ (`0.75x`, `1x`, `1.25x`), tạm dừng/phát, nhãn pha hít thở.
-   - Bản đồ cơ SVG Mặt Trước & Mặt Sau tô sáng cơ chính (`#ff2a3c`) và cơ phụ (`#c6ff00`).
-4. **Quy tắc bắt buộc**:
-   - Lưu 100% trên ổ `D:`, 0 `node_modules`.
-   - Nâng `CACHE_NAME` trong `app/sw.js` lên `moe-run-offline-v20` và precache `./gym-visual.js`.
-   - Chạy `node --check` & `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs`, đóng gói `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/`, kiểm tra thực tế trên trình duyệt `390×844`, cập nhật `HANDOFF.md` & `REPORT.md`, commit git và gửi Zalo.
+1. **Đổi bảng xếp hạng sang 10 Bậc Thể Hình Siêu Cấp (`PHYSIQUE_TIERS`)**: từ `🥉 Nhập Môn` → `💪 Sơ Cấp` → `🔥 Trung Cấp` → `⚡ Khá Cứng` → `🛡️ Cao Cấp` → `🦅 Tinh Anh` → `🦁 Mãnh Thú` → `🔱 Chiến Thần` → `👑 Siêu Cấp` → `🐉 Siêu Cấp Thần Thoại`, tính theo Điểm Thể Hình (Chạy bộ + Gym + BMI) kèm dòng giải thích công thức rõ ràng ngay trên thẻ Rank.
+2. **Việt hóa & giải thích ngắn gọn mọi ký hiệu viết tắt**: giải thích dễ hiểu `PACE`, `BMI`, `MET`, `VDOT`, `HIIT`, `SPM`, `CTL`, `ATL`, `TSB`, `ACWR`, `Eddington (E)`, `PR`, `TSS`, `RPE`, `GAP`, `Tempo`, `1RM`, `GPX / TCX / CSV`, và các nhãn tiếng Anh trong giao án / Gym / bảng phân tích.
+3. **Tự động đăng thẳng bản `v21` lên Web Live (Netlify Drop)** sau khi kiểm thử; cập nhật `AGENTS.md` để từ nay mọi bản nâng cấp đều đẩy thẳng lên web luôn.
+
+## Ràng buộc bất biến
+- 100% ổ `D:`, `0 node_modules`, nâng `CACHE_NAME` lên `moe-run-offline-v21`, 100% offline.
+- Tương thích ngược toàn bộ bài test cũ (`ZODIAC_RANKS`, `compareRunSegments`, `predictRaceTimes`, `v13` offline integrity).
+
+## Tiêu chí nghiệm thu
+- `node --check` sạch, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` **100% pass**.
+- `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/` (`BACKSLASH_COUNT=0`).
+- Kiểm tra thực tế `390×844` trên `http://127.0.0.1:8080/` (`0` lỗi console/network) + đăng thẳng lên Netlify Drop lấy link HTTPS live.
+- Cập nhật `HANDOFF.md`, `REPORT.md`, commit git & báo Zalo kèm link web.

@@ -34,7 +34,10 @@ import {
   GITHUB_OPEN_SOURCE_REFS,
   INTERVAL_WORKOUTS,
   ZODIAC_RANKS,
+  PHYSIQUE_TIERS,
+  ABBREVIATION_GLOSSARY,
   computeZodiacRank,
+  computePhysiqueTier,
   computePhysiqueProfile,
   GYM_PROGRAMS,
   recommendGymProgram,
@@ -272,7 +275,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v20'), 'Expected SW cache moe-run-offline-v20');
+  assert.ok(swText.includes('moe-run-offline-v21'), 'Expected SW cache moe-run-offline-v21');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1056,4 +1059,38 @@ test('v20 Physique leaderboard score, 3D Gym animations & dual-view anatomical m
   player.renderFrame(0.8);
   player.destroy();
   assert.ok(drawCount > 500, `Expected substantial 3D draw calls, got ${drawCount}`);
+});
+
+test('v21 Physique Super Tiers (10 ranks) & Vietnamese Abbreviation Glossary', () => {
+  assert.equal(PHYSIQUE_TIERS.length, 10);
+  assert.equal(PHYSIQUE_TIERS[0].name, 'Nhập Môn');
+  assert.equal(PHYSIQUE_TIERS[0].minScore, 0);
+  assert.equal(PHYSIQUE_TIERS[9].name, 'Siêu Cấp Thần Thoại');
+  assert.equal(PHYSIQUE_TIERS[9].emoji, '🐉');
+  assert.equal(PHYSIQUE_TIERS[9].minScore, 30000);
+  for (let i = 1; i < PHYSIQUE_TIERS.length; i++) {
+    assert.ok(PHYSIQUE_TIERS[i].minScore > PHYSIQUE_TIERS[i - 1].minScore);
+  }
+
+  assert.equal(computePhysiqueTier(0).tier.name, 'Nhập Môn');
+  assert.equal(computePhysiqueTier(630).tier.name, 'Trung Cấp');
+  assert.equal(computePhysiqueTier(16500).tier.name, 'Siêu Cấp');
+  const maxTier = computePhysiqueTier(35000);
+  assert.equal(maxTier.tier.name, 'Siêu Cấp Thần Thoại');
+  assert.equal(maxTier.nextTier, null);
+  assert.equal(maxTier.tierProgressPct, 100);
+
+  const ph = computePhysiqueProfile({
+    runs: [{ distanceM: 10_000, durationMs: 3600_000, avgSpeedKmh: 10 }],
+    gymState: { completed: { foundation: { g1: true, g2: true, g3: true, g4: true } }, sessionsCount: 2 },
+    profile: { weightKg: 65, heightCm: 172 },
+  });
+  assert.equal(ph.tier.name, 'Trung Cấp');
+  assert.equal(ph.nextTier.name, 'Khá Cứng');
+  assert.equal(ph.remainingPoints, 800 - 630);
+
+  assert.ok(ABBREVIATION_GLOSSARY.length >= 15);
+  for (const g of ABBREVIATION_GLOSSARY) {
+    assert.ok(g.term && g.meaning && g.meaning.length >= 10);
+  }
 });

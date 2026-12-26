@@ -14,7 +14,8 @@ import {
   SCIENTIFIC_REFERENCES,
   GITHUB_OPEN_SOURCE_REFS,
   INTERVAL_WORKOUTS,
-  ZODIAC_RANKS,
+  PHYSIQUE_TIERS,
+  ABBREVIATION_GLOSSARY,
   computePhysiqueProfile,
   classifyRunnerLevel,
   GYM_PROGRAMS,
@@ -211,6 +212,7 @@ const el = {
   heatResults: $('heat-results'),
   heatNote: $('heat-note'),
   methodsList: $('methods-list'),
+  glossaryList: $('glossary-list'),
   refsList: $('refs-list'),
   ossList: $('oss-list'),
   // Analytics
@@ -243,11 +245,9 @@ const el = {
   rankNextText: $('rank-next-text'),
   syncStatusBadge: $('sync-status-badge'),
   rankPhysiquePills: $('rank-physique-pills'),
-  rankKmLabel: $('rank-km-label'),
-  rankKmProgress: $('rank-km-progress'),
-  rankHrLabel: $('rank-hr-label'),
-  rankHrProgress: $('rank-hr-progress'),
-  zodiacTable: $('zodiac-table'),
+  rankTierLabel: $('rank-tier-label'),
+  rankTierProgress: $('rank-tier-progress'),
+  physiqueTierTable: $('physique-tier-table'),
   histTotalKm: $('hist-total-km'),
   histTotalKcal: $('hist-total-kcal'),
   histCount: $('hist-count'),
@@ -547,11 +547,11 @@ function applyGoalSetupUi() {
   }
   if (el.btnPacerMode) {
     const labels = {
-      off: 'Pacer: Tắt',
-      easy: `Easy ${rec.easyPace}`,
-      tempo: `Tempo ${rec.tempoPace}`,
+      off: 'Dẫn tốc: Tắt',
+      easy: `Nhẹ ${rec.easyPace}`,
+      tempo: `Bền ${rec.tempoPace}`,
     };
-    el.btnPacerMode.textContent = labels[goalConfig.pacerMode] || 'Pacer: Tắt';
+    el.btnPacerMode.textContent = labels[goalConfig.pacerMode] || 'Dẫn tốc: Tắt';
     el.btnPacerMode.classList.toggle('active-pacer', goalConfig.pacerMode !== 'off');
   }
 }
@@ -675,12 +675,12 @@ function renderTelemetry(snap) {
           : 'pacer-pill ghost-even';
     } else {
       if (gState.hasGoal) {
-        const etaStr = gState.etaSec && gState.pct < 100 ? ` · ETA ${formatDuration(gState.etaSec * 1000).slice(3)}` : '';
+        const etaStr = gState.etaSec && gState.pct < 100 ? ` · Còn ~${formatDuration(gState.etaSec * 1000).slice(3)}` : '';
         el.goalLiveText.textContent = `${gState.goal.label} · ${gState.pct}% · ${gState.remainingText}${etaStr}`;
         el.goalProgress.hidden = false;
         el.goalProgress.value = gState.pct;
       } else {
-        el.goalLiveText.textContent = `Dẫn tốc ${goalConfig.pacerMode === 'tempo' ? 'Tempo' : 'Easy'} (${gState.targetKmh} km/h)`;
+        el.goalLiveText.textContent = `Dẫn tốc ${goalConfig.pacerMode === 'tempo' ? 'Bền nhanh' : 'Nhẹ'} (${gState.targetKmh} km/h)`;
         el.goalProgress.hidden = true;
       }
       if (gState.pacerStatus !== 'off') {
@@ -800,6 +800,13 @@ function populateStaticPlanControls() {
     `<div class="method-item"><strong>${m.title}</strong><span>${m.summary}</span></div>`
   ).join('');
 
+  // Plain-Vietnamese abbreviation glossary
+  if (el.glossaryList) {
+    el.glossaryList.innerHTML = ABBREVIATION_GLOSSARY.map((g) =>
+      `<div class="glossary-item"><dt>${g.term}</dt><dd>${g.meaning}</dd></div>`
+    ).join('');
+  }
+
   // 8 references tucked inside <details>
   el.refsList.innerHTML = SCIENTIFIC_REFERENCES.map((r) =>
     `<li><strong>${r.authors} (${r.year})</strong> — ${r.title} <em>${r.venue}</em>.</li>`
@@ -844,14 +851,14 @@ function renderPlanView() {
   const lv = rec.level;
 
   el.bannerLevel.textContent = `CẤP ${lv.rank}`;
-  el.bannerSub.textContent = `Easy ${rec.easyKmh} km/h (${rec.easyPace}) · Tempo ${rec.tempoKmh} km/h (${rec.tempoPace})`;
-  el.vdotBadge.textContent = `VDOT ${rec.vdot}`;
-  el.calcMetBadge.textContent = `${cal.met} MET · ${cal.durationMin}p`;
+  el.bannerSub.textContent = `Chạy nhẹ ${rec.easyKmh} km/h (${rec.easyPace}/km) · Bền nhanh ${rec.tempoKmh} km/h`;
+  el.vdotBadge.textContent = `Thể lực ${rec.vdot} (VDOT)`;
+  el.calcMetBadge.textContent = `Đốt ${cal.met}× nghỉ (MET) · ${cal.durationMin}p`;
 
   el.calcResults.innerHTML = `
-    <div class="kpi-box"><span class="metric-label">CALO ĐỐT</span><strong class="accent-volt">${cal.grossKcal}</strong><small>Net ${cal.netKcal} kcal</small></div>
-    <div class="kpi-box"><span class="metric-label">TỐC ĐỘ CHUẨN</span><strong>${rec.easyKmh}</strong><small>${rec.easyPace}/km · ${lv.sessionsPerWeek}b/t</small></div>
-    <div class="kpi-box"><span class="metric-label">BMI</span><strong>${cal.bmi.bmi}</strong><small>${cal.kcalPerKm} kcal/km</small></div>
+    <div class="kpi-box"><span class="metric-label">CALO ĐỐT</span><strong class="accent-volt">${cal.grossKcal}</strong><small>Thực đốt ${cal.netKcal} kcal</small></div>
+    <div class="kpi-box"><span class="metric-label">TỐC ĐỘ NHẸ</span><strong>${rec.easyKmh}</strong><small>${rec.easyPace}/km · ${lv.sessionsPerWeek} buổi/tuần</small></div>
+    <div class="kpi-box"><span class="metric-label">BMI (CƠ THỂ)</span><strong>${cal.bmi.bmi}</strong><small>${cal.bmi.category}</small></div>
   `;
 
   el.recSpeedNote.className = cal.bmi.bmi >= 27.5 ? 'callout warn' : 'callout ok';
@@ -946,7 +953,11 @@ function renderGymStage(ex) {
     });
   }
   if (el.gymStageTitle) el.gymStageTitle.textContent = ex.name;
-  if (el.gymStageTempo) el.gymStageTempo.textContent = `Tempo ${ex.tempo || '2-1-1'} · ${ex.setsReps}`;
+  if (el.gymStageTempo) {
+    const tempoRaw = ex.tempo || '2-1-1';
+    const tempoTxt = /^\d/.test(tempoRaw) ? `Nhịp ${tempoRaw} (hạ-giữ-lên)` : `Kiểu: ${tempoRaw}`;
+    el.gymStageTempo.textContent = `${tempoTxt} · ${ex.setsReps}`;
+  }
   if (el.gymStageCue) el.gymStageCue.textContent = `💡 Form chuẩn: ${ex.cue}`;
   if (el.gymMuscleMap) {
     el.gymMuscleMap.innerHTML = renderMuscleBodyMapSvg(ex.primaryMuscles || [], ex.secondaryMuscles || []);
@@ -1133,9 +1144,9 @@ function renderHeatFuel() {
       ? 'badge badge-info'
       : 'badge badge-ok';
   el.heatResults.innerHTML = `
-    <div class="kpi-box"><span class="metric-label">PACE AN TOÀN</span><strong class="accent-volt">${hf.adjustedPace}</strong><small>${hf.adjustedSpeedKmh} km/h</small></div>
+    <div class="kpi-box"><span class="metric-label">TỐC ĐỘ AN TOÀN</span><strong class="accent-volt">${hf.adjustedPace}</strong><small>${hf.adjustedSpeedKmh} km/h</small></div>
     <div class="kpi-box"><span class="metric-label">NƯỚC / GIỜ</span><strong>${hf.waterMlPerHr}</strong><small>ml (tổng ${hf.totalWaterMl})</small></div>
-    <div class="kpi-box"><span class="metric-label">CARB / GEL</span><strong>${hf.gelsCount > 0 ? `${hf.gelsCount} gel` : '0'}</strong><small>${hf.totalCarbsG}g · ${hf.sodiumMgPerHr}mg Na</small></div>
+    <div class="kpi-box"><span class="metric-label">TINH BỘT / GEL</span><strong>${hf.gelsCount > 0 ? `${hf.gelsCount} gel` : '0'}</strong><small>${hf.totalCarbsG}g · ${hf.sodiumMgPerHr}mg muối Na</small></div>
   `;
   el.heatNote.className = hf.slowdownPct >= 6 ? 'callout warn' : 'callout ok';
   el.heatNote.textContent = `Điểm sương ${hf.dewPointC}°C (chỉ số nóng ${hf.heatSumF}°F) — chạy ${hf.durationMin}p nên chậm ~${hf.slowdownPct}% để giữ nhịp tim an toàn.`;
@@ -1238,32 +1249,32 @@ function renderRankAndAccount(list = loadHistory()) {
   const acc = loadAccount();
   const syncState = loadSyncState();
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  const curTier = physiqueInfo.tier;
+  const nextTier = physiqueInfo.nextTier;
 
-  if (el.brandRankDot) el.brandRankDot.textContent = physiqueInfo.rank.emoji;
-  if (el.rankEmoji) el.rankEmoji.textContent = physiqueInfo.rank.emoji;
+  if (el.brandRankDot) el.brandRankDot.textContent = curTier.emoji;
+  if (el.rankEmoji) el.rankEmoji.textContent = curTier.emoji;
   if (el.rankTitle) {
-    el.rankTitle.textContent = `${physiqueInfo.rank.name} · Bậc ${physiqueInfo.rank.tier}/12`;
-    el.rankTitle.style.color = physiqueInfo.rank.color;
+    el.rankTitle.textContent = `${curTier.name} · Bậc ${curTier.tier}/10`;
+    el.rankTitle.style.color = curTier.color;
   }
   if (el.rankSummary) {
-    el.rankSummary.textContent = `${physiqueInfo.totalKm.toFixed(2)} km · ${physiqueInfo.totalHours.toFixed(2)} giờ · ${physiqueInfo.physiqueScore} điểm thể hình`;
+    el.rankSummary.textContent = `${physiqueInfo.physiqueScore} điểm thể hình · ${physiqueInfo.totalKm.toFixed(2)} km · ${physiqueInfo.gymSessions} buổi Gym`;
   }
   if (el.rankNextText) {
-    el.rankNextText.textContent = physiqueInfo.nextRank
-      ? `Lên ${physiqueInfo.nextRank.emoji} ${physiqueInfo.nextRank.name}: còn ${physiqueInfo.remainingKm} km & ${physiqueInfo.remainingHours} giờ`
-      : `👑 Đã đạt đỉnh tối thượng ${physiqueInfo.rank.emoji} ${physiqueInfo.rank.name}!`;
+    el.rankNextText.textContent = nextTier
+      ? `Lên ${nextTier.emoji} ${nextTier.name}: cần thêm ${physiqueInfo.remainingPoints.toLocaleString('vi-VN')} điểm thể hình`
+      : `👑 Đã đạt đỉnh tối thượng ${curTier.emoji} ${curTier.name}!`;
   }
   if (el.rankPhysiquePills) {
     el.rankPhysiquePills.innerHTML = `
-      <div class="physique-pill"><span>Thể hình</span><strong>${physiqueInfo.physiqueScore}</strong><small>${physiqueInfo.physiqueTag}</small></div>
+      <div class="physique-pill"><span>Thể hình</span><strong>${physiqueInfo.physiqueScore}đ</strong><small>${physiqueInfo.physiqueTag}</small></div>
       <div class="physique-pill"><span>Gym</span><strong>${physiqueInfo.gymSessions} buổi</strong><small>${physiqueInfo.gymCompletedExercises} bài tick</small></div>
-      <div class="physique-pill"><span>BMI</span><strong>${physiqueInfo.bmi}</strong><small>${physiqueInfo.bmiBonus > 0 ? `+${physiqueInfo.bmiBonus} điểm` : physiqueInfo.bmiCategory}</small></div>
+      <div class="physique-pill"><span>BMI (Cơ thể)</span><strong>${physiqueInfo.bmi}</strong><small>${physiqueInfo.bmiBonus > 0 ? `+${physiqueInfo.bmiBonus} điểm` : physiqueInfo.bmiCategory}</small></div>
     `;
   }
-  if (el.rankKmLabel) el.rankKmLabel.textContent = `Km ${physiqueInfo.kmProgressPct}%`;
-  if (el.rankKmProgress) el.rankKmProgress.value = physiqueInfo.kmProgressPct;
-  if (el.rankHrLabel) el.rankHrLabel.textContent = `Giờ ${physiqueInfo.hourProgressPct}%`;
-  if (el.rankHrProgress) el.rankHrProgress.value = physiqueInfo.hourProgressPct;
+  if (el.rankTierLabel) el.rankTierLabel.textContent = `Điểm ${physiqueInfo.tierProgressPct}%`;
+  if (el.rankTierProgress) el.rankTierProgress.value = physiqueInfo.tierProgressPct;
 
   if (el.syncStatusBadge) {
     if (!acc) {
@@ -1284,14 +1295,14 @@ function renderRankAndAccount(list = loadHistory()) {
     }
   }
 
-  if (el.zodiacTable) {
-    el.zodiacTable.innerHTML =
-      `<div class="tbl-row zodiac-row head"><span></span><span>Con giáp · Bậc</span><span>Km</span><span>Giờ</span></div>` +
-      ZODIAC_RANKS.map((z) => {
-        const isCurrent = z.tier === physiqueInfo.rank.tier;
-        const reached = z.tier <= physiqueInfo.rank.tier;
-        const cls = `tbl-row zodiac-row${isCurrent ? ' current' : ''}${reached ? ' reached' : ''}`;
-        return `<div class="${cls}"><span>${z.emoji}</span><strong>${z.tier}. ${z.name}</strong><span>${z.minKm.toLocaleString('vi-VN')}</span><span>${z.minHours}h</span></div>`;
+  if (el.physiqueTierTable) {
+    el.physiqueTierTable.innerHTML =
+      `<div class="tbl-row tier-row head"><span></span><span>Bậc · Danh hiệu</span><span>Điểm</span></div>` +
+      PHYSIQUE_TIERS.map((t) => {
+        const isCurrent = t.tier === curTier.tier;
+        const reached = t.tier <= curTier.tier;
+        const cls = `tbl-row tier-row${isCurrent ? ' current' : ''}${reached ? ' reached' : ''}`;
+        return `<div class="${cls}"><span>${t.emoji}</span><strong>${t.tier}. ${t.name} <small style="opacity:.68;font-weight:600">· ${t.title}</small></strong><span>${t.minScore.toLocaleString('vi-VN')}đ</span></div>`;
       }).join('');
   }
   return physiqueInfo;
@@ -1379,7 +1390,7 @@ async function openAccountDialog() {
   if (acc) {
     const provLabel = acc.provider === 'google' ? 'Google' : 'Nội bộ offline';
     el.accStatusBox.className = 'callout ok';
-    el.accStatusBox.textContent = `${physiqueInfo.rank.emoji} ${acc.displayName}${acc.email ? ` (${acc.email})` : ''} · ${provLabel} · ${physiqueInfo.physiqueTag} (${physiqueInfo.physiqueScore}đ)`;
+    el.accStatusBox.textContent = `${physiqueInfo.tier.emoji} ${acc.displayName}${acc.email ? ` (${acc.email})` : ''} · ${provLabel} · ${physiqueInfo.tier.name} (${physiqueInfo.physiqueScore}đ)`;
     el.btnSyncNow.hidden = false;
     el.btnSignOut.hidden = false;
     el.accLocalForm.hidden = true;
@@ -1401,9 +1412,9 @@ async function openAccountDialog() {
     bmi: physiqueInfo.bmi,
     physiqueTag: physiqueInfo.physiqueTag,
     score: physiqueInfo.physiqueScore,
-    rankTier: physiqueInfo.rank.tier,
-    rankName: physiqueInfo.rank.name,
-    rankEmoji: physiqueInfo.rank.emoji,
+    rankTier: physiqueInfo.tier.tier,
+    rankName: physiqueInfo.tier.name,
+    rankEmoji: physiqueInfo.tier.emoji,
   };
   lastLbLocalUid = localEntry.uid;
   el.leaderboardList.innerHTML = '';
@@ -1450,7 +1461,7 @@ function renderHistory() {
     })}`;
     const tag = document.createElement('span');
     tag.className = r.demo ? 'badge badge-info' : 'badge badge-ok';
-    tag.textContent = `${r.demo ? 'DEMO' : 'GPS'} · TSS ${r.rTSS || 0}`;
+    tag.textContent = `${r.demo ? 'DEMO' : 'GPS'} · Tải tập ${r.rTSS || 0}`;
     head.append(dt, tag);
 
     const stats = document.createElement('div');
@@ -1553,9 +1564,9 @@ function renderHistory() {
       const meta = document.createElement('div');
       meta.className = 'hist-meta-tags';
       const parts = [];
-      if (r.rpe) parts.push(`RPE ${r.rpe}/10`);
+      if (r.rpe) parts.push(`Độ mệt ${r.rpe}/10`);
       if (r.elevationGainM > 0) parts.push(`↗ +${r.elevationGainM}m`);
-      if (r.gapKmh > 0 && r.elevationGainM > 0) parts.push(`GAP ${r.gapKmh.toFixed(1)}`);
+      if (r.gapKmh > 0 && r.elevationGainM > 0) parts.push(`Quy đổi bằng ${r.gapKmh.toFixed(1)} km/h`);
       meta.textContent = parts.join(' · ');
       li.append(meta);
     }

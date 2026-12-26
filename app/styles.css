@@ -1412,8 +1412,8 @@ progress.goal-progress::-moz-progress-bar {
 
 .diff-bar {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
 }
 
 .diff-chip {
@@ -1490,17 +1490,58 @@ progress.goal-progress::-moz-progress-bar {
 progress.goal-progress.rank-hr-bar::-webkit-progress-value { background: var(--info); }
 progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info); }
 
-.zodiac-table .tbl-row.zodiac-row {
-  grid-template-columns: 28px 1fr 62px 54px;
+.tier-table .tbl-row.tier-row {
+  grid-template-columns: 28px 1fr 68px;
   font-size: 11px;
 }
 
-.zodiac-row.current {
+.tier-row.current {
   border: 1px solid var(--volt);
   background: rgba(198, 255, 0, 0.08);
 }
 
-.zodiac-row.reached strong { color: var(--volt); }
+.tier-row.reached strong { color: var(--volt); }
+
+.rank-formula-note,
+.mini-help-note {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.glossary-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+}
+
+.glossary-item {
+  display: grid;
+  grid-template-columns: 98px 1fr;
+  gap: 7px;
+  align-items: baseline;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.glossary-item dt {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--volt);
+}
+
+.glossary-item dd {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
 
 .dlg-account {
   max-height: 88dvh;

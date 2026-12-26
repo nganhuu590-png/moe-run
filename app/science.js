@@ -208,8 +208,8 @@ export function predictRaceTimes(vdot) {
   const distances = [
     { label: '5K', m: 5000 },
     { label: '10K', m: 10000 },
-    { label: '21.1K (HM)', m: 21097.5 },
-    { label: '42.2K (FM)', m: 42195 },
+    { label: '21.1K (Bán Marathon)', m: 21097.5 },
+    { label: '42.2K (Marathon)', m: 42195 },
   ];
   return distances.map(({ label, m }) => {
     let lo = 10;
@@ -254,19 +254,19 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 7.2,
     defaultTempoKmh: 8.2,
     sessionsPerWeek: 3,
-    focus: 'Run-Walk, làm quen gân khớp.',
+    focus: 'Xen kẽ chạy - đi bộ, làm quen gân khớp.',
     plan: [
-      { id: 'd1', day: 'T2', type: 'RUN-WALK', line: '25p · 3p chạy / 2p đi · 7.2 km/h' },
-      { id: 'd2', day: 'T4', type: 'EASY', line: '25p · chạy nhẹ · 7.0 km/h' },
-      { id: 'd3', day: 'T6', type: 'STRENGTH', line: '20p · Squat / Lunge / Plank' },
-      { id: 'd4', day: 'CN', type: 'LONG', line: '35p · Run-Walk chậm · 6.8 km/h' },
+      { id: 'd1', day: 'T2', type: 'CHẠY-ĐI BỘ', line: '25p · 3p chạy / 2p đi · 7.2 km/h' },
+      { id: 'd2', day: 'T4', type: 'CHẠY NHẸ', line: '25p · chạy nhẹ · 7.0 km/h' },
+      { id: 'd3', day: 'T6', type: 'TẬP CƠ', line: '20p · Squat / Lunge / Plank' },
+      { id: 'd4', day: 'CN', type: 'CHẠY DÀI', line: '35p · chạy-đi chậm · 6.8 km/h' },
     ],
   },
   {
     id: 'beginner_5k',
     rank: 2,
     difficulty: 'Cơ bản',
-    shortDiff: '2·CB',
+    shortDiff: '2·Cơ bản',
     stars: 2,
     requirement: 'Chạy liên tục ≥30p · 5K < 35p',
     name: 'Cấp 2 · Cơ bản 5K',
@@ -279,19 +279,19 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 8.4,
     defaultTempoKmh: 9.8,
     sessionsPerWeek: 4,
-    focus: 'Chạy liên tục 30–45p, nền Lydiard.',
+    focus: 'Chạy liên tục 30–45p, xây nền sức bền.',
     plan: [
-      { id: 'd1', day: 'T2', type: 'EASY', line: '30p · Zone 2 · 8.4 km/h' },
-      { id: 'd2', day: 'T4', type: 'TEMPO', line: '20p · 2×6p bền · 9.8 km/h' },
-      { id: 'd3', day: 'T6', type: 'EASY', line: '25p + 4×15s strides' },
-      { id: 'd4', day: 'CN', type: 'LONG', line: '45p · chậm đều · 8.2 km/h' },
+      { id: 'd1', day: 'T2', type: 'CHẠY NHẸ', line: '30p · vùng nhẹ · 8.4 km/h' },
+      { id: 'd2', day: 'T4', type: 'BỀN NHANH', line: '20p · 2×6p bền · 9.8 km/h' },
+      { id: 'd3', day: 'T6', type: 'CHẠY NHẸ', line: '25p + 4×15s rướn tốc' },
+      { id: 'd4', day: 'CN', type: 'CHẠY DÀI', line: '45p · chậm đều · 8.2 km/h' },
     ],
   },
   {
     id: 'intermediate_10k',
     rank: 3,
     difficulty: 'Trung bình',
-    shortDiff: '3·TB',
+    shortDiff: '3·Trung bình',
     stars: 3,
     requirement: '5K < 28p hoặc 10K < 60p',
     name: 'Cấp 3 · Trung cấp 10K',
@@ -304,12 +304,12 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 9.8,
     defaultTempoKmh: 11.6,
     sessionsPerWeek: 4,
-    focus: '80/20 Polarized + Tempo.',
+    focus: '80% chạy nhẹ / 20% chạy nhanh.',
     plan: [
-      { id: 'd1', day: 'T2', type: 'INTERVAL', line: '5×3p vùng I (nghỉ 2p) · 12.2 km/h' },
-      { id: 'd2', day: 'T4', type: 'EASY', line: '40p · hồi phục · 9.8 km/h' },
-      { id: 'd3', day: 'T6', type: 'TEMPO', line: '3×8p ngưỡng · 11.6 km/h' },
-      { id: 'd4', day: 'CN', type: 'LONG', line: '65p · đều sức · 9.6 km/h' },
+      { id: 'd1', day: 'T2', type: 'BIẾN TỐC', line: '5×3p nhanh (nghỉ 2p) · 12.2 km/h' },
+      { id: 'd2', day: 'T4', type: 'CHẠY NHẸ', line: '40p · hồi phục · 9.8 km/h' },
+      { id: 'd3', day: 'T6', type: 'BỀN NHANH', line: '3×8p ngưỡng bền · 11.6 km/h' },
+      { id: 'd4', day: 'CN', type: 'CHẠY DÀI', line: '65p · đều sức · 9.6 km/h' },
     ],
   },
   {
@@ -329,13 +329,13 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 11.2,
     defaultTempoKmh: 13.5,
     sessionsPerWeek: 5,
-    focus: 'Ngưỡng Lactate + Long Progression.',
+    focus: 'Tăng ngưỡng bền & chạy dài tăng tốc cuối.',
     plan: [
-      { id: 'd1', day: 'T2', type: 'EASY', line: '45p · Zone 2 · 11.2 km/h' },
-      { id: 'd2', day: 'T3', type: 'TEMPO', line: '2×15p ngưỡng · 13.5 km/h' },
-      { id: 'd3', day: 'T5', type: 'INTERVAL', line: '8×400m nhanh (nghỉ 90s)' },
-      { id: 'd4', day: 'T6', type: 'EASY', line: '40p + 4×20s strides' },
-      { id: 'd5', day: 'CN', type: 'LONG', line: '90p · tăng cuối 25p (Neg Split)' },
+      { id: 'd1', day: 'T2', type: 'CHẠY NHẸ', line: '45p · vùng nhẹ · 11.2 km/h' },
+      { id: 'd2', day: 'T3', type: 'BỀN NHANH', line: '2×15p ngưỡng · 13.5 km/h' },
+      { id: 'd3', day: 'T5', type: 'BIẾN TỐC', line: '8×400m nhanh (nghỉ 90s)' },
+      { id: 'd4', day: 'T6', type: 'CHẠY NHẸ', line: '40p + 4×20s rướn tốc' },
+      { id: 'd5', day: 'CN', type: 'CHẠY DÀI', line: '90p · tăng tốc 25p cuối' },
     ],
   },
   {
@@ -345,7 +345,7 @@ export const RUNNING_LEVELS = [
     shortDiff: '5·Khó',
     stars: 5,
     requirement: '21K < 1h28 hoặc 42K < 3h10',
-    name: 'Cấp 5 · Chuyên sâu FM',
+    name: 'Cấp 5 · Chuyên sâu 42K',
     speedRange: '15.0 – 17.6 km/h',
     paceRange: '3:25 – 4:00 /km',
     weeklyKm: '75–115 km/tuần',
@@ -355,20 +355,20 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 12.6,
     defaultTempoKmh: 15.4,
     sessionsPerWeek: 6,
-    focus: 'Ngưỡng kép Norwegian.',
+    focus: 'Ngưỡng kép kiểu Na Uy (cường độ bền cao).',
     plan: [
-      { id: 'd1', day: 'T2', type: 'EASY', line: '50p · hồi phục · 12.6 km/h' },
-      { id: 'd2', day: 'T3', type: 'TEMPO', line: '5×6p ngưỡng (nghỉ 60s) · 15.4 km/h' },
-      { id: 'd3', day: 'T5', type: 'TEMPO', line: '10×1km ngưỡng · 15.6 km/h' },
-      { id: 'd4', day: 'T6', type: 'HILL', line: '8×45s dốc · lực đạp' },
-      { id: 'd5', day: 'CN', type: 'LONG', line: '105p · Marathon pace' },
+      { id: 'd1', day: 'T2', type: 'CHẠY NHẸ', line: '50p · hồi phục · 12.6 km/h' },
+      { id: 'd2', day: 'T3', type: 'BỀN NHANH', line: '5×6p ngưỡng (nghỉ 60s) · 15.4 km/h' },
+      { id: 'd3', day: 'T5', type: 'BỀN NHANH', line: '10×1km ngưỡng · 15.6 km/h' },
+      { id: 'd4', day: 'T6', type: 'LEO DỐC', line: '8×45s dốc · lực đạp' },
+      { id: 'd5', day: 'CN', type: 'CHẠY DÀI', line: '105p · tốc độ Marathon' },
     ],
   },
   {
     id: 'elite',
     rank: 6,
-    difficulty: 'Siêu khó',
-    shortDiff: '6·Elite',
+    difficulty: 'Đỉnh cao',
+    shortDiff: '6·Đỉnh cao',
     stars: 6,
     requirement: '10K < 34p hoặc 42K < 2h30',
     name: 'Cấp 6 · Đỉnh cao Elite',
@@ -381,13 +381,13 @@ export const RUNNING_LEVELS = [
     defaultEasyKmh: 14.5,
     defaultTempoKmh: 18.0,
     sessionsPerWeek: 10,
-    focus: 'Chu kỳ hóa đỉnh cao.',
+    focus: 'Chu kỳ hóa đỉnh cao vận động viên.',
     plan: [
-      { id: 'd1', day: 'T2', type: 'EASY', line: '60p + 6×100m · 14.5 km/h' },
-      { id: 'd2', day: 'T3', type: 'DOUBLE-T', line: 'Sáng 5×2km · Chiều 10×1km' },
-      { id: 'd3', day: 'T5', type: 'INTERVAL', line: '6×1km VO2max (nghỉ 90s)' },
-      { id: 'd4', day: 'T6', type: 'EASY', line: '55p · thả lỏng · 14.0 km/h' },
-      { id: 'd5', day: 'CN', type: 'LONG', line: '120p · Progression' },
+      { id: 'd1', day: 'T2', type: 'CHẠY NHẸ', line: '60p + 6×100m · 14.5 km/h' },
+      { id: 'd2', day: 'T3', type: '2 BUỔI NGƯỠNG', line: 'Sáng 5×2km · Chiều 10×1km' },
+      { id: 'd3', day: 'T5', type: 'BIẾN TỐC', line: '6×1km tối đa (nghỉ 90s)' },
+      { id: 'd4', day: 'T6', type: 'CHẠY NHẸ', line: '55p · thả lỏng · 14.0 km/h' },
+      { id: 'd5', day: 'CN', type: 'CHẠY DÀI', line: '120p · tăng dần tốc độ' },
     ],
   },
 ];
@@ -528,9 +528,30 @@ export function evaluateRunGoal({
 
 // --- 7. Three Golden Rules (concise) & Scientific References ---
 export const RUNNING_METHODS = [
-  { title: '80/20', source: 'Seiler 2010', summary: '80% chạy nhẹ nói chuyện được · 20% chạy nhanh/ngưỡng.' },
-  { title: 'Cadence +5–10%', source: 'Heiderscheit 2011', summary: 'Bước ngắn hơn giúp giảm ~30% lực chấn động khớp gối.' },
-  { title: 'ACWR 0.8–1.3', source: 'Gabbett 2016', summary: 'Không tăng tổng km quá 10–15%/tuần để tránh chấn thương.' },
+  { title: 'Quy tắc 80/20', source: 'Seiler 2010', summary: '80% chạy nhẹ nói chuyện được · 20% chạy nhanh hoặc bền nhanh.' },
+  { title: 'Nhịp bước (Cadence) +5–10%', source: 'Heiderscheit 2011', summary: 'Bước ngắn & nhanh hơn giúp giảm ~30% lực dội lên khớp gối.' },
+  { title: 'Kiểm soát quá tải (ACWR 0.8–1.3)', source: 'Gabbett 2016', summary: 'So sánh tải 7 ngày với 42 ngày; không tăng tổng km quá 10–15%/tuần.' },
+];
+
+export const ABBREVIATION_GLOSSARY = [
+  { term: 'PACE', meaning: 'Số phút cần để chạy hết 1 km (ví dụ 6:00/km là 6 phút/km).' },
+  { term: 'BMI', meaning: 'Chỉ số cân nặng theo chiều cao để xem gầy, chuẩn hay thừa cân.' },
+  { term: 'MET', meaning: 'Mức đốt calo gấp bao nhiêu lần lúc ngồi nghỉ yên.' },
+  { term: 'VDOT', meaning: 'Điểm sức bền chạy bộ dùng để gợi ý tốc độ tập phù hợp.' },
+  { term: 'HIIT', meaning: 'Tập biến tốc cường độ cao: xen kẽ đoạn nhanh và đoạn nghỉ.' },
+  { term: 'SPM', meaning: 'Số bước chân mỗi phút khi chạy (cadence).' },
+  { term: 'CTL', meaning: 'Nền thể lực tích lũy trung bình trong 42 ngày gần nhất.' },
+  { term: 'ATL', meaning: 'Độ mệt mỏi ngắn hạn tích lũy trong 7 ngày gần nhất.' },
+  { term: 'TSB', meaning: 'Độ sẵn sàng/phong độ (bằng CTL trừ ATL; dương là khỏe).' },
+  { term: 'ACWR', meaning: 'Tỷ lệ tải 7 ngày chia 42 ngày; 0.8–1.3 là an toàn nhất.' },
+  { term: 'Eddington (E)', meaning: 'Độ đều: E5 nghĩa là có ít nhất 5 ngày chạy từ 5 km trở lên.' },
+  { term: 'PR', meaning: 'Kỷ lục cá nhân tốt nhất bạn từng đạt được.' },
+  { term: 'TSS', meaning: 'Điểm tải tập luyện đo độ nặng của từng buổi chạy.' },
+  { term: 'RPE', meaning: 'Thang tự đánh giá độ mệt buổi tập từ 1 (rất nhẹ) đến 10 (kiệt sức).' },
+  { term: 'GAP', meaning: 'Tốc độ quy đổi sang đường bằng khi bạn chạy leo hoặc xuống dốc.' },
+  { term: 'Tempo / Nhịp', meaning: 'Chạy bền nhanh vừa sức; ở Gym là nhịp hạ-giữ-đẩy tính bằng giây.' },
+  { term: '1RM', meaning: 'Mức tạ tối đa chỉ nâng được đúng 1 lần.' },
+  { term: 'GPX / TCX / CSV', meaning: 'Định dạng xuất file: GPX/TCX cho đồng hồ GPS, CSV mở bằng Excel.' },
 ];
 
 export const SCIENTIFIC_REFERENCES = [
@@ -728,9 +749,9 @@ export function compareRunSegments(runA, runB) {
     const firstAvg = splitsA.slice(0, mid).reduce((s, x) => s + x.splitSec, 0) / mid;
     const secondAvg = splitsA.slice(mid).reduce((s, x) => s + x.splitSec, 0) / (splitsA.length - mid);
     const diff = secondAvg - firstAvg;
-    if (diff < -5) pacingStyle = 'Negative Split (tăng tốc cuối — rất tốt)';
-    else if (diff <= 5) pacingStyle = 'Even Split (phân phối sức đều)';
-    else pacingStyle = 'Positive Split (xuống sức nửa sau)';
+    if (diff < -5) pacingStyle = 'Tăng tốc cuối buổi (Negative Split — rất tốt)';
+    else if (diff <= 5) pacingStyle = 'Giữ đều tốc độ (Even Split)';
+    else pacingStyle = 'Xuống sức nửa sau (Positive Split)';
   }
 
   return {
@@ -1341,7 +1362,36 @@ export function computeZodiacRank(runs = []) {
   };
 }
 
-// --- 19. Complementary Gym Programs for Runners (Blagrove 2018, Balsalobre-Fernández 2016, Lauersen 2014, Schoenfeld 2017) ---
+// --- 19. Physique Super Tiers & Complementary Gym Programs ---
+export const PHYSIQUE_TIERS = [
+  { tier: 1, id: 'nhap_mon', emoji: '🥉', name: 'Nhập Môn', title: 'Khởi động thói quen', minScore: 0, color: '#94a3b8' },
+  { tier: 2, id: 'so_cap', emoji: '💪', name: 'Sơ Cấp', title: 'Xây nền thể lực', minScore: 150, color: '#a3e635' },
+  { tier: 3, id: 'trung_cap', emoji: '🔥', name: 'Trung Cấp', title: 'Đốt mỡ săn chắc', minScore: 400, color: '#4ade80' },
+  { tier: 4, id: 'kha_cung', emoji: '⚡', name: 'Khá Cứng', title: 'Cơ bắp rõ nét', minScore: 800, color: '#2dd4bf' },
+  { tier: 5, id: 'cao_cap', emoji: '🛡️', name: 'Cao Cấp', title: 'Thể hình cân đối', minScore: 1500, color: '#38bdf8' },
+  { tier: 6, id: 'tinh_anh', emoji: '🦅', name: 'Tinh Anh', title: 'Bền bỉ & mạnh mẽ', minScore: 2800, color: '#60a5fa' },
+  { tier: 7, id: 'manh_thu', emoji: '🦁', name: 'Mãnh Thú', title: 'Thể hình vận động viên', minScore: 5000, color: '#a78bfa' },
+  { tier: 8, id: 'chien_than', emoji: '🔱', name: 'Chiến Thần', title: 'Đỉnh sức mạnh & sức bền', minScore: 9000, color: '#fb923c' },
+  { tier: 9, id: 'sieu_cap', emoji: '👑', name: 'Siêu Cấp', title: 'Thể hình siêu đẳng', minScore: 16000, color: '#ff2a3c' },
+  { tier: 10, id: 'sieu_cap_than_thoai', emoji: '🐉', name: 'Siêu Cấp Thần Thoại', title: 'Rồng tối thượng', minScore: 30000, color: '#facc15' },
+];
+
+export function computePhysiqueTier(score = 0) {
+  const s = Math.max(0, Math.round(Number(score) || 0));
+  let idx = 0;
+  for (let i = 0; i < PHYSIQUE_TIERS.length; i++) {
+    if (s >= PHYSIQUE_TIERS[i].minScore) idx = i;
+    else break;
+  }
+  const tier = PHYSIQUE_TIERS[idx];
+  const nextTier = idx < PHYSIQUE_TIERS.length - 1 ? PHYSIQUE_TIERS[idx + 1] : null;
+  const tierProgressPct = nextTier
+    ? Math.max(0, Math.min(100, Math.round(((s - tier.minScore) / Math.max(1, nextTier.minScore - tier.minScore)) * 100)))
+    : 100;
+  const remainingPoints = nextTier ? Math.max(0, nextTier.minScore - s) : 0;
+  return { tier, nextTier, tierProgressPct, remainingPoints };
+}
+
 export function computePhysiqueProfile({ runs = [], gymState = {}, profile = {} } = {}) {
   const zodiac = computeZodiacRank(runs);
   let gymCompletedExercises = 0;
@@ -1363,6 +1413,7 @@ export function computePhysiqueProfile({ runs = [], gymState = {}, profile = {} 
         ? 50
         : 0;
   const physiqueScore = cardioScore + gymScore + bmiBonus;
+  const tierInfo = computePhysiqueTier(physiqueScore);
 
   let physiqueTag = 'Đang siết mỡ';
   if (bmiInfo.bmi < 18.5) {
@@ -1371,13 +1422,14 @@ export function computePhysiqueProfile({ runs = [], gymState = {}, profile = {} 
     physiqueTag =
       (gymSessions >= 2 || gymCompletedExercises >= 4) && zodiac.totalKm >= 5
         ? 'Thể hình cân đối'
-        : 'Chuẩn Athletic';
+        : 'Chuẩn thể thao';
   } else if (bmiInfo.bmi < 25) {
     physiqueTag = 'Săn chắc';
   }
 
   return {
     ...zodiac,
+    ...tierInfo,
     cardioScore,
     gymScore,
     bmiBonus,
@@ -1401,39 +1453,39 @@ export const GYM_PROGRAMS = [
     exercises: [
       { id: 'g1', animKey: 'goblet_squat', name: 'Bodyweight / Goblet Squat', muscle: 'Đùi trước & mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['core', 'hamstrings'], tempo: '2-1-1', setsReps: '3×12', restSec: 60, cue: 'Hạ hông ngang gối, giữ lưng trung tính, gối thẳng mũi chân.' },
       { id: 'g2', animKey: 'glute_bridge', name: 'Glute Bridge / Hip Thrust', muscle: 'Mông & đùi sau', primaryMuscles: ['glutes', 'hamstrings'], secondaryMuscles: ['core'], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Siết mông đỉnh động tác, không ưỡn thắt lưng.' },
-      { id: 'g3', animKey: 'calf_raise', name: 'Single-Leg Calf Raise', muscle: 'Bắp chân & gân Achilles', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12/chân', restSec: 45, cue: 'Lên nhanh 1s, hạ chậm 3s tăng độ bền gân.' },
-      { id: 'g4', animKey: 'dead_bug', name: 'Dead Bug + Front Plank', muscle: 'Core & ổn định chậu', primaryMuscles: ['core'], secondaryMuscles: ['shoulders'], tempo: '2-1-2', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát sàn, thở đều.' },
+      { id: 'g3', animKey: 'calf_raise', name: 'Single-Leg Calf Raise', muscle: 'Bắp chân & gân gót', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12/chân', restSec: 45, cue: 'Lên nhanh 1s, hạ chậm 3s tăng độ bền gân.' },
+      { id: 'g4', animKey: 'dead_bug', name: 'Dead Bug + Front Plank', muscle: 'Cơ bụng lõi (Core)', primaryMuscles: ['core'], secondaryMuscles: ['shoulders'], tempo: '2-1-2', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát sàn, thở đều.' },
       { id: 'g5', animKey: 'push_up', name: 'Incline Push-Up / Dumbbell Row', muscle: 'Thân trên & tư thế chạy', primaryMuscles: ['chest', 'back'], secondaryMuscles: ['shoulders', 'arms', 'core'], tempo: '2-0-1', setsReps: '3×12', restSec: 60, cue: 'Giữ vai hạ thấp, mở ngực giúp hít thở sâu.' },
     ],
   },
   {
     id: 'hybrid',
     short: 'Toàn thân',
-    name: 'Gym + Chạy Toàn Thân (Hybrid)',
+    name: 'Gym + Chạy Toàn Thân (Kết hợp)',
     freq: '2–3 buổi/tuần · Nghỉ 60–90s',
-    note: 'Cân bằng tăng cơ (hướng tới ≥10 hiệp/nhóm cơ/tuần — Schoenfeld 2017) & sức bền. Hợp Cấp 3–4.',
+    note: 'Cân bằng tăng cơ (≥10 hiệp/nhóm cơ/tuần — Schoenfeld 2017) & sức bền. Hợp Cấp 3–4.',
     exercises: [
-      { id: 'h1', animKey: 'back_squat', name: 'Back Squat / Goblet Squat (70–80% 1RM)', muscle: 'Đùi trước & mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core', 'back'], tempo: '2-1-1', setsReps: '4×8', restSec: 90, cue: 'Gồng bụng (brace), kiểm soát pha hạ 2s.' },
-      { id: 'h2', animKey: 'rdl', name: 'Romanian Deadlift (RDL)', muscle: 'Đùi sau & mông', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['back', 'core'], tempo: '3-1-1', setsReps: '3×8', restSec: 90, cue: 'Đẩy hông ra sau, thanh tạ sát ống đồng, lưng thẳng.' },
+      { id: 'h1', animKey: 'back_squat', name: 'Back Squat / Goblet Squat (tạ 70–80% sức tối đa)', muscle: 'Đùi trước & mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core', 'back'], tempo: '2-1-1', setsReps: '4×8', restSec: 90, cue: 'Gồng bụng chắc, kiểm soát pha hạ 2 giây.' },
+      { id: 'h2', animKey: 'rdl', name: 'Gập hông sau (Romanian Deadlift / RDL)', muscle: 'Đùi sau & mông', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['back', 'core'], tempo: '3-1-1', setsReps: '3×8', restSec: 90, cue: 'Đẩy hông ra sau, thanh tạ sát ống đồng, lưng thẳng.' },
       { id: 'h3', animKey: 'split_squat', name: 'Bulgarian Split Squat', muscle: 'Cân bằng đơn chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×8/chân', restSec: 90, cue: 'Mô phỏng pha tiếp đất 1 chân khi chạy bộ.' },
-      { id: 'h4', animKey: 'calf_raise', name: 'Weighted Calf Raise (Đứng/Ngồi)', muscle: 'Soleus / Gastroc', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12', restSec: 60, cue: 'Soleus chịu tới 6–8× trọng lượng cơ thể khi chạy.' },
-      { id: 'h5', animKey: 'barbell_row', name: 'Pull-Up / Barbell Row + Push-Up/Bench', muscle: 'Thân trên', primaryMuscles: ['back', 'chest'], secondaryMuscles: ['arms', 'shoulders', 'core'], tempo: '2-0-1', setsReps: '3×10', restSec: 90, cue: 'Tăng lực đánh tay & giữ dáng thẳng cuối buổi chạy dài.' },
-      { id: 'h6', animKey: 'side_plank', name: 'Side Plank / Pallof Press', muscle: 'Core chống xoay', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'glutes'], tempo: 'Giữ tĩnh', setsReps: '3×45s/bên', restSec: 45, cue: 'Chống sụp hông (hip drop) bảo vệ khớp gối.' },
+      { id: 'h4', animKey: 'calf_raise', name: 'Nhón bắp chân có tạ (Đứng/Ngồi)', muscle: 'Bắp chân sâu & nông', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12', restSec: 60, cue: 'Bắp chân sâu chịu tới 6–8× trọng lượng cơ thể khi chạy.' },
+      { id: 'h5', animKey: 'barbell_row', name: 'Kéo xà / Kéo tạ đòn + Chống đẩy', muscle: 'Thân trên', primaryMuscles: ['back', 'chest'], secondaryMuscles: ['arms', 'shoulders', 'core'], tempo: '2-0-1', setsReps: '3×10', restSec: 90, cue: 'Tăng lực đánh tay & giữ dáng thẳng cuối buổi chạy dài.' },
+      { id: 'h6', animKey: 'side_plank', name: 'Plank nghiêng / Chống xoay thân', muscle: 'Cơ bụng lõi (Core)', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'glutes'], tempo: 'Giữ tĩnh', setsReps: '3×45s/bên', restSec: 45, cue: 'Chống sụp hông để bảo vệ khớp gối.' },
     ],
   },
   {
     id: 'power',
     short: 'Sức mạnh',
-    name: 'Sức Mạnh Nặng & Plyometrics',
+    name: 'Sức Mạnh Nặng & Bật Nhảy',
     freq: '2 buổi/tuần · Nghỉ 90–120s',
-    note: 'Cải thiện 2–8% Running Economy (Blagrove 2018; Balsalobre-Fernández 2016). Hợp Cấp 5–6.',
+    note: 'Cải thiện 2–8% hiệu quả chạy ít tốn sức (Blagrove 2018; Balsalobre-Fernández 2016). Hợp Cấp 5–6.',
     exercises: [
-      { id: 'p1', animKey: 'deadlift', name: 'Trap-Bar Deadlift / Back Squat (80–85% 1RM)', muscle: 'Lực đạp cực đại', primaryMuscles: ['glutes', 'hamstrings', 'quads'], secondaryMuscles: ['back', 'core'], tempo: '2-0-1', setsReps: '4×5', restSec: 120, cue: 'Hạ có kiểm soát, đạp lên dứt khoát (RFD).' },
-      { id: 'p2', animKey: 'single_leg_rdl', name: 'Single-Leg RDL (Tạ đơn)', muscle: 'Đùi sau & cổ chân', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['core', 'calves'], tempo: '3-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Giữ hông cân bằng, không xoay xương chậu.' },
-      { id: 'p3', animKey: 'pogo_jump', name: 'Pogo Jumps (Bật lò xo cổ chân)', muscle: 'Độ cứng gân đàn hồi', primaryMuscles: ['calves'], secondaryMuscles: ['quads', 'core'], tempo: 'Bộc phát', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân thật nhanh (<0.2s), gối gần thẳng.' },
-      { id: 'p4', animKey: 'box_jump', name: 'Box Jump / Countermovement Jump', muscle: 'Công suất bộc phát', primaryMuscles: ['quads', 'glutes', 'calves'], secondaryMuscles: ['hamstrings', 'core'], tempo: 'Bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật tối đa, tiếp đất êm, bước xuống không nhảy xuống.' },
-      { id: 'p5', animKey: 'split_squat', name: 'Weighted Split Squat / Step-Up', muscle: 'Đẩy lực 1 chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Đạp mạnh bằng gót chân trước, giữ thân thẳng.' },
-      { id: 'p6', animKey: 'leg_raise', name: 'Hanging Leg Raise / Ab Wheel', muscle: 'Core nâng cao', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'arms', 'back'], tempo: '2-1-2', setsReps: '3×10', restSec: 60, cue: 'Kiểm soát chậm, không lấy đà.' },
+      { id: 'p1', animKey: 'deadlift', name: 'Deadlift / Back Squat (tạ nặng 80–85% sức tối đa)', muscle: 'Lực đạp cực đại', primaryMuscles: ['glutes', 'hamstrings', 'quads'], secondaryMuscles: ['back', 'core'], tempo: '2-0-1', setsReps: '4×5', restSec: 120, cue: 'Hạ có kiểm soát, đạp lên phát lực nhanh & dứt khoát.' },
+      { id: 'p2', animKey: 'single_leg_rdl', name: 'Gập hông sau 1 chân (Single-Leg RDL)', muscle: 'Đùi sau & cổ chân', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['core', 'calves'], tempo: '3-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Giữ hông cân bằng, không xoay xương chậu.' },
+      { id: 'p3', animKey: 'pogo_jump', name: 'Bật lò xo cổ chân (Pogo Jumps)', muscle: 'Độ cứng gân đàn hồi', primaryMuscles: ['calves'], secondaryMuscles: ['quads', 'core'], tempo: 'Bộc phát', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân thật nhanh (<0.2s), gối gần thẳng.' },
+      { id: 'p4', animKey: 'box_jump', name: 'Nhảy bục (Box Jump)', muscle: 'Công suất bộc phát', primaryMuscles: ['quads', 'glutes', 'calves'], secondaryMuscles: ['hamstrings', 'core'], tempo: 'Bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật tối đa, tiếp đất êm, bước xuống không nhảy xuống.' },
+      { id: 'p5', animKey: 'split_squat', name: 'Squat tách chân có tạ / Bước bục', muscle: 'Đẩy lực 1 chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Đạp mạnh bằng gót chân trước, giữ thân thẳng.' },
+      { id: 'p6', animKey: 'leg_raise', name: 'Treo xà nâng chân / Con lăn bụng', muscle: 'Cơ bụng lõi (Core)', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'arms', 'back'], tempo: '2-1-2', setsReps: '3×10', restSec: 60, cue: 'Kiểm soát chậm, không lấy đà.' },
     ],
   },
 ];

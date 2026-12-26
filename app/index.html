@@ -24,9 +24,9 @@
     <!-- Topbar -->
     <header class="topbar">
       <div class="brand">
-        <button id="btn-account" class="brand-avatar-btn" type="button" aria-label="Tài khoản Google và Rank 12 Con Giáp" title="Tài khoản &amp; Rank 12 Con Giáp">
+        <button id="btn-account" class="brand-avatar-btn" type="button" aria-label="Tài khoản &amp; Bậc Thể Hình Siêu Cấp" title="Tài khoản &amp; Bậc Thể Hình Siêu Cấp">
           <img src="./assets/bg-gym.png" alt="Moe Run" width="34" height="34" class="brand-avatar">
-          <span id="brand-rank-dot" class="brand-rank-dot" aria-hidden="true">🐭</span>
+          <span id="brand-rank-dot" class="brand-rank-dot" aria-hidden="true">🥉</span>
         </button>
         <div>
           <h1 class="brand-title">MOE <span>RUN</span></h1>
@@ -97,8 +97,8 @@
           <button type="button" class="goal-chip" data-goal-id="10k">10K</button>
           <button type="button" class="goal-chip" data-goal-id="21k">21K</button>
           <button type="button" class="goal-chip" data-goal-id="30m">30p</button>
-          <button id="btn-pacer-mode" type="button" class="goal-chip pacer-chip" title="Dẫn tốc theo VDOT">Pacer: Tắt</button>
-          <button type="button" class="goal-chip interval-chip" data-interval-id="hiit_1m" title="5 vòng · 1p nhanh / 1p nghỉ">HIIT 5×1p</button>
+          <button id="btn-pacer-mode" type="button" class="goal-chip pacer-chip" title="Dẫn tốc theo điểm thể lực (VDOT)">Dẫn tốc: Tắt</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="hiit_1m" title="Biến tốc cường độ cao (HIIT): 5 vòng · 1p nhanh / 1p nghỉ">HIIT 5×1p</button>
           <button type="button" class="goal-chip interval-chip" data-interval-id="int_400" title="6 vòng · 400m nhanh / 200m đi bộ">400m×6</button>
           <button type="button" class="goal-chip interval-chip" data-interval-id="rw_3_1" title="5 vòng · 3p chạy / 1p đi bộ">Chạy 3/Đi 1</button>
         </div>
@@ -129,19 +129,19 @@
             <span class="metric-val"><span id="val-speed">0.0</span> <small>km/h</small></span>
           </div>
           <div class="metric-card">
-            <span class="metric-label">PACE</span>
+            <span class="metric-label">PACE (PHÚT/KM)</span>
             <span class="metric-val"><span id="val-pace">--:--</span> <small>/km</small></span>
           </div>
           <div class="metric-card">
-            <span class="metric-label">CALO</span>
+            <span class="metric-label">TỔNG CALO</span>
             <span class="metric-val accent-volt"><span id="val-calories">0</span> <small>kcal</small></span>
           </div>
           <div class="metric-card">
-            <span class="metric-label">TB</span>
+            <span class="metric-label">TỐC ĐỘ TB</span>
             <span class="metric-val"><span id="val-avg-speed">0.0</span> <small>km/h</small></span>
           </div>
           <div class="metric-card">
-            <span class="metric-label">NET</span>
+            <span class="metric-label">CALO THỰC</span>
             <span class="metric-val"><span id="val-calories-net">0</span> <small>kcal</small></span>
           </div>
         </div>
@@ -286,7 +286,8 @@
 
       <!-- Compact 5 VDOT Zones -->
       <article class="glass-card">
-        <div class="card-head"><h2>5 VÙNG PACE (VDOT)</h2></div>
+        <div class="card-head"><h2>5 VÙNG TỐC ĐỘ (VDOT — theo sức chạy)</h2></div>
+        <div class="mini-help-note">E: Nhẹ · M: Đường dài · T: Ngưỡng bền · I: Biến tốc · R: Nước rút</div>
         <div id="zones-table" class="mini-table"></div>
       </article>
 
@@ -308,6 +309,10 @@
         <div class="card-head"><h2>3 LUẬT VÀNG</h2></div>
         <div id="methods-list" class="methods-list"></div>
         <details class="refs-details">
+          <summary>Giải thích toàn bộ ký hiệu viết tắt (PACE, BMI, VDOT, ACWR...)</summary>
+          <dl id="glossary-list" class="glossary-list"></dl>
+        </details>
+        <details class="refs-details">
           <summary>Nguồn khoa học (19 công trình Google Scholar) &amp; 15 repo GitHub</summary>
           <ol id="refs-list" class="refs-list"></ol>
           <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
@@ -324,10 +329,10 @@
           <button id="btn-seed-demo" class="chip-btn active" type="button">Nạp mẫu 42 ngày</button>
         </div>
         <div class="kpi-grid kpi-grid-4">
-          <div class="kpi-box"><span class="metric-label">CTL Thể lực</span><strong id="an-ctl" class="accent-volt">0.0</strong><small>42 ngày</small></div>
-          <div class="kpi-box"><span class="metric-label">ATL Mệt mỏi</span><strong id="an-atl" class="accent-red">0.0</strong><small>7 ngày</small></div>
-          <div class="kpi-box"><span class="metric-label">TSB Phong độ</span><strong id="an-tsb">0.0</strong><small>CTL − ATL</small></div>
-          <div class="kpi-box"><span class="metric-label">ACWR</span><strong id="an-acwr">0.00</strong><small>0.8–1.3 tốt</small></div>
+          <div class="kpi-box"><span class="metric-label">CTL · Thể lực</span><strong id="an-ctl" class="accent-volt">0.0</strong><small>TB 42 ngày</small></div>
+          <div class="kpi-box"><span class="metric-label">ATL · Độ mệt</span><strong id="an-atl" class="accent-red">0.0</strong><small>TB 7 ngày</small></div>
+          <div class="kpi-box"><span class="metric-label">TSB · Sẵn sàng</span><strong id="an-tsb">0.0</strong><small>CTL − ATL</small></div>
+          <div class="kpi-box"><span class="metric-label">ACWR · Quá tải</span><strong id="an-acwr">0.00</strong><small>0.8–1.3 an toàn</small></div>
         </div>
         <div id="an-status-banner" class="callout"></div>
       </article>
@@ -337,13 +342,15 @@
         <div class="kpi-grid">
           <div class="kpi-box"><span class="metric-label">Chuỗi</span><strong id="an-streak" class="accent-volt">0</strong><small>ngày liền</small></div>
           <div class="kpi-box"><span class="metric-label">Kỷ lục</span><strong id="an-best-streak">0</strong><small>ngày dài nhất</small></div>
-          <div class="kpi-box"><span class="metric-label">Eddington</span><strong id="an-eddington" class="accent-red">E0</strong><small id="an-eddington-next">+1 ngày ≥1km</small></div>
+          <div class="kpi-box"><span class="metric-label">Độ đều (Eddington)</span><strong id="an-eddington" class="accent-red">E0</strong><small id="an-eddington-next">+1 ngày ≥1km</small></div>
         </div>
+        <div class="mini-help-note">Ví dụ: E5 nghĩa là bạn có ít nhất 5 ngày chạy từ 5 km trở lên.</div>
         <canvas id="chart-heatmap" class="chart-canvas chart-hm" aria-label="Lưới nhiệt 16 tuần chạy bộ"></canvas>
       </article>
 
       <article class="glass-card">
         <div class="card-head"><h2>BIỂU ĐỒ 28 NGÀY</h2></div>
+        <div class="mini-help-note">Xanh: Nền thể lực (CTL) · Đỏ: Độ mệt (ATL) · Vàng: Phong độ (TSB)</div>
         <canvas id="chart-fitness" class="chart-canvas"></canvas>
       </article>
 
@@ -371,36 +378,33 @@
 
     <!-- Tab 4: History -->
     <section id="view-history" class="view view-scroll" aria-label="Lịch sử" hidden>
-      <!-- 12-Zodiac Rank & Cloud Account Card -->
+      <!-- Physique Super Tier Rank & Cloud Account Card -->
       <div class="glass-card rank-card">
         <div class="card-head">
           <div class="rank-head-info">
-            <span id="rank-emoji" class="rank-emoji" aria-hidden="true">🐭</span>
+            <span id="rank-emoji" class="rank-emoji" aria-hidden="true">🥉</span>
             <div>
-              <h2 id="rank-title">Tý · Chuột · Bậc 1/12</h2>
-              <div id="rank-summary" class="rank-sub">0.00 km · 0.00 giờ · 0 điểm</div>
+              <h2 id="rank-title">Nhập Môn · Bậc 1/10</h2>
+              <div id="rank-summary" class="rank-sub">0 điểm thể hình · 0.00 km · 0 buổi Gym</div>
             </div>
           </div>
           <button id="btn-open-account" class="chip-btn active" type="button">Tài khoản</button>
         </div>
         <div class="rank-meta-row">
-          <span id="rank-next-text" class="rank-next-text">Lên 🐔 Dậu · Gà: còn 20.0 km &amp; 2.0 giờ</span>
+          <span id="rank-next-text" class="rank-next-text">Lên 💪 Sơ Cấp: cần thêm 150 điểm thể hình</span>
           <span id="sync-status-badge" class="badge badge-muted">Chưa đăng nhập</span>
         </div>
+        <div id="rank-formula-note" class="rank-formula-note">Cách tính: 1km = +10đ · 1h chạy = +50đ · 1 buổi Gym = +120đ · 1 bài Gym = +35đ · BMI chuẩn = +100đ</div>
         <div id="rank-physique-pills" class="rank-physique-pills"></div>
         <div class="rank-bars">
           <div class="rank-bar-row">
-            <span id="rank-km-label">Km 0%</span>
-            <progress id="rank-km-progress" class="goal-progress" max="100" value="0" aria-label="Tiến độ quãng đường thăng hạng"></progress>
-          </div>
-          <div class="rank-bar-row">
-            <span id="rank-hr-label">Giờ 0%</span>
-            <progress id="rank-hr-progress" class="goal-progress rank-hr-bar" max="100" value="0" aria-label="Tiến độ thời gian thăng hạng"></progress>
+            <span id="rank-tier-label">Điểm 0%</span>
+            <progress id="rank-tier-progress" class="goal-progress" max="100" value="0" aria-label="Tiến độ lên bậc thể hình tiếp theo"></progress>
           </div>
         </div>
         <details class="rank-details">
-          <summary>Bảng 12 Con Giáp (🐭 Chuột → 🐉 RỒNG)</summary>
-          <div id="zodiac-table" class="mini-table zodiac-table"></div>
+          <summary>Bảng 10 Bậc Thể Hình (🥉 Nhập Môn → 🐉 Siêu Cấp Thần Thoại)</summary>
+          <div id="physique-tier-table" class="mini-table tier-table"></div>
         </details>
       </div>
 
@@ -427,6 +431,7 @@
           <div class="kpi-box"><span class="metric-label">Calo Max</span><strong id="pr-kcal">0</strong><small>kcal</small></div>
         </div>
         <div id="pr-efforts" class="efforts-strip" aria-label="Thành tích tốt nhất"></div>
+        <div class="mini-help-note">CSV: mở bằng Excel · GPX/TCX: file định vị chuẩn đồng hồ thể thao · PR: Kỷ lục cá nhân</div>
         <div id="hist-import-note" class="callout ok" hidden></div>
       </div>
       <ul id="history-list" class="history-list"></ul>
@@ -450,7 +455,7 @@
       <h2 id="dlg-stop-title">Kết thúc &amp; lưu?</h2>
       <p id="dlg-stop-summary">0.00 km · 00:00:00</p>
       <div style="margin-bottom:12px">
-        <label class="field"><span>Cảm nhận (RPE)</span>
+        <label class="field"><span>Độ mệt buổi chạy (RPE 1–10)</span>
           <select id="inp-stop-rpe">
             <option value="3">3 · Nhẹ</option>
             <option value="5" selected>5 · Vừa</option>
@@ -561,9 +566,10 @@
         </div>
       </div>
       <div class="lb-head">
-        <span class="metric-label">BẢNG XẾP HẠNG THỂ HÌNH</span>
+        <span class="metric-label">BẢNG XẾP HẠNG THỂ HÌNH SIÊU CẤP</span>
         <span id="lb-source-badge" class="badge badge-muted">Trên máy</span>
       </div>
+      <div class="mini-help-note" style="margin-bottom:6px">Xếp hạng theo Điểm Thể Hình (Chạy bộ + Gym + BMI chuẩn)</div>
       <div id="lb-sort-bar" class="lb-sort-bar" role="group" aria-label="Lọc bảng xếp hạng">
         <button type="button" class="diff-chip active" data-lb-sort="physique">Thể hình</button>
         <button type="button" class="diff-chip" data-lb-sort="km">Chạy km</button>
