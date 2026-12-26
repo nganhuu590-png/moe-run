@@ -20,8 +20,15 @@ import {
   computePhysiqueProfile,
   classifyRunnerLevel,
   GYM_PROGRAMS,
+  GYM_PPL_SPLITS,
+  GYM_WARMUP_COOLDOWN,
   GYM_SCIENCE_PILLARS,
   getExercisePhotos,
+  estimateOneRepMax,
+  calculateHeartRateZones,
+  calculateTdeeAndMacros,
+  computeWeeklyMuscleVolume,
+  getDetailedSessionGuide,
   calculateNutritionAndStrengthTargets,
   computeSuggestedGymLoad,
   recommendGymProgram,
@@ -42,6 +49,7 @@ import {
   renderMuscleBodyMapSvg,
   MUSCLE_LABELS,
 } from './gym-visual.js';
+import { renderRankBadgeSvg, getRankThemeMeta } from './rank-fx.js';
 import {
   drawFitnessChart,
   drawWeeklyKmChart,
@@ -75,6 +83,8 @@ import {
   saveMetronomeBpm,
   loadKeepAlive,
   saveKeepAlive,
+  loadCountdownEnabled,
+  saveCountdownEnabled,
   loadCityId,
   saveCityId,
   isOnboarded,
@@ -197,6 +207,10 @@ const el = {
   recSpeedNote: $('rec-speed-note'),
   inpAutoPause: $('inp-autopause'),
   inpKeepAlive: $('inp-keepalive'),
+  inpCountdown: $('inp-countdown'),
+  tdeeMacroBox: $('tdee-macro-box'),
+  countdownOverlay: $('countdown-overlay'),
+  countdownNum: $('countdown-num'),
   vdotBadge: $('vdot-badge'),
   zonesTable: $('zones-table'),
   planLevelTag: $('plan-level-tag'),
@@ -211,6 +225,7 @@ const el = {
   gymProgramBar: $('gym-program-bar'),
   gymMuscleFilter: $('gym-muscle-filter'),
   gymNote: $('gym-note'),
+  gymSplitScience: $('gym-split-science'),
   gymStageTitle: $('gym-stage-title'),
   gymStageTempo: $('gym-stage-tempo'),
   btnGymMode: $('btn-gym-mode'),
@@ -228,10 +243,12 @@ const el = {
   gymMuscleTags: $('gym-muscle-tags'),
   gymStageCue: $('gym-stage-cue'),
   gymLoadHint: $('gym-load-hint'),
+  gym1rmBadge: $('gym-1rm-badge'),
   gymVolumeBadge: $('gym-volume-badge'),
   gymSetRows: $('gym-set-rows'),
   gymTimerVal: $('gym-timer-val'),
   btnGymTimerStop: $('btn-gym-timer-stop'),
+  gymWarmupBox: $('gym-warmup-box'),
   gymExercises: $('gym-exercises'),
   gymProteinBadge: $('gym-protein-badge'),
   gymScienceBox: $('gym-science-box'),
@@ -251,6 +268,9 @@ const el = {
   anTsb: $('an-tsb'),
   anAcwr: $('an-acwr'),
   anStatusBanner: $('an-status-banner'),
+  anMuscleVolume: $('an-muscle-volume'),
+  anHrMax: $('an-hr-max'),
+  anHrZones: $('an-hr-zones'),
   anStreak: $('an-streak'),
   anBestStreak: $('an-best-streak'),
   anEddington: $('an-eddington'),
@@ -266,10 +286,14 @@ const el = {
   chartSplits: $('chart-splits'),
   cmpTable: $('cmp-table'),
   btnCmpMap: $('btn-cmp-map'),
-  // History & 12-Zodiac Rank
+  // History & Physique Super Tier Rank
+  rankHeroCard: $('rank-hero-card'),
+  rankBadgeStage: $('rank-badge-stage'),
+  rankBadgeSvg: $('rank-badge-svg'),
   rankEmoji: $('rank-emoji'),
   rankTitle: $('rank-title'),
   rankSummary: $('rank-summary'),
+  btnRankResetPreview: $('btn-rank-reset-preview'),
   btnOpenAccount: $('btn-open-account'),
   rankNextText: $('rank-next-text'),
   syncStatusBadge: $('sync-status-badge'),
@@ -340,6 +364,9 @@ const el = {
 let voiceEnabled = localStorage.getItem(VOICE_KEY) !== '0';
 let autoPauseEnabled = localStorage.getItem(AUTOPAUSE_KEY) === '1';
 let keepAliveEnabled = loadKeepAlive();
+let countdownEnabled = loadCountdownEnabled();
+let countdownTimer = null;
+let previewTierNum = null;
 const keepAlive = new BackgroundKeepAlive({ enabled: keepAliveEnabled });
 let lastCheckpointMs = 0;
 let currentTheme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
@@ -866,6 +893,7 @@ function populateStaticPlanControls() {
   el.inpCalcSpeed.value = String(profile.calcSpeedKmh);
   if (el.inpAutoPause) el.inpAutoPause.checked = autoPauseEnabled;
   if (el.inpKeepAlive) el.inpKeepAlive.checked = keepAliveEnabled;
+  if (el.inpCountdown) el.inpCountdown.checked = countdownEnabled;
 
   // 3 ultra-short golden rules
   el.methodsList.innerHTML = RUNNING_METHODS.map((m) =>
@@ -996,15 +1024,36 @@ function renderPlanView() {
       savePlanProgress(planState);
       renderPlanView();
     });
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'plan-check-body';
     const text = document.createElement('span');
     text.className = 'check-line';
     text.textContent = `${d.day} · ${d.type} · ${d.line}`;
-    li.append(cb, text);
+    const guide = getDetailedSessionGuide(d, profile.age);
+    const sub = document.createElement('span');
+    sub.className = 'plan-detail-sub';
+    sub.textContent = `Nhịp tim ${guide.zoneKey} (${guide.hrRange}) · Khởi động: ${guide.warmup} · Thả lỏng: ${guide.cooldown}`;
+    bodyWrap.append(text, sub);
+    li.append(cb, bodyWrap);
     el.planDays.append(li);
   }
   const pct = sessions.length ? Math.round((doneCount / sessions.length) * 100) : 0;
   el.planPctBadge.textContent = `${pct}%`;
   el.planProgressFill.style.width = `${pct}%`;
+
+  // TDEE & Macro nutrition breakdown (Mifflin 1990 · Morton 2018 · ISSN 2017)
+  if (el.tdeeMacroBox) {
+    const m = calculateTdeeAndMacros(profile);
+    el.tdeeMacroBox.innerHTML = `
+      <div class="macro-grid">
+        <div class="kpi-box"><span class="metric-label">MỤC TIÊU</span><strong class="accent-volt">${m.targetKcal}</strong><small>kcal/ngày</small></div>
+        <div class="kpi-box"><span class="metric-label">ĐẠM</span><strong>${m.proteinG}g</strong><small>Protein</small></div>
+        <div class="kpi-box"><span class="metric-label">TINH BỘT</span><strong>${m.carbG}g</strong><small>Carb</small></div>
+        <div class="kpi-box"><span class="metric-label">CHẤT BÉO</span><strong>${m.fatG}g</strong><small>Fat</small></div>
+      </div>
+      <div class="mini-help-note" style="margin-top:6px">BMR (nền): ${m.bmr} kcal · TDEE (tổng ngày ×${m.factor}): ${m.tdee} kcal · ${m.goalLabel}.</div>
+    `;
+  }
 
   // Compact 5 VDOT zones
   el.zonesTable.innerHTML =
@@ -1088,10 +1137,11 @@ function syncGymStageControls() {
 function matchesMuscleFilter(ex, mode) {
   if (!ex || mode === 'all') return true;
   const all = new Set([...(ex.primaryMuscles || []), ...(ex.secondaryMuscles || [])]);
-  if (mode === 'legs') return all.has('quads') || all.has('glutes') || all.has('hamstrings');
-  if (mode === 'calves') return all.has('calves');
+  if (mode === 'chest') return all.has('chest');
+  if (mode === 'back') return all.has('back');
+  if (mode === 'shoulders_arms') return all.has('shoulders') || all.has('arms');
   if (mode === 'core') return all.has('core');
-  if (mode === 'upper') return all.has('chest') || all.has('back') || all.has('shoulders') || all.has('arms');
+  if (mode === 'legs') return all.has('quads') || all.has('glutes') || all.has('hamstrings') || all.has('calves');
   return true;
 }
 
@@ -1122,6 +1172,16 @@ function renderGymSetLogger(ex) {
     );
   const updateVolBadge = () => {
     if (el.gymVolumeBadge) el.gymVolumeBadge.textContent = `Tổng tạ: ${calcTotalVolume().toLocaleString('vi-VN')} kg`;
+    if (el.gym1rmBadge) {
+      const doneRows = rows.filter((r) => r && r.done && Number(r.kg) > 0);
+      const pool = doneRows.length ? doneRows : rows.filter((r) => Number(r?.kg) > 0);
+      let best1Rm = 0;
+      for (const r of pool) {
+        const est = estimateOneRepMax(Number(r.kg) || 0, Number(r.reps) || 1);
+        if (est > best1Rm) best1Rm = est;
+      }
+      el.gym1rmBadge.textContent = best1Rm > 0 ? `1RM: ~${best1Rm} kg` : '1RM: -- kg';
+    }
   };
   updateVolBadge();
 
@@ -1142,11 +1202,13 @@ function renderGymSetLogger(ex) {
     wInp.step = '1';
     wInp.value = String(row.kg);
     wInp.setAttribute('aria-label', `Tạ kg hiệp ${idx + 1}`);
-    wInp.addEventListener('change', () => {
+    const onKgChange = () => {
       rows[idx].kg = Math.max(0, Number(wInp.value) || 0);
       gymState = saveGymProgress(gymState);
       updateVolBadge();
-    });
+    };
+    wInp.addEventListener('input', onKgChange);
+    wInp.addEventListener('change', onKgChange);
     wWrap.append(wInp, document.createTextNode('kg'));
 
     const rWrap = document.createElement('label');
@@ -1158,11 +1220,13 @@ function renderGymSetLogger(ex) {
     rInp.step = '1';
     rInp.value = String(row.reps);
     rInp.setAttribute('aria-label', `Số lần hiệp ${idx + 1}`);
-    rInp.addEventListener('change', () => {
+    const onRepsChange = () => {
       rows[idx].reps = Math.max(1, Number(rInp.value) || 1);
       gymState = saveGymProgress(gymState);
       updateVolBadge();
-    });
+    };
+    rInp.addEventListener('input', onRepsChange);
+    rInp.addEventListener('change', onRepsChange);
     rWrap.append(rInp, document.createTextNode('lần'));
 
     const doneBtn = document.createElement('button');
@@ -1258,9 +1322,9 @@ function renderGymStage(ex) {
 
 function renderGymView() {
   if (!el.gymExercises || !el.gymProgramBar) return;
-  const prog = GYM_PROGRAMS.find((p) => p.id === gymState.programId) || GYM_PROGRAMS[0];
+  const prog = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0];
   el.gymProgramBar.innerHTML = '';
-  for (const p of GYM_PROGRAMS) {
+  for (const p of GYM_PPL_SPLITS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = p.id === prog.id ? 'diff-chip active' : 'diff-chip';
@@ -1268,6 +1332,7 @@ function renderGymView() {
     btn.addEventListener('click', () => {
       gymState = saveGymProgress({ ...gymState, programId: p.id });
       selectedGymExId = null;
+      gymMuscleFilterMode = 'all';
       renderGymView();
     });
     el.gymProgramBar.append(btn);
@@ -1279,6 +1344,16 @@ function renderGymView() {
   }
   const sessions = Math.max(0, Number(gymState.sessionsCount) || 0);
   el.gymNote.textContent = `${prog.name} (${prog.freq}) · Đã log ${sessions} buổi Gym — ${prog.note}`;
+  if (el.gymSplitScience) {
+    el.gymSplitScience.textContent = `🔬 Vì sao chia vậy? ${prog.splitWhy}`;
+  }
+  if (el.gymWarmupBox) {
+    el.gymWarmupBox.innerHTML = `
+      <div class="warmup-col"><strong>🔥 Khởi động động 5 phút</strong><ul>${GYM_WARMUP_COOLDOWN.warmup.map((w) => `<li>${w}</li>`).join('')}</ul></div>
+      <div class="warmup-col"><strong>🧘 Thả lỏng &amp; giãn cơ 5 phút</strong><ul>${GYM_WARMUP_COOLDOWN.cooldown.map((c) => `<li>${c}</li>`).join('')}</ul></div>
+      <div class="mini-help-note">Nguồn: ${GYM_WARMUP_COOLDOWN.source}</div>
+    `;
+  }
   if (!gymState.completed[prog.id]) gymState.completed[prog.id] = {};
   const doneMap = gymState.completed[prog.id];
   const filtered = prog.exercises.filter((x) => matchesMuscleFilter(x, gymMuscleFilterMode));
@@ -1465,6 +1540,33 @@ function renderAnalytics() {
   el.anStatusBanner.innerHTML = `<strong>${ff.status}:</strong> ${ff.advice}`;
   el.anVdotBadge.textContent = `VDOT ${ff.bestVdot}`;
 
+  if (el.anMuscleVolume) {
+    const vols = computeWeeklyMuscleVolume(gymState, GYM_PPL_SPLITS);
+    el.anMuscleVolume.innerHTML = vols.map((v) => `
+      <div class="vol-bar-row">
+        <span>${v.label}</span>
+        <div class="vol-track"><div class="vol-fill${v.sets >= v.target ? ' hit' : ''}" style="width:${v.pct}%"></div></div>
+        <span style="text-align:right;color:${v.sets >= v.target ? 'var(--volt)' : 'var(--text-muted)'}">${v.sets}/${v.target} hiệp</span>
+      </div>
+    `).join('');
+  }
+
+  if (el.anHrZones) {
+    const hr = calculateHeartRateZones(profile.age);
+    if (el.anHrMax) el.anHrMax.textContent = `HRmax ${hr.hrMax} bpm`;
+    el.anHrZones.innerHTML =
+      `<div class="tbl-row hr-row head"><span>Vùng</span><span>Mục đích</span><span>Nhịp tim</span><span>% Max</span></div>` +
+      hr.zones.map((z, i) => {
+        const cls = ['z-E', 'z-M', 'z-T', 'z-I', 'z-R'][i] || 'z-E';
+        return `<div class="tbl-row hr-row">
+          <span class="zone-chip ${cls}">${z.key}</span>
+          <span>${z.name}</span>
+          <strong>${z.minBpm}–${z.maxBpm} bpm</strong>
+          <span>${z.pctRange}</span>
+        </div>`;
+      }).join('');
+  }
+
   drawFitnessChart(el.chartFitness, ff.series28d, currentTheme);
   drawWeeklyKmChart(el.chartWeekly, ff.weeklyKm, currentTheme);
 
@@ -1552,12 +1654,29 @@ function renderRankAndAccount(list = loadHistory()) {
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   const curTier = physiqueInfo.tier;
   const nextTier = physiqueInfo.nextTier;
+  const displayTier = (previewTierNum ? PHYSIQUE_TIERS.find((t) => t.tier === previewTierNum) : null) || curTier;
+  const isPreviewing = Boolean(previewTierNum && displayTier.tier !== curTier.tier);
+  const themeMeta = getRankThemeMeta(displayTier.tier);
+
+  if (el.rankHeroCard) {
+    el.rankHeroCard.style.setProperty('--rank-aura', themeMeta.aura);
+    el.rankHeroCard.style.setProperty('--rank-glow', themeMeta.glow);
+    el.rankHeroCard.style.setProperty('--rank-bg', themeMeta.bg);
+    for (let i = 1; i <= 10; i++) el.rankHeroCard.classList.remove(`rank-tier-${i}`);
+    el.rankHeroCard.classList.add(themeMeta.cls);
+  }
+  if (el.rankBadgeSvg) {
+    el.rankBadgeSvg.innerHTML = renderRankBadgeSvg(displayTier.tier);
+  }
+  if (el.btnRankResetPreview) {
+    el.btnRankResetPreview.hidden = !isPreviewing;
+  }
 
   if (el.brandRankDot) el.brandRankDot.textContent = curTier.emoji;
-  if (el.rankEmoji) el.rankEmoji.textContent = curTier.emoji;
+  if (el.rankEmoji) el.rankEmoji.textContent = displayTier.emoji;
   if (el.rankTitle) {
-    el.rankTitle.textContent = `${curTier.name} · Bậc ${curTier.tier}/10`;
-    el.rankTitle.style.color = curTier.color;
+    el.rankTitle.textContent = `${displayTier.name} · Bậc ${displayTier.tier}/10${isPreviewing ? ' (Xem thử)' : ''}`;
+    el.rankTitle.style.color = themeMeta.accent;
   }
   if (el.rankSummary) {
     el.rankSummary.textContent = `${physiqueInfo.physiqueScore} điểm thể hình · ${physiqueInfo.totalKm.toFixed(2)} km · ${physiqueInfo.gymSessions} buổi Gym`;
@@ -1598,13 +1717,28 @@ function renderRankAndAccount(list = loadHistory()) {
 
   if (el.physiqueTierTable) {
     el.physiqueTierTable.innerHTML =
-      `<div class="tbl-row tier-row head"><span></span><span>Bậc · Danh hiệu</span><span>Điểm</span></div>` +
+      `<div class="tbl-row tier-row head"><span></span><span>Bậc · Danh hiệu (chạm xem thử)</span><span>Điểm</span></div>` +
       PHYSIQUE_TIERS.map((t) => {
         const isCurrent = t.tier === curTier.tier;
+        const isPrev = previewTierNum === t.tier && !isCurrent;
         const reached = t.tier <= curTier.tier;
-        const cls = `tbl-row tier-row${isCurrent ? ' current' : ''}${reached ? ' reached' : ''}`;
-        return `<div class="${cls}"><span>${t.emoji}</span><strong>${t.tier}. ${t.name} <small style="opacity:.68;font-weight:600">· ${t.title}</small></strong><span>${t.minScore.toLocaleString('vi-VN')}đ</span></div>`;
+        const cls = `tbl-row tier-row${isCurrent ? ' current' : ''}${isPrev ? ' previewing' : ''}${reached ? ' reached' : ''}`;
+        return `<div class="${cls}" data-preview-tier="${t.tier}" role="button" tabindex="0"><span>${t.emoji}</span><strong>${t.tier}. ${t.name} <small style="opacity:.68;font-weight:600">· ${t.title}</small></strong><span>${t.minScore.toLocaleString('vi-VN')}đ</span></div>`;
       }).join('');
+    for (const row of el.physiqueTierTable.querySelectorAll('[data-preview-tier]')) {
+      const pick = () => {
+        const tierId = Number(row.getAttribute('data-preview-tier'));
+        previewTierNum = tierId === curTier.tier || previewTierNum === tierId ? null : tierId;
+        renderRankAndAccount(list);
+      };
+      row.addEventListener('click', pick);
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          pick();
+        }
+      });
+    }
   }
 
   // Keep inline leaderboard on Rank tab fresh with local profile even before opening dialog
@@ -2211,7 +2345,37 @@ el.btnAllRoutes.addEventListener('click', () => {
   }
 });
 
-el.btnStart.addEventListener('click', () => {
+function cancelCountdown() {
+  if (countdownTimer !== null) {
+    clearTimeout(countdownTimer);
+    countdownTimer = null;
+  }
+  if (el.countdownOverlay) el.countdownOverlay.hidden = true;
+}
+
+function playCountdownBeep(freq = 720, dur = 0.12) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(dur > 0.2 ? [80, 40, 120] : 45); } catch { /* ignore */ }
+  }
+  if (!voiceEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = freq;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + dur);
+    }
+  } catch { /* ignore */ }
+}
+
+function startRunImmediate() {
+  cancelCountdown();
   el.reviewBanner.hidden = true;
   clearLifetimeHeatmapUi();
   map.clearOverlays();
@@ -2221,6 +2385,42 @@ el.btnStart.addEventListener('click', () => {
     map.setFollowGps(true);
     el.btnGpsCenter.classList.add('following');
   }
+}
+
+function startCountdownThenRun() {
+  if (!countdownEnabled || !el.countdownOverlay || !el.countdownNum) {
+    startRunImmediate();
+    return;
+  }
+  cancelCountdown();
+  let n = 3;
+  el.countdownOverlay.hidden = false;
+  const tick = () => {
+    if (n <= 0) {
+      playCountdownBeep(1046, 0.24);
+      startRunImmediate();
+      return;
+    }
+    el.countdownNum.textContent = String(n);
+    // Restart pop animation cleanly
+    el.countdownNum.style.animation = 'none';
+    void el.countdownNum.offsetWidth;
+    el.countdownNum.style.animation = '';
+    playCountdownBeep(660, 0.11);
+    n -= 1;
+    countdownTimer = setTimeout(tick, 900);
+  };
+  tick();
+}
+
+el.countdownOverlay?.addEventListener('click', () => {
+  cancelCountdown();
+  el.statusNote.textContent = 'Đã hủy đếm ngược xuất phát';
+});
+
+el.btnStart.addEventListener('click', () => {
+  if (tracker.state !== 'idle') return;
+  startCountdownThenRun();
 });
 el.btnPause.addEventListener('click', () => {
   keepAlive.stop();
@@ -2358,6 +2558,17 @@ if (el.inpKeepAlive) {
     if (keepAliveEnabled && tracker.state === 'running') keepAlive.start();
   });
 }
+
+if (el.inpCountdown) {
+  el.inpCountdown.addEventListener('change', () => {
+    countdownEnabled = saveCountdownEnabled(el.inpCountdown.checked);
+  });
+}
+
+el.btnRankResetPreview?.addEventListener('click', () => {
+  previewTierNum = null;
+  renderRankAndAccount();
+});
 
 el.btnExportCsv.addEventListener('click', () => downloadHistoryCsv(loadHistory()));
 el.btnBackupJson.addEventListener('click', () => downloadBackupJson());
@@ -2528,7 +2739,8 @@ el.dlgOnboarding?.addEventListener('close', () => {
     );
     tracker.setProfile(profile);
     const gymRec = recommendGymProgram(profile);
-    gymState = saveGymProgress({ ...gymState, programId: gymRec.id });
+    const pplMap = { foundation: 'runner_core', hybrid: 'push_chest', power: 'legs_glutes' };
+    gymState = saveGymProgress({ ...gymState, programId: pplMap[gymRec.id] || 'push_chest' });
     const name = el.obName.value.trim();
     if (name && !loadAccount()) {
       try { signInLocalAccount({ displayName: name }); } catch { /* ignore */ }

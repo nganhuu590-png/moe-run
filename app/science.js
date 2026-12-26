@@ -580,6 +580,11 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'ACSM Position Stand', year: '2009', title: 'Progression Models in Resistance Training for Healthy Adults (6–12 reps, progressive overload).', venue: 'Med Sci Sports Exerc 41(3):687–708 · DOI: 10.1249/MSS.0b013e3181915670' },
   { authors: 'Morton, R. W., Phillips, S. M. et al.', year: '2018', title: 'Protein supplementation on resistance training-induced gains in muscle mass and strength (breakpoint ~1.62 g/kg/day).', venue: 'Br J Sports Med 52(6):376–384 · DOI: 10.1136/bjsports-2017-097608' },
   { authors: 'Grgic, J., Schoenfeld, B. J. et al.', year: '2018', title: 'Effects of Rest Interval Duration in Resistance Training on Measures of Muscular Strength: A Systematic Review.', venue: 'Sports Med 48(1):137–151 · DOI: 10.1007/s40279-017-0788-x' },
+  { authors: 'Schoenfeld, B. J., Ogborn, D. & Krieger, J. W.', year: '2016', title: 'Effects of Resistance Training Frequency on Measures of Muscle Hypertrophy: A Systematic Review and Meta-Analysis.', venue: 'Sports Med 46(11):1689–1697 · DOI: 10.1007/s40279-016-0543-8' },
+  { authors: 'Tanaka, H., Monahan, K. D. & Seals, D. R.', year: '2001', title: 'Age-predicted maximal heart rate revisited (HRmax = 208 − 0.7 × age).', venue: 'J Am Coll Cardiol 37(1):153–156 · DOI: 10.1016/S0735-1097(00)01054-8' },
+  { authors: 'Behm, D. G. et al.', year: '2016', title: 'Acute effects of muscle stretching on physical performance, range of motion, and injury incidence.', venue: 'Appl Physiol Nutr Metab 41(1):1–11 · DOI: 10.1139/apnm-2015-0235' },
+  { authors: 'Jäger, R., Kerksick, C. M. et al. (ISSN)', year: '2017', title: 'International Society of Sports Nutrition Position Stand: protein and exercise.', venue: 'J Int Soc Sports Nutr 14:20 · DOI: 10.1186/s12970-017-0177-8' },
+  { authors: 'Brzycki, M.', year: '1993', title: 'Strength Testing—Predicting a One-Rep Max from Reps-to-Fatigue.', venue: 'J Phys Educ Recreat Dance 64(1):88–90 · DOI: 10.1080/07303084.1993.10606684' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
@@ -1504,9 +1509,222 @@ export function getExercisePhotos(animKey = 'goblet_squat') {
     'goblet_squat', 'glute_bridge', 'calf_raise', 'dead_bug', 'push_up',
     'back_squat', 'rdl', 'split_squat', 'barbell_row', 'side_plank',
     'deadlift', 'single_leg_rdl', 'pogo_jump', 'box_jump', 'leg_raise',
+    'bench_press', 'incline_db_press', 'overhead_press', 'lateral_raise',
+    'triceps_pushdown', 'cable_crunch', 'pull_up', 'lat_pulldown',
+    'face_pull', 'bicep_curl',
   ]);
   const key = valid.has(animKey) ? animKey : 'goblet_squat';
   return [`./assets/gym/${key}_0.jpg`, `./assets/gym/${key}_1.jpg`];
+}
+
+// --- 19B. Evidence-Based Push / Pull / Legs + Abs Split (Schoenfeld 2016/2017, ACSM 2009) ---
+export const GYM_PPL_SPLITS = [
+  {
+    id: 'push_chest',
+    short: 'Ngực·Tay sau·Bụng',
+    name: 'Buổi 1 · Ngực · Vai · Tay sau · Bụng (Đẩy)',
+    freq: 'T2 / T5 · Nghỉ 60–120s',
+    splitWhy: 'Ghép chung nhóm cơ Đẩy (Ngực → Vai → Tay sau) vì khi đẩy ngực thì vai trước và tay sau cùng tham gia, tránh kiệt sức trùng lặp ngày hôm sau (Schoenfeld 2016). Tập Bụng cuối buổi để lưng & lõi còn khỏe giữ dáng.',
+    note: 'Tập bài nặng trước (Đẩy ngực đòn), kết thúc bằng cô lập (Bay vai, Tay sau, Bụng). Nghỉ 90–120s bài chính, 60s bài phụ (Grgic 2018).',
+    exercises: [
+      { id: 'ps1', animKey: 'bench_press', name: 'Đẩy ngực tạ đòn ngang (Barbell Bench Press)', muscle: 'Ngực giữa · Vai trước · Tay sau', primaryMuscles: ['chest'], secondaryMuscles: ['shoulders', 'arms'], tempo: '2-1-1', setsReps: '4×8', restSec: 120, cue: 'Khép bả vai sát ghế, hạ thanh ngang chân ngực, đạp chắc bàn chân xuống sàn.' },
+      { id: 'ps2', animKey: 'incline_db_press', name: 'Đẩy ngực trên tạ đơn (Incline Dumbbell Press)', muscle: 'Ngực trên · Vai trước', primaryMuscles: ['chest', 'shoulders'], secondaryMuscles: ['arms'], tempo: '2-1-1', setsReps: '3×10', restSec: 90, cue: 'Dốc ghế 30°, hạ khuỷu ~45° so với thân để bảo vệ khớp vai.' },
+      { id: 'ps3', animKey: 'overhead_press', name: 'Đẩy vai đứng tạ đòn (Overhead Press)', muscle: 'Vai trước · Vai giữa · Tay sau', primaryMuscles: ['shoulders'], secondaryMuscles: ['arms', 'core'], tempo: '2-0-1', setsReps: '3×8', restSec: 90, cue: 'Siết mông & bụng chắc khi đẩy, không ngửa thắt lưng.' },
+      { id: 'ps4', animKey: 'lateral_raise', name: 'Bay vai ngang tạ đơn (Lateral Raise)', muscle: 'Vai giữa (tạo khung chữ V)', primaryMuscles: ['shoulders'], secondaryMuscles: [], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Nâng tạ ngang tầm vai, không giật đà, hạ chậm 2 giây.' },
+      { id: 'ps5', animKey: 'triceps_pushdown', name: 'Kéo cáp tay sau (Triceps Pushdown)', muscle: 'Tay sau (cơ tam đầu)', primaryMuscles: ['arms'], secondaryMuscles: [], tempo: '2-1-2', setsReps: '3×12', restSec: 60, cue: 'Khóa khuỷu sát hông, chỉ gập-duỗi cẳng tay.' },
+      { id: 'ps6', animKey: 'cable_crunch', name: 'Gập bụng dây cáp (Cable Crunch)', muscle: 'Cơ bụng trên & lõi (Core)', primaryMuscles: ['core'], secondaryMuscles: [], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Cuộn cột sống kéo khuỷu về phía gối, thở ra mạnh khi siết bụng.' },
+    ],
+  },
+  {
+    id: 'pull_back',
+    short: 'Lưng·Tay trước·Bụng',
+    name: 'Buổi 2 · Lưng · Xô · Tay trước · Bụng (Kéo)',
+    freq: 'T3 / T6 · Nghỉ 60–120s',
+    splitWhy: 'Ghép nhóm cơ Kéo (Lưng/Xô → Vai sau → Tay trước) để cơ được kích hoạt đồng bộ và có đủ 48–72h phục hồi hoàn toàn trước khi quay lại (Schoenfeld 2016). Ghép Bụng dưới cách ngày Đẩy 24–48h.',
+    note: 'Tạo lưng chữ V & tư thế chạy thẳng: kết hợp kéo dọc (Xà/Lat) + kéo ngang (Row) + bảo vệ khớp vai (Face Pull).',
+    exercises: [
+      { id: 'pl1', animKey: 'pull_up', name: 'Kéo xà đơn (Pull-Up)', muscle: 'Lưng xô · Tay trước', primaryMuscles: ['back'], secondaryMuscles: ['arms', 'core'], tempo: '2-1-1', setsReps: '4×8', restSec: 120, cue: 'Kéo ngực hướng về xà, ép chặt cùi chỏ xuống hông, không vung chân.' },
+      { id: 'pl2', animKey: 'lat_pulldown', name: 'Kéo cáp xô tay rộng (Wide-Grip Lat Pulldown)', muscle: 'Xô rộng (tạo lưng chữ V)', primaryMuscles: ['back'], secondaryMuscles: ['arms', 'shoulders'], tempo: '2-1-2', setsReps: '3×10', restSec: 90, cue: 'Ngực hơi ưỡn, kéo thanh ngang xương đòn, kiểm soát pha thả.' },
+      { id: 'pl3', animKey: 'barbell_row', name: 'Kéo tạ đòn gập thân (Barbell Row)', muscle: 'Lưng giữa dày · Lõi', primaryMuscles: ['back'], secondaryMuscles: ['arms', 'core', 'hamstrings'], tempo: '2-1-1', setsReps: '3×10', restSec: 90, cue: 'Giữ lưng thẳng ~45°, kéo thanh tạ sát vào rốn, siết bả vai.' },
+      { id: 'pl4', animKey: 'face_pull', name: 'Kéo dây cáp về mặt (Face Pull)', muscle: 'Vai sau · Chóp xoay (ngừa gù)', primaryMuscles: ['shoulders', 'back'], secondaryMuscles: ['arms'], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Kéo hai đầu dây về ngang tai, xoay ngoài cổ tay mở vai.' },
+      { id: 'pl5', animKey: 'bicep_curl', name: 'Cuốn tạ đơn tay trước (Dumbbell Bicep Curl)', muscle: 'Tay trước (cơ nhị đầu)', primaryMuscles: ['arms'], secondaryMuscles: [], tempo: '2-1-2', setsReps: '3×12', restSec: 60, cue: 'Giữ khuỷu cố định cạnh sườn, hạ chậm cảm nhận căng cơ.' },
+      { id: 'pl6', animKey: 'leg_raise', name: 'Treo xà nâng chân (Hanging Leg Raise)', muscle: 'Bụng dưới & cơ gập hông', primaryMuscles: ['core'], secondaryMuscles: ['arms', 'shoulders'], tempo: '2-1-2', setsReps: '3×12', restSec: 60, cue: 'Cuộn xương chậu lên cao thay vì chỉ đung đưa chân.' },
+    ],
+  },
+  {
+    id: 'legs_glutes',
+    short: 'Chân·Mông',
+    name: 'Buổi 3 · Chân · Mông · Bắp chân (Thân dưới)',
+    freq: 'T4 / T7 · Nghỉ 90–120s',
+    splitWhy: 'Ngày Chân KHÔNG cần nhồi bài bụng rời vì Squat nặng & RDL đã bắt cơ lõi (Core) gồng tối đa để giữ cột sống an toàn (ACSM 2009). Bố trí cách ngày chạy biến tốc/dài ≥24–48h.',
+    note: 'Cân bằng mặt trước (Đùi trước) & mặt sau (Mông/Đùi sau) giúp tăng tốc chạy & phòng chấn thương gối tới 2/3 (Lauersen 2014).',
+    exercises: [
+      { id: 'lg1', animKey: 'back_squat', name: 'Squat gánh tạ đòn (Back Squat · 70–80% sức tối đa)', muscle: 'Đùi trước & Mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core', 'back'], tempo: '2-1-1', setsReps: '4×8', restSec: 120, cue: 'Hít sâu gồng bụng trước khi hạ, gối hướng theo mũi chân.' },
+      { id: 'lg2', animKey: 'rdl', name: 'Gập hông sau tạ đòn (Romanian Deadlift / RDL)', muscle: 'Đùi sau & Mông', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['back', 'core'], tempo: '3-1-1', setsReps: '3×10', restSec: 90, cue: 'Đẩy hông ra sau hết cỡ, thanh tạ trượt sát ống đồng, lưng phẳng.' },
+      { id: 'lg3', animKey: 'split_squat', name: 'Squat tách chân tạ đơn (Dumbbell Split Squat)', muscle: 'Cân bằng từng chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×10/chân', restSec: 90, cue: 'Hạ gối sau gần chạm sàn, đạp mạnh gót chân trước đứng lên.' },
+      { id: 'lg4', animKey: 'glute_bridge', name: 'Nâng hông siết mông (Glute Bridge)', muscle: 'Mông lớn & Đùi sau', primaryMuscles: ['glutes', 'hamstrings'], secondaryMuscles: ['core'], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Giữ siết mông đỉnh động tác 1 giây, không ưỡn lưng dưới.' },
+      { id: 'lg5', animKey: 'calf_raise', name: 'Nhón bắp chân đứng (Standing Calf Raise)', muscle: 'Bắp chân & Gân gót', primaryMuscles: ['calves'], secondaryMuscles: [], tempo: '1-1-3', setsReps: '4×15', restSec: 60, cue: 'Nhón hết biên độ, hạ thật chậm 3 giây nuôi gân Achilles bền chắc.' },
+    ],
+  },
+  {
+    id: 'runner_core',
+    short: 'Bổ trợ chạy',
+    name: 'Buổi 4 · Sức Mạnh & Bật Nhảy Bổ Trợ Chạy',
+    freq: '1–2 buổi/tuần · Nghỉ 60–90s',
+    splitWhy: 'Nghiên cứu meta-analysis Blagrove (2018) & Balsalobre-Fernández (2016) chứng minh bài sức mạnh nặng + bật nhảy cải thiện 2–8% hiệu quả chạy ít tốn sức.',
+    note: 'Hợp tập xen kẽ vào ngày chạy nhẹ hoặc trước cuối tuần để tăng lực bật sải chân.',
+    exercises: [
+      { id: 'rc1', animKey: 'goblet_squat', name: 'Squat cầm tạ trước ngực (Goblet Squat)', muscle: 'Đùi trước & Mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['core', 'hamstrings'], tempo: '2-1-1', setsReps: '3×12', restSec: 60, cue: 'Giữ lưng thẳng, cùi chỏ chạm trong gối khi xuống sâu.' },
+      { id: 'rc2', animKey: 'single_leg_rdl', name: 'Gập hông sau 1 chân (Single-Leg RDL)', muscle: 'Đùi sau & Cổ chân', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['core', 'calves'], tempo: '3-1-1', setsReps: '3×8/chân', restSec: 90, cue: 'Không xoay xương chậu, giúp bước chạy ổn định.' },
+      { id: 'rc3', animKey: 'pogo_jump', name: 'Bật lò xo cổ chân (Pogo Jumps)', muscle: 'Độ đàn hồi gân gót', primaryMuscles: ['calves'], secondaryMuscles: ['quads', 'core'], tempo: 'Bộc phát', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân cực nhanh (<0.2s), gối gần thẳng.' },
+      { id: 'rc4', animKey: 'box_jump', name: 'Nhảy bật lên bục (Box Jump)', muscle: 'Công suất bộc phát', primaryMuscles: ['quads', 'glutes', 'calves'], secondaryMuscles: ['hamstrings', 'core'], tempo: 'Bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật cao, tiếp đất êm bằng mũi rồi gót, bước xuống an toàn.' },
+      { id: 'rc5', animKey: 'dead_bug', name: 'Nằm ngửa siết bụng & Plank (Dead Bug)', muscle: 'Ổn định cột sống (Core)', primaryMuscles: ['core'], secondaryMuscles: ['shoulders'], tempo: '2-1-2', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát thảm suốt bài tập.' },
+    ],
+  },
+];
+
+export const GYM_WARMUP_COOLDOWN = {
+  source: 'Behm et al. 2016 · Appl Physiol Nutr Metab (DOI: 10.1139/apnm-2015-0235)',
+  warmup: [
+    'Xoay khớp vai, hông, gối & cổ chân (60 giây)',
+    'Vung chân trước-sau & ngang mỗi bên 10 lần (60 giây)',
+    'Đi gót / nhón mũi + nâng gối nhẹ tại chỗ (90 giây)',
+    '1–2 hiệp khởi động tạ rất nhẹ (~40% mức tập) cho bài đầu tiên (90 giây)',
+  ],
+  cooldown: [
+    'Giãn cơ đùi trước đứng 30 giây / chân',
+    'Giãn cơ đùi sau gập hông nhẹ 30 giây / chân',
+    'Giãn ngực & vai mở dựa tường 30 giây / bên',
+    'Hít thở chậm sâu (4 giây vào – 6 giây ra) hạ nhịp tim (60 giây)',
+  ],
+};
+
+// --- 21. Brzycki (1993) 1RM, Tanaka (2001) HR Zones, TDEE/Macro & Weekly Muscle Volume ---
+export function estimateOneRepMax(weightKg = 0, reps = 1) {
+  const w = Math.max(0, Number(weightKg) || 0);
+  const r = Math.max(1, Math.min(40, Math.round(Number(reps) || 1)));
+  if (w <= 0) return 0;
+  if (r === 1) return Math.round(w);
+  if (r <= 12) return Math.round(w * (36 / (37 - r)));
+  return Math.round(w * (1 + r / 30)); // Epley fallback for high reps
+}
+
+export function calculateHeartRateZones(age = 26) {
+  const a = Math.max(12, Math.min(95, Number(age) || 26));
+  const hrMax = Math.round(208 - 0.7 * a);
+  const defs = [
+    { key: 'Z1', name: 'Hồi phục nhẹ', lo: 0.50, hi: 0.60, benefit: 'Thả lỏng, lưu thông máu sau buổi nặng.' },
+    { key: 'Z2', name: 'Đốt mỡ & Nền bền', lo: 0.60, hi: 0.70, benefit: 'Nền hiếu khí, chạy nhẹ nói chuyện cả câu.' },
+    { key: 'Z3', name: 'Sức bền hiếu khí', lo: 0.70, hi: 0.80, benefit: 'Cải thiện tim phổi, tốc độ đường dài.' },
+    { key: 'Z4', name: 'Ngưỡng bền (Lactate)', lo: 0.80, hi: 0.90, benefit: 'Tăng sức chịu đựng ở tốc độ cao.' },
+    { key: 'Z5', name: 'Tối đa (Biến tốc)', lo: 0.90, hi: 1.00, benefit: 'Kéo trần VO2max trong các đoạn HIIT ngắn.' },
+  ];
+  return {
+    hrMax,
+    zones: defs.map((z) => ({
+      ...z,
+      minBpm: Math.round(hrMax * z.lo),
+      maxBpm: Math.round(hrMax * z.hi),
+      pctRange: `${Math.round(z.lo * 100)}–${Math.round(z.hi * 100)}%`,
+    })),
+  };
+}
+
+export function calculateTdeeAndMacros(profile = {}) {
+  const w = Math.max(30, Math.min(200, Number(profile?.weightKg) || 65));
+  const h = Math.max(120, Math.min(225, Number(profile?.heightCm) || 170));
+  const a = Math.max(12, Math.min(95, Number(profile?.age) || 26));
+  const sex = profile?.sex === 'female' ? 'female' : 'male';
+  const bmr = calculateBMR(w, h, a, sex);
+
+  const lv = RUNNING_LEVELS.find((l) => l.id === profile?.levelId) || RUNNING_LEVELS[1];
+  const activityFactors = [1.375, 1.48, 1.56, 1.65, 1.75, 1.85];
+  const factor = activityFactors[Math.min(5, Math.max(0, (lv.rank || 2) - 1))];
+  const tdee = Math.round(bmr * factor);
+
+  const goal = profile?.goal || 'health';
+  let delta = 0;
+  let goalLabel = 'Giữ cân & tăng cơ nạc';
+  if (goal === 'fatloss') {
+    delta = -350;
+    goalLabel = 'Giảm mỡ giữ cơ (−350 kcal/ngày)';
+  } else if (goal === 'speed') {
+    delta = 100;
+    goalLabel = 'Tăng sức mạnh & tốc độ (+100 kcal)';
+  } else if (goal === 'endurance') {
+    delta = 250;
+    goalLabel = 'Nạp năng lượng sức bền (+250 kcal)';
+  }
+  const targetKcal = Math.max(1300, tdee + delta);
+  const proteinG = Math.round(w * (goal === 'fatloss' ? 1.8 : 1.62)); // Morton 2018 + ISSN 2017
+  const fatG = Math.round((targetKcal * 0.25) / 9);
+  const carbG = Math.max(80, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4));
+
+  return { bmr, tdee, targetKcal, goalLabel, proteinG, fatG, carbG, factor };
+}
+
+export function computeWeeklyMuscleVolume(gymState = {}, splits = GYM_PPL_SPLITS) {
+  const counts = {
+    chest: { label: 'Ngực', sets: 0 },
+    back: { label: 'Lưng / Xô', sets: 0 },
+    shoulders: { label: 'Vai', sets: 0 },
+    arms: { label: 'Tay trước/sau', sets: 0 },
+    core: { label: 'Bụng / Lõi', sets: 0 },
+    legs: { label: 'Đùi & Mông', sets: 0 },
+    calves: { label: 'Bắp chân', sets: 0 },
+  };
+  const setLogs = gymState?.setLogs && typeof gymState.setLogs === 'object' ? gymState.setLogs : {};
+  const mapGroup = (m) => (m === 'quads' || m === 'hamstrings' || m === 'glutes' ? 'legs' : m);
+
+  for (const sp of splits) {
+    for (const ex of sp.exercises || []) {
+      const logs = Array.isArray(setLogs[ex.id]) ? setLogs[ex.id] : [];
+      const doneSets = logs.filter((r) => r && r.done).length;
+      if (doneSets <= 0) continue;
+      const counted = new Set();
+      for (const m of ex.primaryMuscles || []) {
+        const g = mapGroup(m);
+        if (counts[g] && !counted.has(g)) {
+          counts[g].sets += doneSets;
+          counted.add(g);
+        }
+      }
+    }
+  }
+  return Object.entries(counts).map(([key, v]) => ({
+    key,
+    label: v.label,
+    sets: v.sets,
+    target: 10, // Schoenfeld et al. 2017
+    pct: Math.min(100, Math.round((v.sets / 10) * 100)),
+  }));
+}
+
+export function getDetailedSessionGuide(session = {}, age = 26) {
+  const { zones } = calculateHeartRateZones(age);
+  const t = String(session?.type || '').toUpperCase();
+  let zone = zones[1];
+  let warmup = 'Xoay khớp + đi bộ nhanh 5p';
+  let cooldown = 'Đi bộ thả lỏng + giãn bắp chân/đùi 5p';
+  if (t.includes('BỀN') || t.includes('NGƯỠNG')) {
+    zone = zones[3];
+    warmup = 'Chạy nhẹ 5p + 2×20s rướn tốc';
+  } else if (t.includes('BIẾN TỐC') || t.includes('DỐC')) {
+    zone = zones[4];
+    warmup = 'Chạy nhẹ 5p + nâng gối/đá gót';
+  } else if (t.includes('DÀI')) {
+    zone = zones[1];
+    warmup = 'Xoay khớp + khởi đầu 5p thật chậm';
+  } else if (t.includes('TẬP CƠ')) {
+    zone = zones[0];
+    warmup = 'Xoay vai/hông/gối 5p';
+  }
+  return {
+    zoneKey: zone.key,
+    hrRange: `${zone.minBpm}–${zone.maxBpm} bpm`,
+    warmup,
+    cooldown,
+  };
 }
 
 export function recommendGymProgram(profile = {}) {
@@ -1586,6 +1804,16 @@ export function computeSuggestedGymLoad(exercise = {}, profile = {}) {
     deadlift: 0.72,
     single_leg_rdl: 0.18,
     calf_raise: lv.rank >= 3 ? 0.22 : 0,
+    bench_press: 0.50,
+    incline_db_press: 0.36,
+    overhead_press: 0.30,
+    lateral_raise: 0.10,
+    triceps_pushdown: 0.25,
+    cable_crunch: 0.30,
+    lat_pulldown: 0.45,
+    face_pull: 0.18,
+    bicep_curl: 0.18,
+    pull_up: 0,
   };
   const ratio = bwRatioMap[exercise?.animKey] ?? 0;
 

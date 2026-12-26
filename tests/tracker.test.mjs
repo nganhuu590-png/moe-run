@@ -40,8 +40,15 @@ import {
   computePhysiqueTier,
   computePhysiqueProfile,
   GYM_PROGRAMS,
+  GYM_PPL_SPLITS,
+  GYM_WARMUP_COOLDOWN,
   GYM_SCIENCE_PILLARS,
   getExercisePhotos,
+  estimateOneRepMax,
+  calculateHeartRateZones,
+  calculateTdeeAndMacros,
+  computeWeeklyMuscleVolume,
+  getDetailedSessionGuide,
   calculateNutritionAndStrengthTargets,
   computeSuggestedGymLoad,
   recommendGymProgram,
@@ -85,6 +92,7 @@ import {
   renderMuscleBodyMapSvg,
   GymExercisePlayer,
 } from '../app/gym-visual.js';
+import { renderRankBadgeSvg, getRankThemeMeta } from '../app/rank-fx.js';
 import { renderRunCardCanvas, drawActivityHeatmap } from '../app/charts.js';
 import {
   DEFAULT_FIREBASE_CONFIG,
@@ -248,7 +256,7 @@ test('6 levels each have concise built-in plan, 3 golden rules, 8 refs, BMI cap'
     assert.ok(Array.isArray(lv.plan) && lv.plan.length >= 4, `Level ${lv.id} missing concise plan`);
   }
   assert.equal(RUNNING_METHODS.length, 3);
-  assert.equal(SCIENTIFIC_REFERENCES.length, 22);
+  assert.equal(SCIENTIFIC_REFERENCES.length, 27);
   assert.ok(recommendSpeedForProfile({ weightKg: 98, heightCm: 170, levelId: 'intermediate_10k', goal: 'fatloss' }).easyKmh <= 7.0);
 });
 
@@ -281,7 +289,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v24'), 'Expected SW cache moe-run-offline-v24');
+  assert.ok(swText.includes('moe-run-offline-v25'), 'Expected SW cache moe-run-offline-v25');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1106,7 +1114,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v24'), 'Expected v24 badge in index.html');
+  assert.ok(html.includes('v25'), 'Expected v25 badge in index.html');
   assert.ok(html.includes('class="rank-details" open'), '10-tier table must be open by default');
   assert.ok(html.includes('class="refs-details" open'), 'Abbreviation glossary must be open by default');
 
@@ -1192,4 +1200,69 @@ test('v24 Real-human exercise photos (30 JPEGs from free-exercise-db) bundled of
     }
   }
   assert.equal(seen.size, 30);
+});
+
+test('v25 PPL splits (50 real photos), 1RM Brzycki, Tanaka HR zones, TDEE/Macro, Volume & SVG Rank Badges', () => {
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.equal(GYM_PPL_SPLITS.length, 4);
+  const allPplPhotos = new Set();
+  for (const sp of GYM_PPL_SPLITS) {
+    assert.ok(sp.splitWhy && sp.splitWhy.length >= 30, `Missing splitWhy on ${sp.id}`);
+    assert.ok(Array.isArray(sp.exercises) && sp.exercises.length >= 5);
+    for (const ex of sp.exercises) {
+      const photos = getExercisePhotos(ex.animKey);
+      assert.equal(photos.length, 2);
+      for (const rel of photos) {
+        allPplPhotos.add(rel);
+        const full = path.resolve(APP_DIR, rel);
+        assert.ok(fs.existsSync(full), `Missing PPL photo: ${rel}`);
+        assert.ok(swText.includes(`'${rel}'`), `PPL photo missing from SW precache: ${rel}`);
+      }
+    }
+  }
+  assert.ok(allPplPhotos.size >= 40, `Expected >=40 PPL photos, got ${allPplPhotos.size}`);
+  const gymDirFiles = fs.readdirSync(path.join(APP_DIR, 'assets', 'gym')).filter((f) => f.endsWith('.jpg'));
+  assert.equal(gymDirFiles.length, 50);
+
+  // Warmup/Cooldown
+  assert.ok(GYM_WARMUP_COOLDOWN.warmup.length >= 3 && GYM_WARMUP_COOLDOWN.cooldown.length >= 3);
+
+  // Brzycki 1993 1RM
+  assert.equal(estimateOneRepMax(100, 1), 100);
+  assert.equal(estimateOneRepMax(80, 10), 107); // 80 * 36 / 27 = 106.67 -> 107
+  assert.ok(estimateOneRepMax(60, 15) === 90); // Epley fallback: 60 * 1.5
+
+  // Tanaka 2001 HR zones: age 26 -> HRmax = round(208 - 0.7 * 26) = 190
+  const hr = calculateHeartRateZones(26);
+  assert.equal(hr.hrMax, 190);
+  assert.equal(hr.zones.length, 5);
+  assert.equal(hr.zones[4].maxBpm, 190);
+
+  // TDEE & Macro
+  const macros = calculateTdeeAndMacros({ weightKg: 70, heightCm: 175, age: 26, sex: 'male', levelId: 'beginner_5k', goal: 'fatloss' });
+  assert.ok(macros.targetKcal < macros.tdee && macros.proteinG >= 120 && macros.carbG >= 80 && macros.fatG >= 40);
+
+  // Weekly muscle volume (Schoenfeld 2017)
+  const vols = computeWeeklyMuscleVolume({
+    setLogs: {
+      ps1: [{ kg: 60, reps: 8, done: true }, { kg: 60, reps: 8, done: true }, { kg: 60, reps: 8, done: false }],
+      ps2: [{ kg: 20, reps: 10, done: true }],
+    },
+  });
+  const chestVol = vols.find((v) => v.key === 'chest');
+  assert.equal(chestVol.sets, 3);
+  assert.equal(chestVol.target, 10);
+
+  // Detailed session guide
+  const guide = getDetailedSessionGuide({ type: 'BỀN NHANH' }, 26);
+  assert.equal(guide.zoneKey, 'Z4');
+  assert.ok(guide.hrRange.includes('bpm') && guide.warmup && guide.cooldown);
+
+  // SVG Metallic Rank Badges (tiers 1..10)
+  for (let i = 1; i <= 10; i++) {
+    const svg = renderRankBadgeSvg(i);
+    assert.ok(svg.includes('<svg') && svg.includes(`rb-g-${i}`) && svg.includes(`Huy hiệu bậc ${i}`));
+    const meta = getRankThemeMeta(i);
+    assert.ok(meta.aura && meta.glow && meta.bg);
+  }
 });

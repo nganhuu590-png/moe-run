@@ -22,6 +22,7 @@ export const GOAL_KEY = 'moe_run_goal_v1';
 export const INTERVAL_KEY = 'moe_run_interval_v1';
 export const METRONOME_KEY = 'moe_run_metronome_v1';
 export const KEEPALIVE_KEY = 'moe_run_keepalive_v1';
+export const COUNTDOWN_KEY = 'moe_run_countdown_v1';
 export const CITY_KEY = 'moe_run_city_v1';
 export const ONBOARDED_KEY = 'moe_run_onboarded_v1';
 export const GYM_KEY = 'moe_run_gym_v1';
@@ -344,26 +345,41 @@ export function markOnboarded() {
   }
 }
 
+export function loadCountdownEnabled() {
+  if (typeof localStorage === 'undefined') return true;
+  try { return localStorage.getItem(COUNTDOWN_KEY) !== '0'; } catch { return true; }
+}
+
+export function saveCountdownEnabled(enabled) {
+  const val = Boolean(enabled);
+  if (typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(COUNTDOWN_KEY, val ? '1' : '0'); } catch { /* ignore */ }
+  }
+  return val;
+}
+
+const VALID_GYM_PROG_IDS = new Set(['push_chest', 'pull_back', 'legs_glutes', 'runner_core', 'foundation', 'hybrid', 'power']);
+
 export function loadGymProgress() {
-  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
+  if (typeof localStorage === 'undefined') return { programId: 'push_chest', completed: {}, sessionsCount: 0, setLogs: {} };
   try {
     const raw = localStorage.getItem(GYM_KEY);
-    if (!raw) return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
+    if (!raw) return { programId: 'push_chest', completed: {}, sessionsCount: 0, setLogs: {} };
     const p = JSON.parse(raw);
     return {
-      programId: ['foundation', 'hybrid', 'power'].includes(p?.programId) ? p.programId : 'foundation',
+      programId: VALID_GYM_PROG_IDS.has(p?.programId) ? p.programId : 'push_chest',
       completed: p?.completed && typeof p.completed === 'object' ? p.completed : {},
       sessionsCount: Math.max(0, Math.floor(Number(p?.sessionsCount) || 0)),
       setLogs: p?.setLogs && typeof p.setLogs === 'object' ? p.setLogs : {},
     };
   } catch {
-    return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
+    return { programId: 'push_chest', completed: {}, sessionsCount: 0, setLogs: {} };
   }
 }
 
 export function saveGymProgress(state) {
   const clean = {
-    programId: ['foundation', 'hybrid', 'power'].includes(state?.programId) ? state.programId : 'foundation',
+    programId: VALID_GYM_PROG_IDS.has(state?.programId) ? state.programId : 'push_chest',
     completed: state?.completed && typeof state.completed === 'object' ? state.completed : {},
     sessionsCount: Math.max(0, Math.floor(Number(state?.sessionsCount) || 0)),
     setLogs: state?.setLogs && typeof state.setLogs === 'object' ? state.setLogs : {},

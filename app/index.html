@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=24">
+  <link rel="stylesheet" href="./styles.css?v=25b">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v24</span>
+            <span id="version-badge" class="badge badge-volt">v25</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
@@ -184,18 +184,20 @@
         <div id="gym-program-bar" class="gym-prog-bar" role="group" aria-label="Chọn giáo án Gym bổ trợ"></div>
         <div id="gym-muscle-filter" class="gym-filter-bar" role="group" aria-label="Lọc bài tập theo nhóm cơ">
           <button type="button" class="goal-chip active" data-muscle-filter="all">Tất cả</button>
-          <button type="button" class="goal-chip" data-muscle-filter="legs">Đùi &amp; Mông</button>
-          <button type="button" class="goal-chip" data-muscle-filter="calves">Bắp chân</button>
-          <button type="button" class="goal-chip" data-muscle-filter="core">Cơ bụng lõi</button>
-          <button type="button" class="goal-chip" data-muscle-filter="upper">Thân trên</button>
+          <button type="button" class="goal-chip" data-muscle-filter="chest">Ngực</button>
+          <button type="button" class="goal-chip" data-muscle-filter="back">Lưng</button>
+          <button type="button" class="goal-chip" data-muscle-filter="shoulders_arms">Vai &amp; Tay</button>
+          <button type="button" class="goal-chip" data-muscle-filter="core">Bụng</button>
+          <button type="button" class="goal-chip" data-muscle-filter="legs">Chân</button>
         </div>
         <div id="gym-note" class="callout ok"></div>
+        <div id="gym-split-science" class="gym-split-science"></div>
 
         <section id="gym-stage" class="gym-stage" aria-label="Mô phỏng động tác 3D xoay 360 độ và bản đồ nhóm cơ">
           <div class="gym-stage-head">
             <div class="gym-stage-info">
-              <strong id="gym-stage-title">Squat cầm tạ trước ngực (Goblet Squat)</strong>
-              <span id="gym-stage-tempo" class="badge badge-info">Nhịp 2-1-1 (hạ-giữ-lên) · 3×12</span>
+              <strong id="gym-stage-title">Đẩy ngực tạ đòn ngang (Barbell Bench Press)</strong>
+              <span id="gym-stage-tempo" class="badge badge-info">Nhịp 2-1-1 (hạ-giữ-lên) · 4×8</span>
             </div>
             <div class="gym-stage-controls">
               <button id="btn-gym-mode" type="button" class="chip-btn active" title="Chuyển giữa ảnh người thật và mô hình 3D xoay">📸 Ảnh thật</button>
@@ -207,8 +209,8 @@
           <div class="gym-stage-grid">
             <div class="gym-media-wrap">
               <div id="gym-photo-stage" class="gym-photo-stage" aria-label="Ảnh người thật hướng dẫn 2 tư thế động tác Gym">
-                <img id="gym-photo-0" class="gym-photo-img active" src="./assets/gym/goblet_squat_0.jpg" alt="Tư thế bắt đầu">
-                <img id="gym-photo-1" class="gym-photo-img" src="./assets/gym/goblet_squat_1.jpg" alt="Tư thế đỉnh động tác">
+                <img id="gym-photo-0" class="gym-photo-img active" src="./assets/gym/bench_press_0.jpg" alt="Tư thế bắt đầu">
+                <img id="gym-photo-1" class="gym-photo-img" src="./assets/gym/bench_press_1.jpg" alt="Tư thế đỉnh động tác">
                 <span id="gym-photo-phase" class="gym-photo-phase">TƯ THẾ 1/2 · BẮT ĐẦU</span>
                 <span id="gym-photo-credit" class="gym-photo-credit">Ảnh thật · free-exercise-db</span>
                 <div class="gym-frame-btns">
@@ -233,10 +235,13 @@
         <section id="gym-set-logger" class="gym-set-logger" aria-label="Bảng ghi hiệp và mức tạ theo cân nặng">
           <div class="gym-logger-head">
             <span id="gym-load-hint" class="metric-label">Mức tạ gợi ý theo cân nặng</span>
-            <span id="gym-volume-badge" class="badge badge-volt">Tổng: 0 kg</span>
+            <div class="hist-tools">
+              <span id="gym-1rm-badge" class="badge badge-info" title="Ước tính sức tối đa 1 lần nâng (Brzycki 1993)">1RM: -- kg</span>
+              <span id="gym-volume-badge" class="badge badge-volt">Tổng: 0 kg</span>
+            </div>
           </div>
           <div id="gym-set-rows" class="gym-set-rows"></div>
-          <div class="mini-help-note">Bấm ✓ xong hiệp → tự chạy đồng hồ nghỉ bên dưới (theo kiểu Hevy / Strong).</div>
+          <div class="mini-help-note">Bấm ✓ xong hiệp → tự chạy đồng hồ nghỉ bên dưới (theo kiểu Hevy / Strong). 1RM = sức nâng tối đa 1 lần (Brzycki 1993).</div>
         </section>
 
         <div class="gym-timer-bar">
@@ -248,6 +253,10 @@
           <button type="button" class="chip-btn" data-rest-sec="120">120s</button>
           <button id="btn-gym-timer-stop" type="button" class="chip-btn danger" hidden>Dừng</button>
         </div>
+        <details class="rank-details">
+          <summary>Khởi động động 5p &amp; Thả lỏng 5p (Behm 2016)</summary>
+          <div id="gym-warmup-box" class="warmup-box"></div>
+        </details>
         <ul id="gym-exercises" class="checklist gym-exercises"></ul>
       </article>
 
@@ -327,6 +336,19 @@
           <input id="inp-keepalive" type="checkbox" checked>
           <span>Giữ GPS nền iOS (Khóa đen OLED + Audio im lặng)</span>
         </label>
+        <label class="toggle-row">
+          <input id="inp-countdown" type="checkbox" checked>
+          <span>Đếm ngược 3-2-1 xuất phát (kèm tiếng bíp &amp; rung)</span>
+        </label>
+      </article>
+
+      <!-- TDEE & Macro Nutrition Card -->
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>DINH DƯỠNG TDEE &amp; MACRO</h2>
+          <span class="badge badge-info">Mifflin 1990 · ISSN 2017</span>
+        </div>
+        <div id="tdee-macro-box"></div>
       </article>
 
       <!-- Difficulty-Split Weekly Plan (6 levels, 1 line per session) -->
@@ -373,7 +395,7 @@
           <dl id="glossary-list" class="glossary-list"></dl>
         </details>
         <details class="refs-details">
-          <summary>Nguồn khoa học (22 công trình Google Scholar · ACSM · NSCA) &amp; 18 repo GitHub</summary>
+          <summary>Nguồn khoa học (27 công trình Google Scholar có mã DOI) &amp; 18 repo GitHub</summary>
           <ol id="refs-list" class="refs-list"></ol>
           <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
           <ul id="oss-list" class="refs-list"></ul>
@@ -395,6 +417,24 @@
           <div class="kpi-box"><span class="metric-label">ACWR · Quá tải</span><strong id="an-acwr">0.00</strong><small>0.8–1.3 an toàn</small></div>
         </div>
         <div id="an-status-banner" class="callout"></div>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>KHỐI LƯỢNG GYM THEO NHÓM CƠ</h2>
+          <span class="badge badge-info">≥10 hiệp/tuần</span>
+        </div>
+        <div class="mini-help-note">Mục tiêu tăng cơ tối ưu: ≥10 hiệp mỗi nhóm cơ/tuần (Schoenfeld et al. 2017). Tự đếm khi bạn tick ✓ hiệp ở tab Gym.</div>
+        <div id="an-muscle-volume" class="vol-list"></div>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>5 VÙNG NHỊP TIM ĐÍCH (TANAKA 2001)</h2>
+          <span id="an-hr-max" class="badge badge-volt">HRmax --</span>
+        </div>
+        <div class="mini-help-note">Công thức 208 − 0.7 × tuổi (Tanaka et al. 2001, chính xác hơn 220 − tuổi).</div>
+        <div id="an-hr-zones" class="mini-table"></div>
       </article>
 
       <article class="glass-card">
@@ -439,16 +479,25 @@
     <!-- Tab 4: History -->
     <section id="view-history" class="view view-scroll" aria-label="Lịch sử" hidden>
       <!-- Physique Super Tier Rank & Cloud Account Card -->
-      <div class="glass-card rank-card">
-        <div class="card-head">
+      <div id="rank-hero-card" class="glass-card rank-card rank-hero-card">
+        <div class="rank-shimmer" aria-hidden="true"></div>
+        <div class="card-head rank-hero-head">
           <div class="rank-head-info">
-            <span id="rank-emoji" class="rank-emoji" aria-hidden="true">🥉</span>
+            <div id="rank-badge-stage" class="rank-badge-stage" aria-hidden="false">
+              <div class="rank-aura-ring" aria-hidden="true"></div>
+              <div class="rank-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+              <div id="rank-badge-svg"></div>
+              <span id="rank-emoji" class="rank-emoji" hidden>🥉</span>
+            </div>
             <div>
               <h2 id="rank-title">Nhập Môn · Bậc 1/10</h2>
               <div id="rank-summary" class="rank-sub">0 điểm thể hình · 0.00 km · 0 buổi Gym</div>
             </div>
           </div>
-          <button id="btn-open-account" class="chip-btn active" type="button">Tài khoản</button>
+          <div class="hist-tools">
+            <button id="btn-rank-reset-preview" class="chip-btn" type="button" hidden>Về bậc của tôi</button>
+            <button id="btn-open-account" class="chip-btn active" type="button">Tài khoản</button>
+          </div>
         </div>
         <div class="rank-meta-row">
           <span id="rank-next-text" class="rank-next-text">Lên 💪 Sơ Cấp: cần thêm 150 điểm thể hình</span>
@@ -463,7 +512,7 @@
           </div>
         </div>
         <details class="rank-details" open>
-          <summary>Bảng 10 Bậc Thể Hình (🥉 Nhập Môn → 🐉 Siêu Cấp Thần Thoại)</summary>
+          <summary>Bảng 10 Bậc Thể Hình (chạm để xem thử huy hiệu &amp; hiệu ứng)</summary>
           <div id="physique-tier-table" class="mini-table tier-table"></div>
         </details>
       </div>
@@ -510,7 +559,7 @@
       </div>
       <ul id="history-list" class="history-list"></ul>
       <div id="history-empty" class="glass-card empty-state">
-        Chưa có buổi chạy nào. Bấm <strong>BẮT ĐẦU</strong> (hoặc bật <strong>DEMO</strong>).
+        <span>Chưa có buổi chạy nào. Bấm <strong>BẮT ĐẦU</strong> (hoặc bật <strong>THỬ</strong>).</span>
       </div>
     </section>
 
@@ -522,6 +571,11 @@
       <button id="tab-analytics" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">📊</span>Phân tích</button>
       <button id="tab-history" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏆</span>Xếp hạng</button>
     </nav>
+  </div>
+
+  <div id="countdown-overlay" class="countdown-overlay" role="dialog" aria-modal="true" aria-label="Đếm ngược xuất phát" hidden>
+    <span id="countdown-num">3</span>
+    <small>CHUẨN BỊ XUẤT PHÁT · CHẠM ĐỂ HỦY</small>
   </div>
 
   <!-- Dialogs -->
@@ -690,6 +744,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=24"></script>
+  <script type="module" src="./app.js?v=25"></script>
 </body>
 </html>
