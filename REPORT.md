@@ -9,15 +9,14 @@
   - Bổ sung mục **`Giải thích toàn bộ ký hiệu viết tắt (PACE, BMI, VDOT, ACWR...)`** ngay trong Tab `Giáo án` (`PACE`, `BMI`, `MET`, `VDOT`, `HIIT`, `SPM`, `CTL`, `ATL`, `TSB`, `ACWR`, `Eddington (E)`, `PR`, `TSS`, `RPE`, `GAP`, `Tempo / Nhịp`, `1RM`, `GPX / TCX / CSV`).
   - Việt hóa trực tiếp nhãn trên toàn app: `PACE (PHÚT/KM)`, `TỔNG CALO`, `TỐC ĐỘ TB`, `CALO THỰC`, `Dẫn tốc: Tắt`, lưới độ khó 3×2 (`1·Dễ`, `2·Cơ bản`, `3·Trung bình`, `4·Khá`, `5·Khó`, `6·Đỉnh cao`), `Nhịp 2-1-1 (hạ-giữ-lên)`, `CTL · Thể lực`, `ATL · Độ mệt`, `TSB · Sẵn sàng`, `ACWR · Quá tải`, `Độ đều (Eddington)`, `Tải tập`, `Độ mệt buổi chạy (RPE 1–10)`, `Quy đổi bằng (GAP)`.
 - **Cập nhật `AGENTS.md`:** quy định mọi lần nâng cấp sau tự động đóng gói POSIX zip và đăng thẳng lên Web Live + gửi link về Zalo.
-- **Nâng Cache & Đăng Web Live:**
+- **Nâng Cache & Đăng Web Google Chính Thức (Firebase Hosting):**
   - `sw.js` → **`moe-run-offline-v21`**.
   - `D:\appchaybo\moe-run-app.zip` (**`578.8 KB`**, 18 entries chuẩn POSIX `/`, `BACKSLASH_COUNT=0`).
-  - **Live URL (Netlify Drop):** `https://joyful-medovik-6711a0.netlify.app/` (mật khẩu tạm `My-Drop-Site` khi chưa claim; link claim: `https://app.netlify.com/drop/joyful-medovik-6711a0/claim`).
+  - **Link Google Live (dùng chung máy tính & điện thoại, KHÔNG mật khẩu, KHÔNG hết hạn):** **`https://nganmoerun.web.app`** (Firebase project `nganmoerun`, tài khoản `nganmoe2k3@gmail.com`).
+  - **Cập nhật `AGENTS.md`:** mọi lần nâng cấp sau tự động chạy `npx -y firebase-tools@latest deploy --only hosting --project nganmoerun --non-interactive` để đẩy thẳng lên **`https://nganmoerun.web.app`**.
 
-## 2. Kiểm chứng thực tế trên ổ `D:`
+## 2. Kiểm chứng thực tế trên ổ `D:` & Google Hosting
 - `node --check`: sạch 100% · `node --test`: **25/25 pass** · **`0 node_modules`**.
-- Trình duyệt `390×844` (`http://127.0.0.1:8080/`):
-  - **Tab `Chạy`:** nhãn tiếng Việt sắc nét, không tràn/cắt chữ.
-  - **Tab `Giáo án`:** lưới 6 độ khó 3×2 rõ chữ, 3D Gym hiển thị `Nhịp 2-1-1 (hạ-giữ-lên)`, bảng 18 giải thích viết tắt đầy đủ.
-  - **Tab `Lịch sử` & `#dlg-account`:** thẻ `Sơ Cấp · Bậc 2/10`, bảng 10 Bậc Thể Hình Siêu Cấp, hộp thoại xếp hạng 3 nút lọc — **0 lỗi console / 0 uncaught errors / 0 lỗi network** (`12/12 HTTP 200 OK`).
-- **Netlify Drop:** tải lên thành công không cần đăng nhập/CAPTCHA, xác nhận trang mở đúng cổng mật khẩu tạm của Netlify (`My-Drop-Site`).
+- **Google Firebase Hosting (`https://nganmoerun.web.app`):**
+  - `Invoke-WebRequest`: HTTP `200 OK` cho `/`, `/sw.js` (`SW=v21_OK`), `/data/nhatrang-map.json.gz` (239.6 KB), `/data/bmt-map.json.gz` (194.2 KB).
+  - Trình duyệt `390×844`: `Offline ✓`, bản đồ `14.015 đường · Offline`, Tab `Chạy` tiếng Việt sắc nét, Tab `Giáo án` hiện 3D `Goblet Squat` + bản đồ cơ `TRƯỚC / SAU`, Tab `Lịch sử` hiện `Nhập Môn · Bậc 1/10` (`10 Bậc Thể Hình Siêu Cấp`), không có thẻ Giày chạy bộ, **`0` lỗi console / `0` uncaught / `0` lỗi network** (`12/12 OK`).
