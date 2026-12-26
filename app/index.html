@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050507">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Moe Run">
+  <meta name="description" content="Moe Run — App chạy bộ Dark Gymmer offline 100% toàn TP. Nha Trang & TP. Buôn Ma Thuột. GPS vệ tinh không cần mạng.">
+  <title>Moe Run</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Monochrome Dark Gymmer Background -->
+    <div class="gym-bg" aria-hidden="true"></div>
+    <div class="gym-vignette" aria-hidden="true"></div>
+
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <button id="btn-account" class="brand-avatar-btn" type="button" aria-label="Tài khoản Google và Rank 12 Con Giáp" title="Tài khoản &amp; Rank 12 Con Giáp">
+          <img src="./assets/bg-gym.png" alt="Moe Run" width="34" height="34" class="brand-avatar">
+          <span id="brand-rank-dot" class="brand-rank-dot" aria-hidden="true">🐭</span>
+        </button>
+        <div>
+          <h1 class="brand-title">MOE <span>RUN</span></h1>
+          <div class="status-row">
+            <span id="offline-badge" class="badge badge-muted">Loading...</span>
+            <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
+          </div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-demo" class="chip-btn" type="button" aria-pressed="false">DEMO</button>
+        <button id="btn-metronome" class="icon-btn" type="button" aria-label="Nhịp bước chân (SPM)" title="Nhịp bước chân (SPM)">🥁</button>
+        <button id="btn-voice" class="icon-btn active-voice" type="button" aria-label="Bật/tắt báo âm mỗi 1 km" aria-pressed="true" title="Báo 1 km">🔊</button>
+        <button id="btn-theme" class="icon-btn" type="button" aria-label="Đổi Sáng/Tối" title="Sáng / Tối">☀</button>
+        <button id="btn-install" class="icon-btn" type="button" aria-label="Cài lên điện thoại" title="Cài App">↓</button>
+      </div>
+    </header>
+
+    <!-- Tab 1: Run & Offline Nha Trang Map -->
+    <main id="view-run" class="view view-run active" aria-label="Màn hình chạy bộ">
+      <section class="map-wrap">
+        <canvas id="map-canvas" aria-label="Bản đồ offline TP. Nha Trang và TP. Buôn Ma Thuột"></canvas>
+        <div class="map-search" role="search">
+          <input id="map-search-input" type="search" placeholder="Tìm đường / hẻm Nha Trang..." autocomplete="off" aria-label="Tìm đường và hẻm offline">
+          <button id="btn-search-clear" class="search-clear" type="button" aria-label="Xóa tìm kiếm" hidden>×</button>
+          <ul id="map-search-results" class="search-results" hidden></ul>
+        </div>
+        <div class="city-bar">
+          <div class="city-switcher" role="group" aria-label="Chọn thành phố bản đồ offline">
+            <button id="btn-city-nt" class="city-pill active" type="button" data-city-id="nhatrang" aria-pressed="true">Nha Trang</button>
+            <button id="btn-city-bmt" class="city-pill" type="button" data-city-id="bmt" aria-pressed="false">Buôn Ma Thuột</button>
+          </div>
+          <div class="map-caption" id="map-caption">14.015 đường · Offline</div>
+        </div>
+        <div id="review-banner" class="review-banner" hidden>
+          <span id="review-banner-text">Xem lại</span>
+          <button id="btn-close-review" class="chip-btn active" type="button">Đóng</button>
+        </div>
+        <div id="heatmap-legend" class="heatmap-legend">
+          <span class="hm-dot" style="background:#38bdf8"></span>&lt;8
+          <span class="hm-dot" style="background:#c6ff00"></span>8–10.5
+          <span class="hm-dot" style="background:#ff8a00"></span>10.5–13
+          <span class="hm-dot" style="background:#ff2a3c"></span>13+
+        </div>
+        <div class="map-controls">
+          <button id="btn-zoom-in" class="map-btn" type="button" aria-label="Phóng to">+</button>
+          <button id="btn-zoom-out" class="map-btn" type="button" aria-label="Thu nhỏ">−</button>
+          <button id="btn-heatmap" class="map-btn active-opt" type="button" aria-label="Màu tốc độ" title="Màu tốc độ">⚡</button>
+          <button id="btn-all-routes" class="map-btn" type="button" aria-label="Nhiệt toàn bộ tuyến" title="Nhiệt toàn bộ tuyến">🔥</button>
+          <button id="btn-gps-center" class="map-btn" type="button" aria-label="Về GPS" title="Về GPS">◎</button>
+          <button id="btn-fit-city" class="map-btn" type="button" aria-label="Toàn TP" title="Toàn TP">⛶</button>
+        </div>
+      </section>
+
+      <section class="telemetry">
+        <div id="demo-route-bar" class="demo-route-bar" hidden>
+          <span class="metric-label">Cung:</span>
+          <button type="button" class="chip-btn active" data-demo-route="tran_phu" data-city="nhatrang">Trần Phú</button>
+          <button type="button" class="chip-btn" data-demo-route="pham_van_dong" data-city="nhatrang">Phạm Văn Đồng</button>
+          <button type="button" class="chip-btn" data-demo-route="nguyen_tat_thanh" data-city="bmt" hidden>Nguyễn Tất Thành</button>
+          <button type="button" class="chip-btn" data-demo-route="le_duan" data-city="bmt" hidden>Lê Duẩn</button>
+        </div>
+
+        <div id="goal-setup-bar" class="goal-setup-bar" aria-label="Chọn mục tiêu buổi chạy">
+          <button type="button" class="goal-chip active" data-goal-id="free">Tự do</button>
+          <button type="button" class="goal-chip" data-goal-id="3k">3K</button>
+          <button type="button" class="goal-chip" data-goal-id="5k">5K</button>
+          <button type="button" class="goal-chip" data-goal-id="10k">10K</button>
+          <button type="button" class="goal-chip" data-goal-id="21k">21K</button>
+          <button type="button" class="goal-chip" data-goal-id="30m">30p</button>
+          <button id="btn-pacer-mode" type="button" class="goal-chip pacer-chip" title="Dẫn tốc theo VDOT">Pacer: Tắt</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="hiit_1m" title="5 vòng · 1p nhanh / 1p nghỉ">HIIT 5×1p</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="int_400" title="6 vòng · 400m nhanh / 200m đi bộ">400m×6</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="rw_3_1" title="5 vòng · 3p chạy / 1p đi bộ">Chạy 3/Đi 1</button>
+        </div>
+
+        <div id="goal-live-bar" class="goal-live-bar" hidden>
+          <div class="goal-live-head">
+            <span id="goal-live-text" class="goal-live-text">Mục tiêu 5K · 0%</span>
+            <span id="pacer-pill" class="pacer-pill" hidden>--</span>
+          </div>
+          <progress id="goal-progress" class="goal-progress" max="100" value="0" aria-label="Tiến độ mục tiêu buổi chạy"></progress>
+        </div>
+
+        <div class="metric-hero">
+          <span class="metric-label">QUÃNG ĐƯỜNG</span>
+          <div class="metric-hero-val">
+            <span id="val-distance">0.00</span>
+            <span class="metric-unit">KM</span>
+          </div>
+        </div>
+
+        <div class="metric-grid metric-grid-3">
+          <div class="metric-card">
+            <span class="metric-label">THỜI GIAN</span>
+            <span id="val-duration" class="metric-val">00:00:00</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">TỐC ĐỘ</span>
+            <span class="metric-val"><span id="val-speed">0.0</span> <small>km/h</small></span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">PACE</span>
+            <span class="metric-val"><span id="val-pace">--:--</span> <small>/km</small></span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">CALO</span>
+            <span class="metric-val accent-volt"><span id="val-calories">0</span> <small>kcal</small></span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">TB</span>
+            <span class="metric-val"><span id="val-avg-speed">0.0</span> <small>km/h</small></span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">NET</span>
+            <span class="metric-val"><span id="val-calories-net">0</span> <small>kcal</small></span>
+          </div>
+        </div>
+
+        <div id="live-splits-bar" class="live-splits-bar" aria-label="Tốc độ từng km" hidden></div>
+
+        <div id="status-note" class="status-note" role="status" aria-live="polite">Bật GPS là hiện vị trí offline tại Nha Trang &amp; BMT</div>
+
+        <div class="control-row">
+          <button id="btn-start" class="cta-btn cta-primary" type="button">BẮT ĐẦU</button>
+          <button id="btn-lock" class="icon-btn lock-btn" type="button" aria-label="Khóa chống chạm nhầm" title="Khóa màn hình" hidden>🔒</button>
+          <button id="btn-pause" class="cta-btn cta-secondary" type="button" hidden>TẠM DỪNG</button>
+          <button id="btn-resume" class="cta-btn cta-volt" type="button" hidden>TIẾP TỤC</button>
+          <button id="btn-stop" class="cta-btn cta-danger" type="button" hidden>KẾT THÚC</button>
+          <button id="btn-unlock" class="cta-btn unlock-btn" type="button" hidden>
+            <span id="unlock-fill" class="unlock-fill" aria-hidden="true"></span>
+            <span class="unlock-label">🔒 GIỮ 0.8s ĐỂ MỞ KHÓA</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tab 2: Ultra-Concise Gymmer Training Plan & Calorie Calc -->
+    <section id="view-plan" class="view view-scroll" aria-label="Giáo án" hidden>
+      <!-- Gymmer Profile Hero Banner -->
+      <article class="gym-banner">
+        <img src="./assets/bg-gym.png" alt="Moe Run Athlete" class="banner-avatar">
+        <div class="banner-info">
+          <div class="banner-title">MOE RUN · <span id="banner-level">CẤP 2</span></div>
+          <div id="banner-sub" class="banner-sub">Easy 8.4 km/h · Tempo 9.8 km/h</div>
+        </div>
+        <span id="vdot-badge" class="badge badge-volt">VDOT --</span>
+      </article>
+
+      <!-- Compact Body & Calorie Calc -->
+      <article class="glass-card">
+        <div class="card-head"><h2>CALO &amp; TỐC ĐỘ</h2><span id="calc-met-badge" class="badge">-- MET</span></div>
+        <div class="form-grid form-grid-3">
+          <label class="field"><span>Cao (cm)</span><input id="inp-height" type="number" min="120" max="225" value="170"></label>
+          <label class="field"><span>Nặng (kg)</span><input id="inp-weight" type="number" min="30" max="200" step="0.5" value="65"></label>
+          <label class="field"><span>Tuổi</span><input id="inp-age" type="number" min="12" max="90" value="26"></label>
+          <label class="field"><span>Giới</span>
+            <select id="inp-sex"><option value="male">Nam</option><option value="female">Nữ</option></select>
+          </label>
+          <label class="field"><span>Km thử</span><input id="inp-calc-km" type="number" min="0.5" max="100" step="0.5" value="5"></label>
+          <label class="field"><span>Tốc (km/h)</span><input id="inp-calc-speed" type="number" min="3" max="22" step="0.5" value="9.5"></label>
+        </div>
+        <div class="form-grid">
+          <label class="field"><span>Cấp độ (tự đổi giáo án)</span><select id="inp-level"></select></label>
+          <label class="field"><span>Mục tiêu</span>
+            <select id="inp-goal">
+              <option value="health">Khỏe</option>
+              <option value="fatloss">Giảm mỡ</option>
+              <option value="speed">Tăng tốc</option>
+              <option value="endurance">Sức bền</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="calc-results" class="kpi-grid"></div>
+        <div id="rec-speed-note" class="callout"></div>
+        <label class="toggle-row">
+          <input id="inp-autopause" type="checkbox">
+          <span>Tự tạm dừng (Auto-Pause khi dừng đèn đỏ &gt;10s)</span>
+        </label>
+        <label class="toggle-row">
+          <input id="inp-keepalive" type="checkbox" checked>
+          <span>Giữ GPS nền iOS (Khóa đen OLED + Audio im lặng)</span>
+        </label>
+      </article>
+
+      <!-- Difficulty-Split Weekly Plan (6 levels, 1 line per session) -->
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>GIÁO ÁN · <span id="plan-level-tag">CẤP 2</span></h2>
+          <div class="hist-tools">
+            <button id="btn-auto-level" class="chip-btn" type="button" title="Tự gợi ý độ khó theo lịch sử chạy">Tự chọn</button>
+            <span id="plan-pct-badge" class="badge badge-ok">0%</span>
+          </div>
+        </div>
+        <div id="difficulty-bar" class="diff-bar" role="group" aria-label="Chọn độ khó giáo án"></div>
+        <div id="plan-req-box" class="callout ok"></div>
+        <div class="progress-bar"><div id="plan-progress-fill"></div></div>
+        <ul id="plan-days" class="checklist"></ul>
+      </article>
+
+      <!-- Compact 5 VDOT Zones -->
+      <article class="glass-card">
+        <div class="card-head"><h2>5 VÙNG PACE (VDOT)</h2></div>
+        <div id="zones-table" class="mini-table"></div>
+      </article>
+
+      <!-- 3 Golden Rules + Heat/Fueling + Collapsed Sources -->
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>NHIỆT ĐỘ · NƯỚC &amp; GEL</h2>
+          <span id="heat-risk-badge" class="badge badge-warn">Nóng</span>
+        </div>
+        <div class="form-grid">
+          <label class="field"><span>Nhiệt độ (°C)</span><input id="inp-temp" type="number" min="0" max="45" value="31"></label>
+          <label class="field"><span>Độ ẩm (%)</span><input id="inp-humidity" type="number" min="15" max="100" value="78"></label>
+        </div>
+        <div id="heat-results" class="kpi-grid"></div>
+        <div id="heat-note" class="callout"></div>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head"><h2>3 LUẬT VÀNG</h2></div>
+        <div id="methods-list" class="methods-list"></div>
+        <details class="refs-details">
+          <summary>Nguồn khoa học (15 công trình Google Scholar) &amp; 10 repo GitHub</summary>
+          <ol id="refs-list" class="refs-list"></ol>
+          <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
+          <ul id="oss-list" class="refs-list"></ul>
+        </details>
+      </article>
+    </section>
+
+    <!-- Tab 3: Analytics -->
+    <section id="view-analytics" class="view view-scroll" aria-label="Phân tích" hidden>
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>THỂ LỰC &amp; MỆT MỎI</h2>
+          <button id="btn-seed-demo" class="chip-btn active" type="button">Nạp mẫu 42 ngày</button>
+        </div>
+        <div class="kpi-grid kpi-grid-4">
+          <div class="kpi-box"><span class="metric-label">CTL Thể lực</span><strong id="an-ctl" class="accent-volt">0.0</strong><small>42 ngày</small></div>
+          <div class="kpi-box"><span class="metric-label">ATL Mệt mỏi</span><strong id="an-atl" class="accent-red">0.0</strong><small>7 ngày</small></div>
+          <div class="kpi-box"><span class="metric-label">TSB Phong độ</span><strong id="an-tsb">0.0</strong><small>CTL − ATL</small></div>
+          <div class="kpi-box"><span class="metric-label">ACWR</span><strong id="an-acwr">0.00</strong><small>0.8–1.3 tốt</small></div>
+        </div>
+        <div id="an-status-banner" class="callout"></div>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head"><h2>CHUỖI NGÀY &amp; LƯỚI NHIỆT 16 TUẦN</h2></div>
+        <div class="kpi-grid">
+          <div class="kpi-box"><span class="metric-label">Chuỗi</span><strong id="an-streak" class="accent-volt">0</strong><small>ngày liền</small></div>
+          <div class="kpi-box"><span class="metric-label">Kỷ lục</span><strong id="an-best-streak">0</strong><small>ngày dài nhất</small></div>
+          <div class="kpi-box"><span class="metric-label">Eddington</span><strong id="an-eddington" class="accent-red">E0</strong><small id="an-eddington-next">+1 ngày ≥1km</small></div>
+        </div>
+        <canvas id="chart-heatmap" class="chart-canvas chart-hm" aria-label="Lưới nhiệt 16 tuần chạy bộ"></canvas>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head"><h2>BIỂU ĐỒ 28 NGÀY</h2></div>
+        <canvas id="chart-fitness" class="chart-canvas"></canvas>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>KM / TUẦN &amp; DỰ ĐOÁN</h2>
+          <span id="an-vdot-badge" class="badge badge-volt">VDOT --</span>
+        </div>
+        <canvas id="chart-weekly" class="chart-canvas chart-sm"></canvas>
+        <div id="race-predictions" class="pred-grid"></div>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head"><h2>SO SÁNH TỪNG ĐOẠN 1 KM</h2></div>
+        <div class="form-grid">
+          <label class="field"><span>Buổi A (Đỏ)</span><select id="cmp-run-a"></select></label>
+          <label class="field"><span>Buổi B (Xanh)</span><select id="cmp-run-b"></select></label>
+        </div>
+        <div id="cmp-summary" class="callout"></div>
+        <canvas id="chart-splits" class="chart-canvas chart-sm"></canvas>
+        <div id="cmp-table" class="mini-table"></div>
+        <button id="btn-cmp-map" class="cta-btn cta-primary" type="button">SO SÁNH TRÊN BẢN ĐỒ</button>
+      </article>
+    </section>
+
+    <!-- Tab 4: History -->
+    <section id="view-history" class="view view-scroll" aria-label="Lịch sử" hidden>
+      <!-- 12-Zodiac Rank & Cloud Account Card -->
+      <div class="glass-card rank-card">
+        <div class="card-head">
+          <div class="rank-head-info">
+            <span id="rank-emoji" class="rank-emoji" aria-hidden="true">🐭</span>
+            <div>
+              <h2 id="rank-title">Tý · Chuột · Bậc 1/12</h2>
+              <div id="rank-summary" class="rank-sub">0.00 km · 0.00 giờ · 0 điểm</div>
+            </div>
+          </div>
+          <button id="btn-open-account" class="chip-btn active" type="button">Tài khoản</button>
+        </div>
+        <div class="rank-meta-row">
+          <span id="rank-next-text" class="rank-next-text">Lên 🐔 Dậu · Gà: còn 20.0 km &amp; 2.0 giờ</span>
+          <span id="sync-status-badge" class="badge badge-muted">Chưa đăng nhập</span>
+        </div>
+        <div class="rank-bars">
+          <div class="rank-bar-row">
+            <span id="rank-km-label">Km 0%</span>
+            <progress id="rank-km-progress" class="goal-progress" max="100" value="0" aria-label="Tiến độ quãng đường thăng hạng"></progress>
+          </div>
+          <div class="rank-bar-row">
+            <span id="rank-hr-label">Giờ 0%</span>
+            <progress id="rank-hr-progress" class="goal-progress rank-hr-bar" max="100" value="0" aria-label="Tiến độ thời gian thăng hạng"></progress>
+          </div>
+        </div>
+        <details class="gear-details">
+          <summary>Bảng 12 Con Giáp (🐭 Chuột → 🐉 RỒNG)</summary>
+          <div id="zodiac-table" class="mini-table zodiac-table"></div>
+        </details>
+      </div>
+
+      <div class="glass-card history-summary">
+        <div><span class="metric-label">TỔNG KM</span><div class="summary-val accent-volt" id="hist-total-km">0.00</div></div>
+        <div><span class="metric-label">KCAL</span><div class="summary-val" id="hist-total-kcal">0</div></div>
+        <div><span class="metric-label">BUỔI</span><div class="summary-val" id="hist-count">0</div></div>
+        <button id="btn-clear-history" class="chip-btn danger" type="button">Xóa</button>
+      </div>
+      <div class="glass-card">
+        <div class="card-head">
+          <h2>KỶ LỤC CÁ NHÂN (PR)</h2>
+          <div class="hist-tools">
+            <button id="btn-export-csv" class="chip-btn" type="button" title="Xuất CSV Excel">CSV</button>
+            <button id="btn-backup-json" class="chip-btn" type="button">Sao lưu</button>
+            <button id="btn-import-file" class="chip-btn" type="button">Nhập</button>
+            <input id="inp-import-file" type="file" accept=".json,.gpx,application/json,application/gpx+xml" hidden>
+          </div>
+        </div>
+        <div class="pr-grid">
+          <div class="kpi-box"><span class="metric-label">Xa nhất</span><strong id="pr-longest" class="accent-volt">0.00</strong><small>km</small></div>
+          <div class="kpi-box"><span class="metric-label">TB Max</span><strong id="pr-speed">0.0</strong><small>km/h</small></div>
+          <div class="kpi-box"><span class="metric-label">1 km Max</span><strong id="pr-best-km">--:--</strong><small>/km</small></div>
+          <div class="kpi-box"><span class="metric-label">Calo Max</span><strong id="pr-kcal">0</strong><small>kcal</small></div>
+        </div>
+        <div id="pr-efforts" class="efforts-strip" aria-label="Thành tích tốt nhất"></div>
+        <div id="hist-import-note" class="callout ok" hidden></div>
+      </div>
+      <div class="glass-card gear-card">
+        <div class="card-head">
+          <h2>GIÀY CHẠY BỘ</h2>
+          <span id="gear-active-badge" class="badge badge-ok">0%</span>
+        </div>
+        <div class="gear-row">
+          <strong id="gear-active-name">Giày chạy chính</strong>
+          <span id="gear-active-km" class="gear-km">0.0 / 600 km</span>
+        </div>
+        <progress id="gear-progress" class="goal-progress" max="100" value="0" aria-label="Độ mòn giày chạy bộ"></progress>
+        <details class="gear-details">
+          <summary>Quản lý / Thêm giày</summary>
+          <ul id="gear-list" class="gear-list"></ul>
+          <div class="gear-add-row">
+            <input id="inp-shoe-name" type="text" maxlength="48" placeholder="Tên đôi giày mới..." aria-label="Tên đôi giày mới">
+            <input id="inp-shoe-max" type="number" min="100" max="3000" step="50" value="600" aria-label="Tuổi thọ km tối đa">
+            <button id="btn-add-shoe" class="chip-btn active" type="button">Thêm</button>
+          </div>
+        </details>
+      </div>
+      <ul id="history-list" class="history-list"></ul>
+      <div id="history-empty" class="glass-card empty-state">
+        Chưa có buổi chạy nào. Bấm <strong>BẮT ĐẦU</strong> (hoặc bật <strong>DEMO</strong>).
+      </div>
+    </section>
+
+    <!-- Bottom 4-Tab Nav -->
+    <nav class="tabbar" aria-label="Chuyển tab">
+      <button id="tab-run" class="tab-btn active" type="button" aria-selected="true"><span class="tab-dot"></span>Chạy</button>
+      <button id="tab-plan" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Giáo án</button>
+      <button id="tab-analytics" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Phân tích</button>
+      <button id="tab-history" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Lịch sử</button>
+    </nav>
+  </div>
+
+  <!-- Dialogs -->
+  <dialog id="dlg-confirm-stop" class="app-dialog" closedby="any" aria-labelledby="dlg-stop-title">
+    <form method="dialog">
+      <h2 id="dlg-stop-title">Kết thúc &amp; lưu?</h2>
+      <p id="dlg-stop-summary">0.00 km · 00:00:00</p>
+      <div class="form-grid" style="margin-bottom:12px">
+        <label class="field"><span>Giày chạy</span><select id="inp-stop-shoe"></select></label>
+        <label class="field"><span>Cảm nhận (RPE)</span>
+          <select id="inp-stop-rpe">
+            <option value="3">3 · Nhẹ</option>
+            <option value="5" selected>5 · Vừa</option>
+            <option value="7">7 · Khá nặng</option>
+            <option value="9">9 · Hết sức</option>
+          </select>
+        </label>
+      </div>
+      <div class="dialog-actions">
+        <button value="cancel" class="cta-btn cta-secondary" type="submit">Tiếp tục</button>
+        <button value="discard" class="chip-btn danger" type="submit">Hủy</button>
+        <button value="save" class="cta-btn cta-primary" type="submit">Lưu</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirm-clear" class="app-dialog" closedby="any" aria-labelledby="dlg-clear-title">
+    <form method="dialog">
+      <h2 id="dlg-clear-title">Xóa toàn bộ lịch sử?</h2>
+      <p>Dữ liệu lưu offline sẽ bị xóa vĩnh viễn.</p>
+      <div class="dialog-actions">
+        <button value="cancel" class="cta-btn cta-secondary" type="submit">Hủy</button>
+        <button value="clear" class="cta-btn cta-danger" type="submit">Xóa hết</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-install" class="app-dialog" closedby="any" aria-labelledby="dlg-install-title">
+    <form method="dialog">
+      <h2 id="dlg-install-title">Cài offline &amp; GPS nền trên iPhone</h2>
+      <p>Tắt Wi-Fi/4G, bật GPS vẫn hiện vị trí và đo quãng đường trên bản đồ TP. Nha Trang &amp; TP. Buôn Ma Thuột đã lưu sẵn.</p>
+      <ol class="install-steps">
+        <li>Mở link <strong>HTTPS</strong> bằng <strong>Safari</strong> (GitHub Pages / Netlify Drop từ thư mục <code>app/</code>) → <em>Chia sẻ → Thêm vào MH chính</em>.</li>
+        <li>Trên iPhone: <em>Cài đặt → Quyền riêng tư → Dịch vụ định vị → Safari</em> → chọn <em>Khi dùng ứng dụng</em> và bật <strong>Vị trí chính xác</strong>.</li>
+        <li>Khi chạy bỏ túi, bấm nút <strong>🔒 Khóa đen OLED</strong> thay vì bấm nút nguồn tắt cứng — màn hình đen tuyền tiết kiệm pin mà GPS &amp; đồng hồ vẫn chạy liên tục.</li>
+      </ol>
+      <div class="dialog-actions">
+        <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
+        <button value="close" class="cta-btn cta-secondary" type="submit">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Account, Google Sync & 12-Zodiac Leaderboard Dialog -->
+  <dialog id="dlg-account" class="app-dialog dlg-account" closedby="any" aria-labelledby="dlg-acc-title">
+    <form method="dialog">
+      <div class="card-head" style="margin-bottom:8px">
+        <h2 id="dlg-acc-title" style="margin:0">Tài khoản &amp; Xếp hạng</h2>
+        <button value="close" class="chip-btn" type="submit">Đóng</button>
+      </div>
+      <div id="acc-status-box" class="callout" style="margin-bottom:10px">
+        Chưa đăng nhập. Dữ liệu vẫn lưu an toàn trên máy và tự đồng bộ khi có mạng.
+      </div>
+      <div class="acc-actions">
+        <button id="btn-google-login" class="cta-btn cta-primary" type="button">Đăng nhập Google</button>
+        <button id="btn-sync-now" class="cta-btn cta-volt" type="button" hidden>Đồng bộ</button>
+        <button id="btn-sign-out" class="chip-btn danger" type="button" hidden>Thoát</button>
+      </div>
+      <div id="acc-local-form" class="acc-local-form">
+        <div class="metric-label" style="margin-bottom:4px">HOẶC TẠO HỒ SƠ NHANH (OFFLINE)</div>
+        <div class="gear-add-row">
+          <input id="inp-acc-name" type="text" maxlength="48" placeholder="Tên runner..." aria-label="Tên hiển thị">
+          <input id="inp-acc-email" type="email" maxlength="80" placeholder="Email (tuỳ chọn)" aria-label="Email tài khoản">
+          <button id="btn-local-login" class="chip-btn active" type="button">Lưu</button>
+        </div>
+      </div>
+      <div class="lb-head">
+        <span class="metric-label">BẢNG XẾP HẠNG (KM &amp; GIỜ)</span>
+        <span id="lb-source-badge" class="badge badge-muted">Trên máy</span>
+      </div>
+      <ul id="leaderboard-list" class="lb-list"></ul>
+      <details class="refs-details" style="margin-top:8px">
+        <summary>Cấu hình Firebase (bật Google &amp; Cloud thật)</summary>
+        <div class="fb-cfg-grid">
+          <input id="inp-fb-apikey" type="text" placeholder="Firebase apiKey" aria-label="Firebase API Key">
+          <input id="inp-fb-domain" type="text" placeholder="authDomain (xxx.firebaseapp.com)" aria-label="Firebase Auth Domain">
+          <input id="inp-fb-project" type="text" placeholder="projectId" aria-label="Firebase Project ID">
+          <button id="btn-save-fb" class="chip-btn active" type="button">Lưu cấu hình Firebase</button>
+        </div>
+      </details>
+    </form>
+  </dialog>
+
+  <!-- Full-Screen OLED Blackout Pocket Lock (saves iPhone OLED battery while keeping GPS & Wake Lock alive) -->
+  <div id="blackout-overlay" class="blackout-overlay" role="dialog" aria-modal="true" aria-label="Chế độ khóa túi đen tuyền OLED" hidden>
+    <div class="blackout-tip">CHẾ ĐỘ BỎ TÚI OLED · GPS ĐANG CHẠY</div>
+    <div class="blackout-stats">
+      <div id="blackout-dist" class="blackout-dist">0.00 km</div>
+      <div id="blackout-time" class="blackout-sub">00:00:00</div>
+      <div id="blackout-pace" class="blackout-sub">--:-- /km · GPS</div>
+    </div>
+    <button id="btn-blackout-unlock" class="blackout-unlock" type="button">
+      <span id="blackout-unlock-fill" class="unlock-fill" aria-hidden="true"></span>
+      <span class="unlock-label">🔒 GIỮ 0.8s ĐỂ MỞ KHÓA</span>
+    </button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

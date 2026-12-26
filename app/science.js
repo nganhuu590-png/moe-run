@@ -1,0 +1,1333 @@
+// Sports Science Engine for Moe Run (0 dependencies, browser & Node.js compatible).
+// Equations grounded in peer-reviewed exercise physiology literature:
+// - ACSM Metabolic Equations (Walking/Running VO2)
+// - 2024 Adult Compendium of Physical Activities (Herrmann et al., 2024)
+// - Mifflin-St Jeor Resting Metabolic Rate (1990)
+// - Jack Daniels & Jimmy Gilbert VDOT (1979)
+// - Banister Fitness-Fatigue Impulse-Response Model (1975)
+// - Tim Gabbett Acute:Chronic Workload Ratio (2016)
+// - Stephen Seiler Polarized 80/20 Training (2010)
+// - Bryan Heiderscheit et al. Running Cadence Biomechanics (2011)
+
+export const DEFAULT_PROFILE = {
+  heightCm: 170,
+  weightKg: 65,
+  age: 26,
+  sex: 'male', // 'male' | 'female'
+  levelId: 'beginner_5k',
+  goal: 'health', // 'fatloss' | 'health' | 'speed' | 'endurance'
+  calcDistanceKm: 5,
+  calcSpeedKmh: 9.5,
+  thresholdSpeedKmh: 11.5,
+};
+
+// --- 1. BMI & BMR (WHO & Mifflin-St Jeor 1990) ---
+export function calculateBMI(weightKg, heightCm) {
+  const w = Math.max(25, Math.min(250, Number(weightKg) || 65));
+  const hM = Math.max(1.2, Math.min(2.3, (Number(heightCm) || 170) / 100));
+  const bmi = w / (hM * hM);
+
+  let category = 'Bình thường';
+  let jointAdvice = 'Cân nặng phù hợp, có thể tăng tải dần theo quy tắc ≤10%/tuần.';
+  if (bmi < 18.5) {
+    category = 'Thiếu cân';
+    jointAdvice = 'Ưu tiên ăn đủ năng lượng/đạm và tập sức mạnh cơ bổ trợ.';
+  } else if (bmi >= 23 && bmi < 25) {
+    category = 'Hơi thừa cân (châu Á)';
+    jointAdvice = 'Khởi đầu tốc độ nhẹ (Zone 2) để khớp gối thích nghi êm.';
+  } else if (bmi >= 25 && bmi < 27.5) {
+    category = 'Thừa cân độ 1';
+    jointAdvice = 'Nên kết hợp đi bộ nhanh – chạy chậm, tăng bước chân ngắn (cadence +5%).';
+  } else if (bmi >= 27.5) {
+    category = 'Thừa cân cao';
+    jointAdvice = 'Ưu tiên đi bộ nhanh hoặc Run-Walk trên bề mặt phẳng, hạn chế sprint để bảo vệ gối.';
+  }
+  return { bmi: Math.round(bmi * 10) / 10, category, jointAdvice };
+}
+
+export function calculateBMR(weightKg, heightCm, age, sex = 'male') {
+  const w = Math.max(25, Math.min(250, Number(weightKg) || 65));
+  const h = Math.max(120, Math.min(230, Number(heightCm) || 170));
+  const a = Math.max(12, Math.min(95, Number(age) || 26));
+  const s = sex === 'female' ? -161 : 5;
+  return Math.round(10 * w + 6.25 * h - 5 * a + s);
+}
+
+// --- 2. 2024 Adult Compendium MET lookup (linear interpolation by km/h) ---
+const COMPENDIUM_2024_METS = [
+  [3.2, 2.8],
+  [4.8, 3.8],
+  [6.4, 6.5],
+  [8.0, 8.5],
+  [9.7, 9.3],
+  [11.3, 11.0],
+  [12.9, 12.0],
+  [14.5, 13.3],
+  [16.1, 14.8],
+  [19.3, 19.0],
+];
+
+export function estimateMET(speedKmh) {
+  const s = Math.max(2.0, Math.min(24, Number(speedKmh) || 0));
+  const tbl = COMPENDIUM_2024_METS;
+  if (s <= tbl[0][0]) return tbl[0][1];
+  if (s >= tbl[tbl.length - 1][0]) {
+    const last = tbl[tbl.length - 1];
+    const prev = tbl[tbl.length - 2];
+    const slope = (last[1] - prev[1]) / (last[0] - prev[0]);
+    return Math.round((last[1] + (s - last[0]) * slope) * 10) / 10;
+  }
+  for (let i = 0; i < tbl.length - 1; i++) {
+    const [s1, m1] = tbl[i];
+    const [s2, m2] = tbl[i + 1];
+    if (s >= s1 && s <= s2) {
+      const t = (s - s1) / (s2 - s1);
+      return Math.round((m1 + t * (m2 - m1)) * 10) / 10;
+    }
+  }
+  return 9.3;
+}
+
+// --- 3. ACSM Metabolic Equation + Mifflin-St Jeor Net Calories ---
+export function calculateCalories({
+  weightKg = 65,
+  heightCm = 170,
+  age = 26,
+  sex = 'male',
+  distanceKm = 5,
+  speedKmh = 9.5,
+  grade = 0,
+}) {
+  const w = Math.max(25, Math.min(250, Number(weightKg) || 65));
+  const dist = Math.max(0, Number(distanceKm) || 0);
+  const spd = Math.max(2.0, Math.min(28, Number(speedKmh) || 9.5));
+  const g = Math.max(-0.05, Math.min(0.25, Number(grade) || 0));
+
+  const bmr = calculateBMR(w, heightCm, age, sex);
+  const bmiInfo = calculateBMI(w, heightCm);
+
+  const vMPerMin = (spd * 1000) / 60;
+  // Walking equation below 6.5 km/h; Running equation at or above 6.5 km/h
+  const vo2 =
+    spd < 6.5
+      ? 0.1 * vMPerMin + 1.8 * vMPerMin * g + 3.5
+      : 0.2 * vMPerMin + 0.9 * vMPerMin * g + 3.5;
+
+  const grossKcalPerMin = ((vo2 * w) / 1000) * 5;
+  const durationMin = dist > 0 ? (dist / spd) * 60 : 0;
+  const grossKcal = grossKcalPerMin * durationMin;
+  const restingKcalPerMin = bmr / 1440;
+  const netKcal = Math.max(0, grossKcal - restingKcalPerMin * durationMin);
+  const met = estimateMET(spd);
+
+  return {
+    grossKcal: Math.round(grossKcal),
+    netKcal: Math.round(netKcal),
+    kcalPerKm: dist > 0 ? Math.round((grossKcal / dist) * 10) / 10 : Math.round((grossKcalPerMin * (60 / spd)) * 10) / 10,
+    kcalPerMin: Math.round(grossKcalPerMin * 100) / 100,
+    durationMin: Math.round(durationMin * 10) / 10,
+    vo2: Math.round(vo2 * 10) / 10,
+    met,
+    bmr,
+    bmi: bmiInfo,
+    mode: spd < 6.5 ? 'Đi bộ nhanh (ACSM Walk)' : 'Chạy bộ (ACSM Run)',
+  };
+}
+
+// --- 4. Jack Daniels & Jimmy Gilbert (1979) VDOT & Training Zones ---
+export function calculateVDOT(distanceM, durationMin) {
+  const d = Number(distanceM);
+  const t = Number(durationMin);
+  if (!Number.isFinite(d) || !Number.isFinite(t) || d < 800 || t < 2.5) return null;
+  const v = d / t; // meters per minute
+  const vo2 = -4.6 + 0.182258 * v + 0.000104 * v * v;
+  const pct =
+    0.8 +
+    0.1894393 * Math.exp(-0.012778 * t) +
+    0.2989558 * Math.exp(-0.1932605 * t);
+  if (pct <= 0) return null;
+  const vdot = vo2 / pct;
+  return vdot >= 15 && vdot <= 90 ? Math.round(vdot * 10) / 10 : null;
+}
+
+export function velocityAtVo2(vo2Target) {
+  // Solve 0.000104*v^2 + 0.182258*v - (4.60 + vo2Target) = 0
+  const a = 0.000104;
+  const b = 0.182258;
+  const c = -(4.6 + vo2Target);
+  const disc = b * b - 4 * a * c;
+  if (disc <= 0) return 0;
+  return (-b + Math.sqrt(disc)) / (2 * a); // m/min
+}
+
+export function paceFromKmh(kmh) {
+  if (!Number.isFinite(kmh) || kmh <= 0.5) return '--:--';
+  const sec = Math.round(3600 / kmh);
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatRaceTime(minutes) {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '--:--';
+  const totalSec = Math.round(minutes * 60);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function getDanielsZones(vdot) {
+  const v = Math.max(20, Math.min(85, Number(vdot) || 38));
+  const defs = [
+    { key: 'E', name: 'Easy (Nền hiếu khí)', pct: 0.70, range: '65–74% VO2max', purpose: 'Phục hồi, mao mạch & ty thể (80% tổng km).' },
+    { key: 'M', name: 'Marathon', pct: 0.80, range: '78–82% VO2max', purpose: 'Sức bền đường dài ổn định.' },
+    { key: 'T', name: 'Threshold (Ngưỡng)', pct: 0.88, range: '86–88% VO2max', purpose: 'Tăng ngưỡng lactate (Tempo / Cruise).' },
+    { key: 'I', name: 'Interval (VO2max)', pct: 0.97, range: '95–100% VO2max', purpose: 'Kéo trần VO2max (biến tốc 3–5 phút).' },
+    { key: 'R', name: 'Repetition (Tốc độ)', pct: 1.05, range: '105%+ VO2max', purpose: 'Kinh tế chạy & thần kinh cơ.' },
+  ];
+  return defs.map((z) => {
+    const mPerMin = velocityAtVo2(v * z.pct);
+    const kmh = Math.round(((mPerMin * 60) / 1000) * 10) / 10;
+    return {
+      key: z.key,
+      name: z.name,
+      range: z.range,
+      purpose: z.purpose,
+      kmh,
+      pace: paceFromKmh(kmh),
+    };
+  });
+}
+
+export function predictRaceTimes(vdot) {
+  const target = Math.max(20, Math.min(85, Number(vdot) || 38));
+  const distances = [
+    { label: '5K', m: 5000 },
+    { label: '10K', m: 10000 },
+    { label: '21.1K (HM)', m: 21097.5 },
+    { label: '42.2K (FM)', m: 42195 },
+  ];
+  return distances.map(({ label, m }) => {
+    let lo = 10;
+    let hi = 450;
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      const val = calculateVDOT(m, mid);
+      if (val !== null && val > target) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const minutes = (lo + hi) / 2;
+    const avgKmh = (m / 1000) / (minutes / 60);
+    return {
+      label,
+      minutes: Math.round(minutes * 10) / 10,
+      timeStr: formatRaceTime(minutes),
+      pace: paceFromKmh(avgKmh),
+      kmh: Math.round(avgKmh * 10) / 10,
+    };
+  });
+}
+
+// --- 5. Six Running Levels & Level-Synced Short Weekly Plans ---
+export const RUNNING_LEVELS = [
+  {
+    id: 'starter',
+    rank: 1,
+    difficulty: 'Dễ',
+    shortDiff: '1·Dễ',
+    stars: 1,
+    requirement: 'Chưa chạy liên tục 20p · Tập nền khớp & thói quen',
+    name: 'Cấp 1 · Mới bắt đầu',
+    speedRange: '6.5 – 8.0 km/h',
+    paceRange: '7:30 – 9:14 /km',
+    weeklyKm: '8–15 km/tuần',
+    vdotRange: '24–30',
+    minKmh: 6.5,
+    maxKmh: 8.0,
+    defaultEasyKmh: 7.2,
+    defaultTempoKmh: 8.2,
+    sessionsPerWeek: 3,
+    focus: 'Run-Walk, làm quen gân khớp.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'RUN-WALK', line: '25p · 3p chạy / 2p đi · 7.2 km/h' },
+      { id: 'd2', day: 'T4', type: 'EASY', line: '25p · chạy nhẹ · 7.0 km/h' },
+      { id: 'd3', day: 'T6', type: 'STRENGTH', line: '20p · Squat / Lunge / Plank' },
+      { id: 'd4', day: 'CN', type: 'LONG', line: '35p · Run-Walk chậm · 6.8 km/h' },
+    ],
+  },
+  {
+    id: 'beginner_5k',
+    rank: 2,
+    difficulty: 'Cơ bản',
+    shortDiff: '2·CB',
+    stars: 2,
+    requirement: 'Chạy liên tục ≥30p · 5K < 35p',
+    name: 'Cấp 2 · Cơ bản 5K',
+    speedRange: '8.0 – 9.8 km/h',
+    paceRange: '6:07 – 7:30 /km',
+    weeklyKm: '15–28 km/tuần',
+    vdotRange: '30–36',
+    minKmh: 8.0,
+    maxKmh: 9.8,
+    defaultEasyKmh: 8.4,
+    defaultTempoKmh: 9.8,
+    sessionsPerWeek: 4,
+    focus: 'Chạy liên tục 30–45p, nền Lydiard.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'EASY', line: '30p · Zone 2 · 8.4 km/h' },
+      { id: 'd2', day: 'T4', type: 'TEMPO', line: '20p · 2×6p bền · 9.8 km/h' },
+      { id: 'd3', day: 'T6', type: 'EASY', line: '25p + 4×15s strides' },
+      { id: 'd4', day: 'CN', type: 'LONG', line: '45p · chậm đều · 8.2 km/h' },
+    ],
+  },
+  {
+    id: 'intermediate_10k',
+    rank: 3,
+    difficulty: 'Trung bình',
+    shortDiff: '3·TB',
+    stars: 3,
+    requirement: '5K < 28p hoặc 10K < 60p',
+    name: 'Cấp 3 · Trung cấp 10K',
+    speedRange: '9.8 – 12.0 km/h',
+    paceRange: '5:00 – 6:07 /km',
+    weeklyKm: '28–48 km/tuần',
+    vdotRange: '36–45',
+    minKmh: 9.8,
+    maxKmh: 12.0,
+    defaultEasyKmh: 9.8,
+    defaultTempoKmh: 11.6,
+    sessionsPerWeek: 4,
+    focus: '80/20 Polarized + Tempo.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'INTERVAL', line: '5×3p vùng I (nghỉ 2p) · 12.2 km/h' },
+      { id: 'd2', day: 'T4', type: 'EASY', line: '40p · hồi phục · 9.8 km/h' },
+      { id: 'd3', day: 'T6', type: 'TEMPO', line: '3×8p ngưỡng · 11.6 km/h' },
+      { id: 'd4', day: 'CN', type: 'LONG', line: '65p · đều sức · 9.6 km/h' },
+    ],
+  },
+  {
+    id: 'advanced_hm',
+    rank: 4,
+    difficulty: 'Khá',
+    shortDiff: '4·Khá',
+    stars: 4,
+    requirement: '10K < 50p hoặc 21K < 1h50',
+    name: 'Cấp 4 · Nâng cao 21K',
+    speedRange: '12.0 – 15.0 km/h',
+    paceRange: '4:00 – 5:00 /km',
+    weeklyKm: '48–75 km/tuần',
+    vdotRange: '45–56',
+    minKmh: 12.0,
+    maxKmh: 15.0,
+    defaultEasyKmh: 11.2,
+    defaultTempoKmh: 13.5,
+    sessionsPerWeek: 5,
+    focus: 'Ngưỡng Lactate + Long Progression.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'EASY', line: '45p · Zone 2 · 11.2 km/h' },
+      { id: 'd2', day: 'T3', type: 'TEMPO', line: '2×15p ngưỡng · 13.5 km/h' },
+      { id: 'd3', day: 'T5', type: 'INTERVAL', line: '8×400m nhanh (nghỉ 90s)' },
+      { id: 'd4', day: 'T6', type: 'EASY', line: '40p + 4×20s strides' },
+      { id: 'd5', day: 'CN', type: 'LONG', line: '90p · tăng cuối 25p (Neg Split)' },
+    ],
+  },
+  {
+    id: 'competitive_fm',
+    rank: 5,
+    difficulty: 'Khó',
+    shortDiff: '5·Khó',
+    stars: 5,
+    requirement: '21K < 1h28 hoặc 42K < 3h10',
+    name: 'Cấp 5 · Chuyên sâu FM',
+    speedRange: '15.0 – 17.6 km/h',
+    paceRange: '3:25 – 4:00 /km',
+    weeklyKm: '75–115 km/tuần',
+    vdotRange: '56–68',
+    minKmh: 15.0,
+    maxKmh: 17.6,
+    defaultEasyKmh: 12.6,
+    defaultTempoKmh: 15.4,
+    sessionsPerWeek: 6,
+    focus: 'Ngưỡng kép Norwegian.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'EASY', line: '50p · hồi phục · 12.6 km/h' },
+      { id: 'd2', day: 'T3', type: 'TEMPO', line: '5×6p ngưỡng (nghỉ 60s) · 15.4 km/h' },
+      { id: 'd3', day: 'T5', type: 'TEMPO', line: '10×1km ngưỡng · 15.6 km/h' },
+      { id: 'd4', day: 'T6', type: 'HILL', line: '8×45s dốc · lực đạp' },
+      { id: 'd5', day: 'CN', type: 'LONG', line: '105p · Marathon pace' },
+    ],
+  },
+  {
+    id: 'elite',
+    rank: 6,
+    difficulty: 'Siêu khó',
+    shortDiff: '6·Elite',
+    stars: 6,
+    requirement: '10K < 34p hoặc 42K < 2h30',
+    name: 'Cấp 6 · Đỉnh cao Elite',
+    speedRange: '17.6 – 21.5+ km/h',
+    paceRange: '< 3:25 /km',
+    weeklyKm: '120–180+ km/tuần',
+    vdotRange: '68–85',
+    minKmh: 17.6,
+    maxKmh: 21.5,
+    defaultEasyKmh: 14.5,
+    defaultTempoKmh: 18.0,
+    sessionsPerWeek: 10,
+    focus: 'Chu kỳ hóa đỉnh cao.',
+    plan: [
+      { id: 'd1', day: 'T2', type: 'EASY', line: '60p + 6×100m · 14.5 km/h' },
+      { id: 'd2', day: 'T3', type: 'DOUBLE-T', line: 'Sáng 5×2km · Chiều 10×1km' },
+      { id: 'd3', day: 'T5', type: 'INTERVAL', line: '6×1km VO2max (nghỉ 90s)' },
+      { id: 'd4', day: 'T6', type: 'EASY', line: '55p · thả lỏng · 14.0 km/h' },
+      { id: 'd5', day: 'CN', type: 'LONG', line: '120p · Progression' },
+    ],
+  },
+];
+
+export function classifyRunnerLevel(avgSpeedKmh) {
+  const s = Number(avgSpeedKmh) || 0;
+  for (let i = RUNNING_LEVELS.length - 1; i >= 0; i--) {
+    if (s >= RUNNING_LEVELS[i].minKmh) return RUNNING_LEVELS[i];
+  }
+  return RUNNING_LEVELS[0];
+}
+
+export function recommendSpeedForProfile({ weightKg, heightCm, levelId, goal = 'health' }) {
+  const level = RUNNING_LEVELS.find((l) => l.id === levelId) || RUNNING_LEVELS[1];
+  const { bmi, category, jointAdvice } = calculateBMI(weightKg, heightCm);
+  let easyKmh = level.defaultEasyKmh;
+  let tempoKmh = level.defaultTempoKmh;
+  let note = 'Áp dụng quy tắc 80/20: 80% thời gian ở tốc độ nhẹ (có thể nói chuyện cả câu).';
+
+  if (bmi >= 27.5) {
+    easyKmh = Math.min(easyKmh, 7.0);
+    tempoKmh = Math.min(tempoKmh, 8.2);
+    note = `BMI ${bmi} (${category}): ${jointAdvice}`;
+  } else if (bmi >= 25) {
+    easyKmh = Math.max(6.2, easyKmh - 0.6);
+    tempoKmh = Math.max(7.5, tempoKmh - 0.6);
+    note = `BMI ${bmi}: ${jointAdvice}`;
+  } else if (goal === 'fatloss') {
+    note = 'Mục tiêu giảm mỡ: ưu tiên duy trì thời lượng 40–60 phút ở tốc độ Easy để tối đa tổng calo tiêu hao & hồi phục nhanh.';
+  } else if (goal === 'speed') {
+    tempoKmh = Math.round((tempoKmh + 0.5) * 10) / 10;
+    note = 'Mục tiêu tăng tốc: giữ Easy thật nhẹ, thêm 1 buổi biến tốc/ngưỡng có kiểm soát mỗi tuần.';
+  } else if (goal === 'endurance') {
+    note = 'Mục tiêu sức bền: tăng buổi chạy dài cuối tuần ≤10% mỗi tuần (Gabbett 2016).';
+  }
+
+  // Approximate VDOT from easy/tempo profile
+  const vdot = Math.round((calculateVDOT(5000, (5 / tempoKmh) * 60) || 34) * 10) / 10;
+
+  return {
+    level,
+    easyKmh: Math.round(easyKmh * 10) / 10,
+    easyPace: paceFromKmh(easyKmh),
+    tempoKmh: Math.round(tempoKmh * 10) / 10,
+    tempoPace: paceFromKmh(tempoKmh),
+    sessionsPerWeek: level.sessionsPerWeek,
+    bmi,
+    category,
+    note,
+    vdot,
+    zones: getDanielsZones(vdot),
+  };
+}
+
+// --- 6. Run Goals & Live Pacer ---
+export const RUN_GOALS = [
+  { id: 'free', label: 'Tự do', type: 'none', target: 0 },
+  { id: '3k', label: '3K', type: 'distance', target: 3000 },
+  { id: '5k', label: '5K', type: 'distance', target: 5000 },
+  { id: '10k', label: '10K', type: 'distance', target: 10000 },
+  { id: '21k', label: '21K', type: 'distance', target: 21097 },
+  { id: '30m', label: '30p', type: 'time', target: 1800_000 },
+];
+
+export function evaluateRunGoal({
+  goalId = 'free',
+  pacerMode = 'off',
+  distanceM = 0,
+  elapsedMs = 0,
+  currentSpeedKmh = 0,
+  avgSpeedKmh = 0,
+  easyKmh = 8.4,
+  tempoKmh = 9.8,
+} = {}) {
+  const goal = RUN_GOALS.find((g) => g.id === goalId) || RUN_GOALS[0];
+  let pct = 0;
+  let remainingText = '';
+  let etaSec = null;
+
+  if (goal.type === 'distance' && goal.target > 0) {
+    pct = Math.min(100, Math.round((Math.max(0, distanceM) / goal.target) * 100));
+    const remM = Math.max(0, goal.target - distanceM);
+    remainingText = remM <= 0 ? 'ĐẠT MỤC TIÊU ✓' : `Còn ${(remM / 1000).toFixed(2)} km`;
+    const refKmh = currentSpeedKmh >= 3 ? currentSpeedKmh : avgSpeedKmh;
+    if (remM > 0 && refKmh >= 3) {
+      etaSec = Math.round((remM / 1000) / (refKmh / 3600));
+    }
+  } else if (goal.type === 'time' && goal.target > 0) {
+    pct = Math.min(100, Math.round((Math.max(0, elapsedMs) / goal.target) * 100));
+    const remMs = Math.max(0, goal.target - elapsedMs);
+    const remMin = Math.ceil(remMs / 60_000);
+    remainingText = remMs <= 0 ? 'ĐẠT MỤC TIÊU ✓' : `Còn ${remMin}p`;
+    etaSec = Math.round(remMs / 1000);
+  }
+
+  const targetKmh = pacerMode === 'easy' ? Number(easyKmh) || 8.4 : pacerMode === 'tempo' ? Number(tempoKmh) || 9.8 : 0;
+  let paceDeltaSec = null;
+  let pacerStatus = 'off';
+  let pacerLabel = '';
+
+  if (targetKmh > 0) {
+    const targetPaceSec = Math.round(3600 / targetKmh);
+    const liveKmh = currentSpeedKmh >= 2.5 ? currentSpeedKmh : avgSpeedKmh;
+    if (liveKmh < 2.5) {
+      pacerStatus = 'wait';
+      pacerLabel = `Mục tiêu ${paceFromKmh(targetKmh)}/km`;
+    } else {
+      const livePaceSec = Math.round(3600 / liveKmh);
+      paceDeltaSec = livePaceSec - targetPaceSec; // negative => faster than target
+      if (paceDeltaSec <= -5) {
+        pacerStatus = 'ahead';
+        pacerLabel = `Nhanh ${paceDeltaSec}s/km`;
+      } else if (paceDeltaSec >= 8) {
+        pacerStatus = 'behind';
+        pacerLabel = `Chậm +${paceDeltaSec}s/km`;
+      } else {
+        pacerStatus = 'on';
+        pacerLabel = `Đúng nhịp (${paceDeltaSec >= 0 ? '+' : ''}${paceDeltaSec}s)`;
+      }
+    }
+  }
+
+  return {
+    goal,
+    active: goal.type !== 'none' || targetKmh > 0,
+    hasGoal: goal.type !== 'none',
+    pct,
+    reachedHalf: goal.type !== 'none' && pct >= 50,
+    reachedDone: goal.type !== 'none' && pct >= 100,
+    remainingText,
+    etaSec,
+    targetKmh,
+    paceDeltaSec,
+    pacerStatus,
+    pacerLabel,
+  };
+}
+
+// --- 7. Three Golden Rules (concise) & Scientific References ---
+export const RUNNING_METHODS = [
+  { title: '80/20', source: 'Seiler 2010', summary: '80% chạy nhẹ nói chuyện được · 20% chạy nhanh/ngưỡng.' },
+  { title: 'Cadence +5–10%', source: 'Heiderscheit 2011', summary: 'Bước ngắn hơn giúp giảm ~30% lực chấn động khớp gối.' },
+  { title: 'ACWR 0.8–1.3', source: 'Gabbett 2016', summary: 'Không tăng tổng km quá 10–15%/tuần để tránh chấn thương.' },
+];
+
+export const SCIENTIFIC_REFERENCES = [
+  { authors: 'ACSM', year: '2021', title: "ACSM's Guidelines for Exercise Testing and Prescription (11th ed.) — Running & Walking VO2 Equations.", venue: 'Wolters Kluwer' },
+  { authors: 'Herrmann, S. D. et al.', year: '2024', title: '2024 Adult Compendium of Physical Activities: A third update of the energy costs of human activities.', venue: 'J Sport Health Sci' },
+  { authors: 'Mifflin, M. D. et al.', year: '1990', title: 'A new predictive equation for resting energy expenditure in healthy individuals.', venue: 'Am J Clin Nutr' },
+  { authors: 'Daniels, J. & Gilbert, J.', year: '1979', title: 'Oxygen Power: Performance Tables for Distance Runners (VDOT Model).', venue: 'Arizona State Univ.' },
+  { authors: 'Banister, E. W. et al.', year: '1975', title: 'A systems model of training for athletic performance (Fitness-Fatigue CTL/ATL/TSB).', venue: 'Aust J Sports Med' },
+  { authors: 'Seiler, S.', year: '2010', title: 'What is best practice for training intensity and duration distribution in endurance athletes?', venue: 'Int J Sports Physiol Perform' },
+  { authors: 'Heiderscheit, B. C. et al.', year: '2011', title: 'Effects of step rate manipulation on joint mechanics during running.', venue: 'Med Sci Sports Exerc' },
+  { authors: 'Gabbett, T. J.', year: '2016', title: 'The training-injury prevention paradox: should athletes be training smarter and harder?', venue: 'Br J Sports Med' },
+  { authors: 'Minetti, A. E. et al.', year: '2002', title: 'Energy cost of walking and running at extreme uphill and downhill slopes.', venue: 'J Appl Physiol 93(3):1039–1046' },
+  { authors: 'Alduchov, O. A. & Eskridge, R. E.', year: '1996', title: 'Improved Magnus Form Approximation of Saturation Vapor Pressure (17.625 / 243.04).', venue: 'J Appl Meteorol 35(4):601–609' },
+  { authors: 'Ely, M. R. et al.', year: '2007', title: 'Impact of Weather on Marathon-Running Performance.', venue: 'Med Sci Sports Exerc 39(3):487–493' },
+  { authors: 'Sawka, M. N. et al. (ACSM)', year: '2007', title: 'Exercise and Fluid Replacement (ACSM Position Stand: 400–800 mL/h, 500–700 mg Na/L).', venue: 'Med Sci Sports Exerc 39(2):377–390' },
+  { authors: 'Jeukendrup, A.', year: '2014', title: 'A Step Towards Personalized Sports Nutrition: Carbohydrate Intake During Exercise (30/60/90 g/h).', venue: 'Sports Med 44(S1):25–33' },
+  { authors: 'Kalman, R. E.', year: '1960', title: 'A New Approach to Linear Filtering and Prediction Problems (GPS smoothing foundation).', venue: 'J Basic Eng 82(1):35–45' },
+  { authors: 'Borg, G.', year: '1998', title: "Borg's Perceived Exertion and Pain Scales (RPE 1–10).", venue: 'Human Kinetics' },
+];
+
+// --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
+export function calculateRunTSS({ durationMs, distanceM, thresholdSpeedKmh = 11.5 }) {
+  const durSec = Math.max(0, (Number(durationMs) || 0) / 1000);
+  if (durSec < 30) return 0;
+  const avgKmh = (Number(distanceM) || 0) / 1000 / (durSec / 3600);
+  const thr = Math.max(6.0, Number(thresholdSpeedKmh) || 11.5);
+  const intensityFactor = Math.max(0.35, Math.min(1.35, avgKmh / thr));
+  return Math.round((durSec / 3600) * intensityFactor * intensityFactor * 100);
+}
+
+export function computeFitnessFatigue(runs = [], thresholdSpeedKmh = 11.5, nowMs = Date.now()) {
+  const dayMs = 86400_000;
+  const toDayKey = (ms) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  // Aggregate daily rTSS load
+  const dailyLoad = new Map();
+  let bestVdot = null;
+  for (const r of runs) {
+    const tss =
+      typeof r.rTSS === 'number' && r.rTSS > 0
+        ? r.rTSS
+        : calculateRunTSS({ durationMs: r.durationMs, distanceM: r.distanceM, thresholdSpeedKmh });
+    const k = toDayKey(r.startedAt || nowMs);
+    dailyLoad.set(k, (dailyLoad.get(k) || 0) + tss);
+
+    if (r.distanceM >= 1500 && r.durationMs >= 300_000) {
+      const v = calculateVDOT(r.distanceM, r.durationMs / 60_000);
+      if (v && (!bestVdot || v > bestVdot)) bestVdot = v;
+    }
+  }
+
+  // EWMA over last 120 days using Banister decay constants (tau_ctl=42, tau_atl=7)
+  const kCtl = 1 - Math.exp(-1 / 42);
+  const kAtl = 1 - Math.exp(-1 / 7);
+  let ctl = 0;
+  let atl = 0;
+  const series = [];
+
+  const todayStart = new Date(nowMs);
+  todayStart.setHours(12, 0, 0, 0);
+
+  for (let offset = 119; offset >= 0; offset--) {
+    const dMs = todayStart.getTime() - offset * dayMs;
+    const key = toDayKey(dMs);
+    const load = dailyLoad.get(key) || 0;
+    ctl = ctl + kCtl * (load - ctl);
+    atl = atl + kAtl * (load - atl);
+    const tsb = ctl - atl;
+    if (offset < 28) {
+      const d = new Date(dMs);
+      series.push({
+        label: `${d.getDate()}/${d.getMonth() + 1}`,
+        load: Math.round(load),
+        ctl: Math.round(ctl * 10) / 10,
+        atl: Math.round(atl * 10) / 10,
+        tsb: Math.round(tsb * 10) / 10,
+      });
+    }
+  }
+
+  const finalCtl = Math.round(ctl * 10) / 10;
+  const finalAtl = Math.round(atl * 10) / 10;
+  const finalTsb = Math.round((ctl - atl) * 10) / 10;
+  const acwr = finalCtl < 1 && finalAtl < 1 ? 0 : Math.round((finalAtl / Math.max(finalCtl, 5)) * 100) / 100;
+
+  let status = 'Chưa đủ dữ liệu';
+  let statusKey = 'muted';
+  let advice = 'Ghi nhận ít nhất 1 buổi chạy (hoặc bấm Nạp mẫu 42 ngày) để phân tích thể lực & mệt mỏi.';
+  if (runs.length > 0) {
+    if (acwr < 0.8) {
+      status = 'Tải thấp · Sẵn sàng tăng nhẹ';
+      statusKey = 'info';
+      advice = 'Cơ thể đang hồi phục tốt. Có thể tăng dần quãng đường hoặc thêm 1 buổi Tempo nhẹ.';
+    } else if (acwr <= 1.3) {
+      status = 'Tối ưu (Sweet Spot)';
+      statusKey = 'ok';
+      advice = 'ACWR nằm trong vùng an toàn 0.8–1.3 (Gabbett 2016). Duy trì nhịp tập hiện tại để tăng thể lực bền vững.';
+    } else if (acwr <= 1.5) {
+      status = 'Cảnh báo mỏi tăng cao';
+      statusKey = 'warn';
+      advice = 'Tải tuần này đang cao hơn nền thể lực. Giảm tốc độ các buổi Easy và ngủ đủ 7–8 tiếng.';
+    } else {
+      status = 'Nguy cơ quá tải / chấn thương';
+      statusKey = 'danger';
+      advice = 'ACWR > 1.5: Nên nghỉ 1–2 ngày hoặc chỉ chạy hồi phục thật chậm để gân khớp phục hồi.';
+    }
+  }
+
+  // Weekly km (last 6 weeks)
+  const weeklyKm = [];
+  for (let w = 5; w >= 0; w--) {
+    const startMs = todayStart.getTime() - (w * 7 + 6) * dayMs - 43200_000;
+    const endMs = todayStart.getTime() - w * 7 * dayMs + 43200_000;
+    const km = runs
+      .filter((r) => r.startedAt >= startMs && r.startedAt <= endMs)
+      .reduce((s, r) => s + (r.distanceM || 0) / 1000, 0);
+    weeklyKm.push({
+      label: w === 0 ? 'Tuần này' : `-${w}T`,
+      km: Math.round(km * 100) / 100,
+    });
+  }
+
+  return {
+    ctl: finalCtl,
+    atl: finalAtl,
+    tsb: finalTsb,
+    acwr,
+    status,
+    statusKey,
+    advice,
+    bestVdot: bestVdot || 35,
+    predictions: predictRaceTimes(bestVdot || 35),
+    series28d: series,
+    weeklyKm,
+  };
+}
+
+// --- 9. Segment-by-Segment Comparison (1 km splits) ---
+function extractSplits(run) {
+  if (!run) return [];
+  if (Array.isArray(run.splits) && run.splits.length > 0) {
+    return run.splits.map((s) => {
+      const splitSec = s.splitSec || s.paceSec || (s.elapsedMs ? s.elapsedMs / 1000 : 0);
+      const speedKmh = s.speedKmh || (splitSec > 0 ? 3600 / splitSec : 0);
+      return {
+        km: s.km,
+        splitSec: Math.round(splitSec),
+        pace: paceFromKmh(speedKmh),
+        speedKmh: Math.round(speedKmh * 10) / 10,
+      };
+    });
+  }
+  // Fallback: synthesize 1 km split from average speed if older run lacked splits
+  const fullKm = Math.floor((run.distanceM || 0) / 1000);
+  const avgKmh = run.avgSpeedKmh || 0;
+  if (fullKm <= 0 || avgKmh <= 0) return [];
+  const secPerKm = Math.round(3600 / avgKmh);
+  return Array.from({ length: fullKm }, (_, i) => ({
+    km: i + 1,
+    splitSec: secPerKm,
+    pace: paceFromKmh(avgKmh),
+    speedKmh: Math.round(avgKmh * 10) / 10,
+  }));
+}
+
+export function compareRunSegments(runA, runB) {
+  const splitsA = extractSplits(runA);
+  const splitsB = extractSplits(runB);
+  const maxKm = Math.max(splitsA.length, splitsB.length);
+  const rows = [];
+  let fastestA = null;
+  let slowestA = null;
+
+  for (let km = 1; km <= maxKm; km++) {
+    const a = splitsA.find((s) => s.km === km) || null;
+    const b = splitsB.find((s) => s.km === km) || null;
+    if (a) {
+      if (!fastestA || a.splitSec < fastestA.splitSec) fastestA = a;
+      if (!slowestA || a.splitSec > slowestA.splitSec) slowestA = a;
+    }
+    const deltaSec = a && b ? a.splitSec - b.splitSec : null; // negative => A is faster than B
+    rows.push({ km, a, b, deltaSec });
+  }
+
+  let pacingStyle = 'Chưa đủ đoạn 1 km';
+  if (splitsA.length >= 2) {
+    const mid = Math.floor(splitsA.length / 2);
+    const firstAvg = splitsA.slice(0, mid).reduce((s, x) => s + x.splitSec, 0) / mid;
+    const secondAvg = splitsA.slice(mid).reduce((s, x) => s + x.splitSec, 0) / (splitsA.length - mid);
+    const diff = secondAvg - firstAvg;
+    if (diff < -5) pacingStyle = 'Negative Split (tăng tốc cuối — rất tốt)';
+    else if (diff <= 5) pacingStyle = 'Even Split (phân phối sức đều)';
+    else pacingStyle = 'Positive Split (xuống sức nửa sau)';
+  }
+
+  return {
+    rows,
+    fastestA,
+    slowestA,
+    pacingStyle,
+    deltaTotalSpeedKmh:
+      runA && runB ? Math.round(((runA.avgSpeedKmh || 0) - (runB.avgSpeedKmh || 0)) * 10) / 10 : null,
+  };
+}
+
+// --- 10. Personal Records (PRs) ---
+export function computePersonalRecords(runs = []) {
+  if (!Array.isArray(runs) || runs.length === 0) {
+    return {
+      longestDistM: 0,
+      fastestAvgKmh: 0,
+      bestKmSec: null,
+      bestKmPace: '--:--',
+      maxCalories: 0,
+      totalRuns: 0,
+    };
+  }
+  let longestDistM = 0;
+  let fastestAvgKmh = 0;
+  let bestKmSec = null;
+  let maxCalories = 0;
+
+  for (const r of runs) {
+    if ((r.distanceM || 0) > longestDistM) longestDistM = r.distanceM;
+    if ((r.distanceM || 0) >= 500 && (r.avgSpeedKmh || 0) > fastestAvgKmh && (r.avgSpeedKmh || 0) <= 40) {
+      fastestAvgKmh = r.avgSpeedKmh;
+    }
+    if ((r.caloriesGross || 0) > maxCalories) maxCalories = r.caloriesGross;
+    if (Array.isArray(r.splits)) {
+      for (const s of r.splits) {
+        const sec = s.splitSec || s.paceSec || 0;
+        if (sec >= 120 && sec <= 1200 && (bestKmSec === null || sec < bestKmSec)) {
+          bestKmSec = Math.round(sec);
+        }
+      }
+    }
+  }
+
+  return {
+    longestDistM: Math.round(longestDistM),
+    fastestAvgKmh: Math.round(fastestAvgKmh * 10) / 10,
+    bestKmSec,
+    bestKmPace: bestKmSec ? paceFromKmh(3600 / bestKmSec) : '--:--',
+    maxCalories: Math.round(maxCalories),
+    totalRuns: runs.length,
+  };
+}
+
+// --- 11. Curated Open-Source GitHub Inspiration (Reimplemented cleanly in vanilla ESM) ---
+export const GITHUB_OPEN_SOURCE_REFS = [
+  { repo: 'yihong0618/running_page', feature: 'Lưới nhiệt hoạt động 16 tuần & bản đồ nhiệt toàn bộ tuyến chạy' },
+  { repo: 'robiningelbrecht/statistics-for-strava', feature: 'Chỉ số Eddington (E), chuỗi ngày (Streak) & Best Efforts' },
+  { repo: 'jonasoreland/runnerup', feature: 'Huấn luyện biến tốc (Interval Coach) kèm giọng đọc & rung' },
+  { repo: 'OpenTracksApp/OpenTracks', feature: 'Riêng tư 100% offline, không theo dõi, lọc GPS Kalman 2D' },
+  { repo: 'endurain-project/endurain', feature: 'Quản lý giày chạy bộ (km sử dụng & cảnh báo độ mòn)' },
+  { repo: 'Spettacolo83/RunningBeat', feature: 'Máy đếm nhịp bước chân (Cadence Metronome) Web Audio' },
+  { repo: 'farazzaidi97/ghost-runner', feature: 'Đua Ghost ảo trực tiếp trên bản đồ & chênh lệch mét/giây' },
+  { repo: 'LetsLearntocodeforfun/Apollo-Running', feature: 'Tính nóng ẩm, bù nước, carb & số gói gel theo buổi chạy' },
+  { repo: 'GoldenCheetah/GoldenCheetah', feature: 'Độ cao (deadband 3m) & Grade-Adjusted Pace (Minetti 2002)' },
+  { repo: 'SedlarDavid/gpxr', feature: 'Xử lý độ cao GPX <ele> & xuất định dạng Garmin TCX / CSV' },
+];
+
+// --- 12. Structured Interval Coach (inspired by RunnerUp) ---
+export const INTERVAL_WORKOUTS = [
+  {
+    id: 'hiit_1m',
+    label: 'HIIT 5×1p',
+    rounds: 5,
+    mode: 'time',
+    workTarget: 60_000,
+    restTarget: 60_000,
+    desc: '5 vòng · 1p tăng tốc / 1p hồi phục',
+  },
+  {
+    id: 'int_400',
+    label: '400m×6',
+    rounds: 6,
+    mode: 'distance',
+    workTarget: 400,
+    restTarget: 200,
+    desc: '6 vòng · 400m nhanh / 200m đi bộ',
+  },
+  {
+    id: 'rw_3_1',
+    label: 'Chạy 3/Đi 1',
+    rounds: 5,
+    mode: 'time',
+    workTarget: 180_000,
+    restTarget: 60_000,
+    desc: '5 vòng · 3p chạy / 1p đi bộ',
+  },
+];
+
+export function evaluateIntervalProgress(workoutId, elapsedMs = 0, distanceM = 0) {
+  const workout = INTERVAL_WORKOUTS.find((w) => w.id === workoutId) || null;
+  if (!workout) {
+    return {
+      active: false,
+      workout: null,
+      phase: 'off',
+      round: 0,
+      totalRounds: 0,
+      remaining: 0,
+      pct: 0,
+      phaseKey: null,
+    };
+  }
+  const progressVal = workout.mode === 'distance' ? Math.max(0, Number(distanceM) || 0) : Math.max(0, Number(elapsedMs) || 0);
+  const cycle = workout.workTarget + workout.restTarget;
+  const totalTarget = workout.rounds * workout.workTarget + (workout.rounds - 1) * workout.restTarget;
+
+  if (progressVal >= totalTarget) {
+    return {
+      active: true,
+      workout,
+      phase: 'done',
+      round: workout.rounds,
+      totalRounds: workout.rounds,
+      remaining: 0,
+      pct: 100,
+      phaseKey: 'done',
+    };
+  }
+
+  const roundIdx = Math.min(workout.rounds - 1, Math.floor(progressVal / cycle));
+  const inCycle = progressVal - roundIdx * cycle;
+  let phase = 'work';
+  let remaining = workout.workTarget - inCycle;
+  if (inCycle >= workout.workTarget) {
+    phase = 'rest';
+    remaining = cycle - inCycle;
+  }
+
+  return {
+    active: true,
+    workout,
+    phase,
+    round: roundIdx + 1,
+    totalRounds: workout.rounds,
+    remaining: Math.max(0, Math.round(remaining)),
+    pct: Math.min(100, Math.round((progressVal / totalTarget) * 100)),
+    phaseKey: `r${roundIdx + 1}_${phase}`,
+  };
+}
+
+// --- 13. Activity Heatmap (16 weeks), Streaks & Eddington Number ---
+export function computeActivityStats(runs = [], nowMs = Date.now(), weeks = 16) {
+  const dayMs = 86400_000;
+  const toLocalNoon = (ms) => {
+    const d = new Date(ms);
+    d.setHours(12, 0, 0, 0);
+    return d;
+  };
+  const toKey = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const toDayNum = (d) => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / dayMs);
+
+  const kmByKey = new Map();
+  const activeDayNums = new Set();
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const km = Math.max(0, (Number(r?.distanceM) || 0) / 1000);
+    if (km <= 0) continue;
+    const d = toLocalNoon(r?.startedAt || nowMs);
+    const key = toKey(d);
+    kmByKey.set(key, (kmByKey.get(key) || 0) + km);
+    activeDayNums.add(toDayNum(d));
+  }
+
+  // Eddington Number: largest integer E such that >= E days have >= E km
+  const dailyKmsDesc = Array.from(kmByKey.values()).sort((a, b) => b - a);
+  let eddingtonKm = 0;
+  for (let i = 0; i < dailyKmsDesc.length; i++) {
+    if (dailyKmsDesc[i] >= i + 1) eddingtonKm = i + 1;
+    else break;
+  }
+  const nextTarget = eddingtonKm + 1;
+  const daysAtNext = dailyKmsDesc.filter((k) => k >= nextTarget).length;
+  const nextTargetDaysNeeded = Math.max(1, nextTarget - daysAtNext);
+
+  // Streaks (using integer UTC calendar days to remain DST-safe)
+  const sortedDays = Array.from(activeDayNums).sort((a, b) => a - b);
+  let longestStreak = 0;
+  let runLen = 0;
+  for (let i = 0; i < sortedDays.length; i++) {
+    if (i === 0 || sortedDays[i] === sortedDays[i - 1] + 1) runLen++;
+    else runLen = 1;
+    if (runLen > longestStreak) longestStreak = runLen;
+  }
+
+  const today = toLocalNoon(nowMs);
+  const todayNum = toDayNum(today);
+  let currentStreak = 0;
+  let cursor = activeDayNums.has(todayNum) ? todayNum : activeDayNums.has(todayNum - 1) ? todayNum - 1 : null;
+  while (cursor !== null && activeDayNums.has(cursor)) {
+    currentStreak++;
+    cursor--;
+  }
+
+  // 16-week grid aligned Monday (row 0) -> Sunday (row 6)
+  const safeWeeks = Math.max(4, Math.min(52, Math.floor(Number(weeks) || 16)));
+  const monIndex = (today.getDay() + 6) % 7; // 0=Mon..6=Sun
+  const endDate = new Date(today.getTime());
+  endDate.setDate(endDate.getDate() + (6 - monIndex));
+  const totalCells = safeWeeks * 7;
+  const startDate = new Date(endDate.getTime());
+  startDate.setDate(startDate.getDate() - (totalCells - 1));
+
+  const cells = [];
+  let activeDays = 0;
+  let totalKmWindow = 0;
+  for (let i = 0; i < totalCells; i++) {
+    const d = new Date(startDate.getTime());
+    d.setDate(startDate.getDate() + i);
+    const dNum = toDayNum(d);
+    const key = toKey(d);
+    const isFuture = dNum > todayNum;
+    const km = isFuture ? 0 : Math.round((kmByKey.get(key) || 0) * 100) / 100;
+    let level = 0;
+    if (!isFuture && km > 0) {
+      activeDays++;
+      totalKmWindow += km;
+      level = km < 3 ? 1 : km < 6 ? 2 : km < 10 ? 3 : 4;
+    }
+    cells.push({ key, km, level, isFuture });
+  }
+
+  return {
+    weeks: safeWeeks,
+    cells,
+    activeDays,
+    totalKmWindow: Math.round(totalKmWindow * 100) / 100,
+    currentStreak,
+    longestStreak,
+    eddingtonKm,
+    nextTarget,
+    nextTargetDaysNeeded,
+  };
+}
+
+// Local Haversine helper (keeps science.js standalone with zero circular imports)
+function geoDistM(lat1, lng1, lat2, lng2) {
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLng = (lng2 - lng1) * rad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+// --- 14. Minetti (2002) Grade-Adjusted Pace & Hysteresis Elevation ---
+export function calculateGradeAdjustedPace(speedKmh, grade = 0) {
+  const i = Math.max(-0.35, Math.min(0.35, Number(grade) || 0));
+  const cost = (x) => 155.4 * x ** 5 - 30.4 * x ** 4 - 43.3 * x ** 3 + 46.3 * x ** 2 + 19.5 * x + 3.6;
+  const costRatio = Math.max(0.55, Math.min(2.6, cost(i) / 3.6));
+  const gapKmh = Math.round(Math.max(0, Number(speedKmh) || 0) * costRatio * 10) / 10;
+  return {
+    gapKmh,
+    gapPace: paceFromKmh(gapKmh),
+    costRatio: Math.round(costRatio * 1000) / 1000,
+  };
+}
+
+export function computeElevationStats(points = []) {
+  const eles = [];
+  for (const p of Array.isArray(points) ? points : []) {
+    const e = Array.isArray(p) ? p[4] : p?.ele;
+    if (Number.isFinite(e)) eles.push(Number(e));
+  }
+  if (eles.length < 2) {
+    return { hasElevation: false, ascentM: 0, descentM: 0, minEleM: null, maxEleM: null };
+  }
+  const deadband = 3.0;
+  let anchor = eles[0];
+  let ascentM = 0;
+  let descentM = 0;
+  let minEle = eles[0];
+  let maxEle = eles[0];
+  for (let i = 1; i < eles.length; i++) {
+    const e = eles[i];
+    if (e < minEle) minEle = e;
+    if (e > maxEle) maxEle = e;
+    if (e - anchor >= deadband) {
+      ascentM += e - anchor;
+      anchor = e;
+    } else if (anchor - e >= deadband) {
+      descentM += anchor - e;
+      anchor = e;
+    }
+  }
+  return {
+    hasElevation: true,
+    ascentM: Math.round(ascentM),
+    descentM: Math.round(descentM),
+    minEleM: Math.round(minEle),
+    maxEleM: Math.round(maxEle),
+  };
+}
+
+// --- 15. Heat/Humidity Pace Adjustment (Magnus Dew Point) & Fueling Calculator ---
+export function calculateHeatAndFueling({
+  tempC = 31,
+  humidityPct = 78,
+  baseSpeedKmh = 9.5,
+  distanceKm = 10,
+  weightKg = 65,
+} = {}) {
+  const T = Math.max(-5, Math.min(48, Number(tempC) || 31));
+  const RH = Math.max(10, Math.min(100, Number(humidityPct) || 78));
+  const spd = Math.max(3, Math.min(24, Number(baseSpeedKmh) || 9.5));
+  const dist = Math.max(0.5, Math.min(100, Number(distanceKm) || 10));
+  const w = Math.max(30, Math.min(180, Number(weightKg) || 65));
+
+  const a = 17.625;
+  const b = 243.04;
+  const gamma = Math.log(RH / 100) + (a * T) / (b + T);
+  const dewPointC = (b * gamma) / (a - gamma);
+  const heatSumF = (T * 9) / 5 + 32 + ((dewPointC * 9) / 5 + 32);
+
+  let slowdownPct = 0;
+  if (heatSumF > 160) slowdownPct = 10.0;
+  else if (heatSumF > 150) slowdownPct = 8.0;
+  else if (heatSumF > 140) slowdownPct = 6.0;
+  else if (heatSumF > 130) slowdownPct = 4.0;
+  else if (heatSumF > 120) slowdownPct = 2.5;
+  else if (heatSumF > 110) slowdownPct = 1.5;
+  else if (heatSumF > 100) slowdownPct = 0.5;
+
+  const adjustedSpeedKmh = Math.round((spd / (1 + slowdownPct / 100)) * 10) / 10;
+  const adjustedPace = paceFromKmh(adjustedSpeedKmh);
+  const riskLevel = slowdownPct === 0 ? 'Mát' : slowdownPct <= 2.5 ? 'Ấm' : slowdownPct <= 6 ? 'Nóng' : 'Rất nóng';
+
+  const durationHr = dist / Math.max(3, adjustedSpeedKmh);
+  // ACSM Position Stand (Sawka et al., 2007): 400–800 mL/h fluid, 500–700 mg Na/L (midpoint 600 mg/L)
+  const waterMlPerHr = Math.round(Math.min(800, Math.max(400, 400 + (w - 50) * 3.5 + slowdownPct * 28)));
+  const totalWaterMl = Math.round(waterMlPerHr * durationHr);
+  // Jeukendrup (2014) Sports Medicine: <45m -> 0, 45m–2h -> 30 g/h, 2–2.5h -> 60 g/h, >2.5h -> 90 g/h
+  const carbsGPerHr = durationHr < 0.75 ? 0 : durationHr <= 2.0 ? 30 : durationHr <= 2.5 ? 60 : 90;
+  const totalCarbsG = Math.round(carbsGPerHr * durationHr);
+  const gelsCount = totalCarbsG > 0 ? Math.max(1, Math.round(totalCarbsG / 25)) : 0;
+  const sodiumMgPerHr = Math.round((waterMlPerHr / 1000) * 600);
+
+  return {
+    tempC: T,
+    humidityPct: RH,
+    dewPointC: Math.round(dewPointC * 10) / 10,
+    heatSumF: Math.round(heatSumF),
+    slowdownPct,
+    adjustedSpeedKmh,
+    adjustedPace,
+    riskLevel,
+    durationMin: Math.round(durationHr * 60),
+    waterMlPerHr,
+    totalWaterMl,
+    carbsGPerHr,
+    totalCarbsG,
+    gelsCount,
+    sodiumMgPerHr,
+  };
+}
+
+// --- 16. Live Ghost Racer (inspired by ghost-runner) ---
+export function evaluateGhostRace(ghostRun, elapsedMs = 0, currentDistM = 0) {
+  if (!ghostRun || !(ghostRun.distanceM > 0) || !(ghostRun.durationMs > 0)) {
+    return { active: false };
+  }
+  const tSec = Math.max(0, (Number(elapsedMs) || 0) / 1000);
+  const totalSec = Math.max(1, ghostRun.durationMs / 1000);
+  const pts = Array.isArray(ghostRun.points) ? ghostRun.points : [];
+
+  let ghostDistM = 0;
+  let lat = null;
+  let lng = null;
+  let finished = false;
+
+  if (pts.length >= 2) {
+    const cum = [0];
+    const times = [Array.isArray(pts[0]) ? Number(pts[0][2]) || 0 : 0];
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const lat0 = Array.isArray(p0) ? p0[0] : p0.lat;
+      const lng0 = Array.isArray(p0) ? p0[1] : p0.lng;
+      const lat1 = Array.isArray(p1) ? p1[0] : p1.lat;
+      const lng1 = Array.isArray(p1) ? p1[1] : p1.lng;
+      cum.push(cum[i - 1] + geoDistM(lat0, lng0, lat1, lng1));
+      times.push(Array.isArray(p1) ? Number(p1[2]) || 0 : (i / (pts.length - 1)) * totalSec);
+    }
+    const lastIdx = pts.length - 1;
+    const lastT = times[lastIdx] > 0 ? times[lastIdx] : totalSec;
+    if (tSec >= lastT) {
+      finished = true;
+      ghostDistM = cum[lastIdx] || ghostRun.distanceM;
+      lat = Array.isArray(pts[lastIdx]) ? pts[lastIdx][0] : pts[lastIdx].lat;
+      lng = Array.isArray(pts[lastIdx]) ? pts[lastIdx][1] : pts[lastIdx].lng;
+    } else {
+      for (let i = 1; i < pts.length; i++) {
+        if (tSec <= times[i] || i === lastIdx) {
+          const dt = Math.max(0.001, times[i] - times[i - 1]);
+          const f = Math.max(0, Math.min(1, (tSec - times[i - 1]) / dt));
+          const p0 = pts[i - 1];
+          const p1 = pts[i];
+          const lat0 = Array.isArray(p0) ? p0[0] : p0.lat;
+          const lng0 = Array.isArray(p0) ? p0[1] : p0.lng;
+          const lat1 = Array.isArray(p1) ? p1[0] : p1.lat;
+          const lng1 = Array.isArray(p1) ? p1[1] : p1.lng;
+          lat = lat0 + (lat1 - lat0) * f;
+          lng = lng0 + (lng1 - lng0) * f;
+          ghostDistM = cum[i - 1] + (cum[i] - cum[i - 1]) * f;
+          break;
+        }
+      }
+    }
+  } else {
+    const frac = Math.min(1, tSec / totalSec);
+    finished = frac >= 1;
+    ghostDistM = ghostRun.distanceM * frac;
+  }
+
+  const deltaM = Math.round((Number(currentDistM) || 0) - ghostDistM);
+  const ghostSpeedMps = ghostRun.distanceM / totalSec;
+  const deltaSec = Math.round(deltaM / Math.max(0.5, ghostSpeedMps));
+  const status = finished ? 'finished' : deltaM >= 5 ? 'ahead' : deltaM <= -5 ? 'behind' : 'even';
+  const label = deltaM >= 5 ? `Dẫn +${deltaM}m` : deltaM <= -5 ? `Tụt ${deltaM}m` : 'Ngang nhau';
+
+  return {
+    active: true,
+    ghostDistM: Math.round(ghostDistM),
+    deltaM,
+    deltaSec,
+    status,
+    lat,
+    lng,
+    label,
+    routeName: ghostRun.routeName || 'Ghost',
+  };
+}
+
+// --- 17. Best Efforts Sliding Window (400m / 1K / 3K / 5K / 10K) ---
+export function computeBestEfforts(runs = []) {
+  const targets = [
+    { id: '400m', label: '400m', targetM: 400 },
+    { id: '1k', label: '1K', targetM: 1000 },
+    { id: '3k', label: '3K', targetM: 3000 },
+    { id: '5k', label: '5K', targetM: 5000 },
+    { id: '10k', label: '10K', targetM: 10000 },
+  ];
+  const bestMap = new Map(targets.map((t) => [t.id, { sec: null, runId: null }]));
+
+  for (const r of Array.isArray(runs) ? runs : []) {
+    if (!r || (r.avgSpeedKmh || 0) > 40) continue;
+    const pts = Array.isArray(r.points) ? r.points : [];
+    let foundFromTrack = false;
+
+    if (pts.length >= 2) {
+      const cum = [0];
+      const times = [Array.isArray(pts[0]) ? Number(pts[0][2]) || 0 : 0];
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const lat0 = Array.isArray(p0) ? p0[0] : p0.lat;
+        const lng0 = Array.isArray(p0) ? p0[1] : p0.lng;
+        const lat1 = Array.isArray(p1) ? p1[0] : p1.lat;
+        const lng1 = Array.isArray(p1) ? p1[1] : p1.lng;
+        cum.push(cum[i - 1] + geoDistM(lat0, lng0, lat1, lng1));
+        times.push(Array.isArray(p1) ? Number(p1[2]) || 0 : 0);
+      }
+      const totalTrackM = cum[cum.length - 1];
+      if (totalTrackM >= 400 && times[times.length - 1] > 0) {
+        foundFromTrack = true;
+        for (const tg of targets) {
+          if (totalTrackM < tg.targetM) continue;
+          let left = 0;
+          for (let right = 1; right < cum.length; right++) {
+            while (left < right - 1 && cum[right] - cum[left + 1] >= tg.targetM) {
+              left++;
+            }
+            const spanM = cum[right] - cum[left];
+            if (spanM >= tg.targetM) {
+              const dt = times[right] - times[left];
+              if (dt > 0) {
+                const segSpeed = spanM / dt;
+                if (segSpeed <= 11.5 && segSpeed >= 0.8) {
+                  const estSec = tg.targetM / segSpeed;
+                  const cur = bestMap.get(tg.id);
+                  if (cur.sec === null || estSec < cur.sec) {
+                    bestMap.set(tg.id, { sec: estSec, runId: r.id || null });
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (!foundFromTrack && (r.distanceM || 0) >= 400 && (r.durationMs || 0) > 0 && (r.avgSpeedKmh || 0) <= 38) {
+      const avgSecPerM = (r.durationMs / 1000) / r.distanceM;
+      for (const tg of targets) {
+        if (r.distanceM >= tg.targetM) {
+          const estSec = tg.targetM * avgSecPerM;
+          const cur = bestMap.get(tg.id);
+          if (cur.sec === null || estSec < cur.sec) {
+            bestMap.set(tg.id, { sec: estSec, runId: r.id || null });
+          }
+        }
+      }
+    }
+  }
+
+  return targets.map((tg) => {
+    const best = bestMap.get(tg.id);
+    const bestSec = best.sec !== null ? Math.round(best.sec) : null;
+    const pace = bestSec !== null ? paceFromKmh((tg.targetM / 1000) / (bestSec / 3600)) : '--:--';
+    return {
+      ...tg,
+      bestSec,
+      timeStr: bestSec !== null ? formatRaceTime(bestSec / 60) : '--:--',
+      pace,
+      runId: best.runId,
+    };
+  });
+}
+
+// --- 18. 12-Zodiac Running Rank System (weak -> strong, Dragon max, high difficulty) ---
+export const ZODIAC_RANKS = [
+  { tier: 1, id: 'ty', emoji: '🐭', name: 'Tý · Chuột', title: 'Khởi hành', minKm: 0, minHours: 0, color: '#94a3b8' },
+  { tier: 2, id: 'dau', emoji: '🐔', name: 'Dậu · Gà', title: 'Bình minh', minKm: 20, minHours: 2, color: '#a3e635' },
+  { tier: 3, id: 'mao', emoji: '🐇', name: 'Mão · Thỏ', title: 'Tốc biến', minKm: 60, minHours: 6, color: '#4ade80' },
+  { tier: 4, id: 'hoi', emoji: '🐷', name: 'Hợi · Heo', title: 'Bền sức', minKm: 130, minHours: 13, color: '#34d399' },
+  { tier: 5, id: 'mui', emoji: '🐐', name: 'Mùi · Dê', title: 'Leo dốc', minKm: 240, minHours: 24, color: '#2dd4bf' },
+  { tier: 6, id: 'tuat', emoji: '🐶', name: 'Tuất · Chó', title: 'Kiên trì', minKm: 400, minHours: 38, color: '#38bdf8' },
+  { tier: 7, id: 'than', emoji: '🐒', name: 'Thân · Khỉ', title: 'Linh hoạt', minKm: 650, minHours: 60, color: '#60a5fa' },
+  { tier: 8, id: 'ty_snake', emoji: '🐍', name: 'Tỵ · Rắn', title: 'Đường dài', minKm: 1000, minHours: 90, color: '#a78bfa' },
+  { tier: 9, id: 'ngo', emoji: '🐎', name: 'Ngọ · Ngựa', title: 'Chiến mã', minKm: 1500, minHours: 130, color: '#e879f9' },
+  { tier: 10, id: 'suu', emoji: '🐂', name: 'Sửu · Trâu', title: 'Thiết giáp', minKm: 2200, minHours: 185, color: '#fb923c' },
+  { tier: 11, id: 'dan', emoji: '🐯', name: 'Dần · Hổ', title: 'Chúa sơn lâm', minKm: 3200, minHours: 260, color: '#ff2a3c' },
+  { tier: 12, id: 'thin', emoji: '🐉', name: 'Thìn · RỒNG', title: 'Chí tôn tối thượng', minKm: 5000, minHours: 400, color: '#facc15' },
+];
+
+export function computeZodiacRank(runs = []) {
+  let totalDistM = 0;
+  let totalDurationMs = 0;
+  let validRunCount = 0;
+
+  for (const r of Array.isArray(runs) ? runs : []) {
+    if (!r || typeof r !== 'object') continue;
+    // Reject corrupted / cheating speed records (> 40 km/h)
+    if (Number.isFinite(r.avgSpeedKmh) && r.avgSpeedKmh > 40) continue;
+    const dist = Math.max(0, Number(r.distanceM) || 0);
+    const dur = Math.max(0, Number(r.durationMs) || 0);
+    if (dist <= 0 && dur <= 0) continue;
+    totalDistM += dist;
+    totalDurationMs += dur;
+    validRunCount++;
+  }
+
+  const totalKm = Math.round((totalDistM / 1000) * 100) / 100;
+  const totalHours = Math.round((totalDurationMs / 3600_000) * 100) / 100;
+
+  let currentIdx = 0;
+  for (let i = 0; i < ZODIAC_RANKS.length; i++) {
+    const z = ZODIAC_RANKS[i];
+    if (totalKm >= z.minKm && totalHours >= z.minHours) {
+      currentIdx = i;
+    } else {
+      break;
+    }
+  }
+
+  const rank = ZODIAC_RANKS[currentIdx];
+  const nextRank = currentIdx < ZODIAC_RANKS.length - 1 ? ZODIAC_RANKS[currentIdx + 1] : null;
+  const kmProgressPct = nextRank
+    ? Math.max(0, Math.min(100, Math.round(((totalKm - rank.minKm) / Math.max(1, nextRank.minKm - rank.minKm)) * 100)))
+    : 100;
+  const hourProgressPct = nextRank
+    ? Math.max(0, Math.min(100, Math.round(((totalHours - rank.minHours) / Math.max(0.1, nextRank.minHours - rank.minHours)) * 100)))
+    : 100;
+  const overallPct = Math.min(kmProgressPct, hourProgressPct);
+  const remainingKm = nextRank ? Math.max(0, Math.round((nextRank.minKm - totalKm) * 10) / 10) : 0;
+  const remainingHours = nextRank ? Math.max(0, Math.round((nextRank.minHours - totalHours) * 10) / 10) : 0;
+  const score = Math.round(totalKm * 10 + totalHours * 50);
+
+  return {
+    rank,
+    nextRank,
+    totalKm,
+    totalHours,
+    validRunCount,
+    kmProgressPct,
+    hourProgressPct,
+    overallPct,
+    remainingKm,
+    remainingHours,
+    score,
+  };
+}

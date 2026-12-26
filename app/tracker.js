@@ -1,0 +1,1201 @@
+// Pure ES module for GPS distance, noise filtering, timing, calories, and demo simulation.
+// Works identically in browsers and Node.js (`node:test`).
+import {
+  DEFAULT_PROFILE,
+  calculateCalories,
+  calculateRunTSS,
+  calculateVDOT,
+  calculateGradeAdjustedPace,
+  computeElevationStats,
+  evaluateRunGoal,
+  evaluateIntervalProgress,
+} from './science.js';
+
+const EARTH_RADIUS_M = 6371008.8;
+const DEG_TO_RAD = Math.PI / 180;
+
+export const DEFAULT_GPS_OPTS = {
+  maxAccuracyM: 50, // Allows cold-lock satellite GPS without 4G A-GPS
+  maxSpeedMps: 12,  // 43.2 km/h - reject unrealistic GPS spikes
+  minMoveM: 4,
+  jitterAccuracyFactor: 0.45,
+  minDtSec: 0.4,
+};
+
+export function haversineMeters(lat1, lng1, lat2, lng2) {
+  const dLat = (lat2 - lat1) * DEG_TO_RAD;
+  const dLng = (lng2 - lng1) * DEG_TO_RAD;
+  const rLat1 = lat1 * DEG_TO_RAD;
+  const rLat2 = lat2 * DEG_TO_RAD;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLng = Math.sin(dLng / 2);
+  const a = sinLat * sinLat + Math.cos(rLat1) * Math.cos(rLat2) * sinLng * sinLng;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+export function filterGpsSample(prev, sample, opts = {}) {
+  const cfg = { ...DEFAULT_GPS_OPTS, ...opts };
+  if (
+    !sample ||
+    !Number.isFinite(sample.lat) ||
+    !Number.isFinite(sample.lng) ||
+    !Number.isFinite(sample.ts)
+  ) {
+    return { accepted: false, reason: 'invalid' };
+  }
+
+  const acc = Number.isFinite(sample.accuracy) ? sample.accuracy : 0;
+  if (acc > cfg.maxAccuracyM) {
+    return { accepted: false, reason: 'low_accuracy' };
+  }
+
+  if (!prev) {
+    return {
+      accepted: true,
+      distM: 0,
+      speedMps: Number.isFinite(sample.speed) && sample.speed >= 0 ? sample.speed : 0,
+    };
+  }
+
+  const dtSec = (sample.ts - prev.ts) / 1000;
+  if (dtSec < cfg.minDtSec) {
+    return { accepted: false, reason: 'too_frequent' };
+  }
+
+  const distM = haversineMeters(prev.lat, prev.lng, sample.lat, sample.lng);
+  const speedMps = distM / dtSec;
+
+  if (speedMps > cfg.maxSpeedMps) {
+    return { accepted: false, reason: 'spike' };
+  }
+
+  const jitterFloor = Math.max(cfg.minMoveM, acc * cfg.jitterAccuracyFactor);
+  const reportedSpeed = Number.isFinite(sample.speed) ? sample.speed : null;
+  if (distM < jitterFloor && (reportedSpeed === null || reportedSpeed < 0.8)) {
+    return { accepted: false, reason: 'jitter' };
+  }
+
+  return { accepted: true, distM, speedMps };
+}
+
+// Lightweight 2D scalar-covariance Kalman filter for GPS smoothing (inspired by OpenTracks / Runalyze).
+export class GpsKalmanFilter {
+  constructor({ qMps = 3.0, maxGapSec = 15 } = {}) {
+    this.qMps = qMps;
+    this.maxGapSec = maxGapSec;
+    this.reset();
+  }
+
+  reset() {
+    this.lat = null;
+    this.lng = null;
+    this.variance = -1;
+    this.ts = 0;
+  }
+
+  update(lat, lng, accuracy = 10, ts = Date.now()) {
+    const acc = Math.max(3, Number.isFinite(accuracy) ? accuracy : 10);
+    if (this.variance < 0 || ts <= this.ts || (ts - this.ts) / 1000 > this.maxGapSec) {
+      this.lat = lat;
+      this.lng = lng;
+      this.variance = acc * acc;
+      this.ts = ts;
+      return { lat, lng, accuracy: acc };
+    }
+    const dtSec = (ts - this.ts) / 1000;
+    this.variance += dtSec * this.qMps * this.qMps;
+    const r = acc * acc;
+    const k = this.variance / (this.variance + r);
+    this.lat += k * (lat - this.lat);
+    this.lng += k * (lng - this.lng);
+    this.variance *= (1 - k);
+    this.ts = ts;
+    return { lat: this.lat, lng: this.lng, accuracy: Math.sqrt(this.variance) };
+  }
+}
+
+// Precision Web Audio API lookahead cadence metronome (inspired by RunningBeat).
+export class CadenceMetronome {
+  constructor({ bpm = 0 } = {}) {
+    this.bpm = this.clampBpm(bpm);
+    this.running = false;
+    this.timerId = null;
+    this.ctx = null;
+    this.nextNoteTime = 0;
+    this.step = 0;
+  }
+
+  clampBpm(val) {
+    const n = Number(val) || 0;
+    if (n <= 0) return 0;
+    return Math.max(140, Math.min(210, Math.round(n)));
+  }
+
+  setBpm(bpm) {
+    this.bpm = this.clampBpm(bpm);
+    if (this.bpm === 0 && this.running) this.stop();
+    return this.bpm;
+  }
+
+  ensureContext() {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx) {
+      try { this.ctx = new AudioCtx(); } catch { return null; }
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume?.().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  start() {
+    if (this.bpm <= 0 || this.running) return false;
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    this.running = true;
+    this.step = 0;
+    this.nextNoteTime = ctx.currentTime + 0.05;
+    this.timerId = setInterval(() => this.schedule(), 25);
+    if (typeof this.timerId?.unref === 'function') this.timerId.unref();
+    return true;
+  }
+
+  schedule() {
+    if (!this.running || !this.ctx || this.bpm <= 0) return;
+    const lookahead = 0.1;
+    const secPerBeat = 60 / this.bpm;
+    while (this.nextNoteTime < this.ctx.currentTime + lookahead) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.frequency.value = this.step % 4 === 0 ? 1080 : 780;
+      gain.gain.setValueAtTime(this.step % 4 === 0 ? 0.1 : 0.06, this.nextNoteTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.nextNoteTime + 0.035);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(this.nextNoteTime);
+      osc.stop(this.nextNoteTime + 0.04);
+      this.nextNoteTime += secPerBeat;
+      this.step = (this.step + 1) % 4;
+    }
+  }
+
+  stop() {
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
+    this.running = false;
+  }
+
+  destroy() {
+    this.stop();
+    if (this.ctx) {
+      this.ctx.close?.().catch(() => {});
+      this.ctx = null;
+    }
+  }
+}
+
+// Silent in-memory WAV + MediaSession keep-alive to reduce iOS Safari background throttling.
+export function buildSilentWavBuffer(sampleRate = 8000, seconds = 1) {
+  const numSamples = Math.max(800, Math.round(sampleRate * seconds));
+  const buf = new ArrayBuffer(44 + numSamples);
+  const view = new DataView(buf);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + numSamples, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true); // PCM chunk size
+  view.setUint16(20, 1, true);  // AudioFormat = PCM
+  view.setUint16(22, 1, true);  // NumChannels = Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true); // ByteRate = sampleRate * 1 * 1
+  view.setUint16(32, 1, true);  // BlockAlign
+  view.setUint16(34, 8, true);  // BitsPerSample = 8-bit
+  writeStr(36, 'data');
+  view.setUint32(40, numSamples, true);
+  new Uint8Array(buf, 44).fill(128); // 8-bit PCM silence midpoint
+  return buf;
+}
+
+export class BackgroundKeepAlive {
+  constructor({ enabled = true } = {}) {
+    this.enabled = Boolean(enabled);
+    this.running = false;
+    this.audio = null;
+    this.blobUrl = null;
+  }
+
+  setEnabled(enabled) {
+    this.enabled = Boolean(enabled);
+    if (!this.enabled && this.running) this.stop();
+  }
+
+  start() {
+    if (!this.enabled || this.running) return false;
+    if (typeof window === 'undefined' || typeof Audio === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
+      return false;
+    }
+    try {
+      if (!this.blobUrl) {
+        const blob = new Blob([buildSilentWavBuffer(8000, 1)], { type: 'audio/wav' });
+        this.blobUrl = URL.createObjectURL(blob);
+      }
+      if (!this.audio) {
+        const a = new Audio(this.blobUrl);
+        a.loop = true;
+        a.volume = 0.01;
+        a.playsInline = true;
+        a.setAttribute('playsinline', '');
+        this.audio = a;
+      }
+      this.audio.play()?.catch(() => {});
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          if (typeof MediaMetadata !== 'undefined') {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: 'Moe Run · Đang ghi GPS',
+              artist: 'Nha Trang & Buôn Ma Thuột · Offline',
+            });
+          }
+          navigator.mediaSession.playbackState = 'playing';
+        } catch { /* ignore */ }
+      }
+      this.running = true;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  stop() {
+    if (this.audio) {
+      try { this.audio.pause(); } catch { /* ignore */ }
+    }
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try { navigator.mediaSession.playbackState = 'paused'; } catch { /* ignore */ }
+    }
+    this.running = false;
+  }
+
+  destroy() {
+    this.stop();
+    if (this.blobUrl && typeof URL !== 'undefined') {
+      try { URL.revokeObjectURL(this.blobUrl); } catch { /* ignore */ }
+      this.blobUrl = null;
+    }
+    this.audio = null;
+  }
+}
+
+export function formatDistance(meters) {
+  const km = Math.max(0, meters || 0) / 1000;
+  return km < 100 ? km.toFixed(2) : km.toFixed(1);
+}
+
+export function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatSpeed(kmh) {
+  if (!Number.isFinite(kmh) || kmh < 0.2) return '0.0';
+  return kmh.toFixed(1);
+}
+
+export function formatPace(secPerKm) {
+  if (!Number.isFinite(secPerKm) || secPerKm <= 0 || secPerKm > 3599) return '--:--';
+  const rounded = Math.round(secPerKm);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+// Coastal demo routes in TP. Nha Trang
+export const DEMO_ROUTE_TRAN_PHU = [
+  [12.2388, 109.1967],
+  [12.2409, 109.1965],
+  [12.2432, 109.1964],
+  [12.2458, 109.1963],
+  [12.2484, 109.1963],
+  [12.2509, 109.1964],
+  [12.2535, 109.1965],
+  [12.2562, 109.1966],
+  [12.2588, 109.1968],
+  [12.2610, 109.1972],
+];
+
+export const DEMO_ROUTE_PHAM_VAN_DONG = [
+  [12.2610, 109.1972],
+  [12.2636, 109.1981],
+  [12.2662, 109.1994],
+  [12.2688, 109.2010],
+  [12.2715, 109.2028],
+  [12.2740, 109.2044],
+  [12.2768, 109.2048],
+  [12.2804, 109.2040],
+  [12.2840, 109.2030],
+  [12.2876, 109.2022],
+];
+
+// Highland demo routes in TP. Buon Ma Thuot
+export const DEMO_ROUTE_NGUYEN_TAT_THANH = [
+  [12.6797, 108.0447],
+  [12.6815, 108.0462],
+  [12.6836, 108.0480],
+  [12.6858, 108.0500],
+  [12.6881, 108.0522],
+  [12.6904, 108.0546],
+  [12.6928, 108.0569],
+  [12.6952, 108.0592],
+];
+
+export const DEMO_ROUTE_LE_DUAN = [
+  [12.6797, 108.0447],
+  [12.6762, 108.0420],
+  [12.6725, 108.0391],
+  [12.6687, 108.0361],
+  [12.6648, 108.0330],
+  [12.6608, 108.0298],
+  [12.6568, 108.0265],
+  [12.6525, 108.0228],
+];
+
+export const DEMO_ROUTES = {
+  tran_phu: {
+    id: 'tran_phu',
+    city: 'nhatrang',
+    label: 'Trần Phú (2/4 → Cầu)',
+    waypoints: DEMO_ROUTE_TRAN_PHU,
+  },
+  pham_van_dong: {
+    id: 'pham_van_dong',
+    city: 'nhatrang',
+    label: 'Phạm Văn Đồng (Cầu → Hòn Chồng)',
+    waypoints: DEMO_ROUTE_PHAM_VAN_DONG,
+  },
+  nguyen_tat_thanh: {
+    id: 'nguyen_tat_thanh',
+    city: 'bmt',
+    label: 'Nguyễn Tất Thành (Ngã 6 → Cà phê)',
+    waypoints: DEMO_ROUTE_NGUYEN_TAT_THANH,
+  },
+  le_duan: {
+    id: 'le_duan',
+    city: 'bmt',
+    label: 'Lê Duẩn (Ngã 6 → ĐH Tây Nguyên)',
+    waypoints: DEMO_ROUTE_LE_DUAN,
+  },
+};
+
+function buildInterpolatedRoute(waypoints) {
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const [lat1, lng1] = waypoints[i];
+    const [lat2, lng2] = waypoints[i + 1];
+    const len = haversineMeters(lat1, lng1, lat2, lng2);
+    segs.push({ lat1, lng1, lat2, lng2, start: total, len });
+    total += len;
+  }
+  return { segs, total };
+}
+
+function pointAlongRoute(route, distM) {
+  const loop = route.total > 0 ? distM % (route.total * 2) : 0;
+  const forward = loop <= route.total;
+  const d = forward ? loop : route.total * 2 - loop;
+  for (const s of route.segs) {
+    if (d <= s.start + s.len || s === route.segs[route.segs.length - 1]) {
+      const t = s.len > 0 ? Math.max(0, Math.min(1, (d - s.start) / s.len)) : 0;
+      return {
+        lat: s.lat1 + (s.lat2 - s.lat1) * t,
+        lng: s.lng1 + (s.lng2 - s.lng1) * t,
+      };
+    }
+  }
+  return { lat: route.segs[0].lat1, lng: route.segs[0].lng1 };
+}
+
+export class RunTracker {
+  constructor(options = {}) {
+    this.onUpdate = options.onUpdate || (() => {});
+    this.onStatus = options.onStatus || (() => {});
+    this.onSplit = options.onSplit || (() => {});
+    this.onGoalMilestone = options.onGoalMilestone || (() => {});
+    this.onIntervalPhase = options.onIntervalPhase || (() => {});
+    this.nowFn = options.nowFn || (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()));
+    this.wallClockFn = options.wallClockFn || (() => Date.now());
+    this.gpsOpts = { ...DEFAULT_GPS_OPTS, ...(options.gpsOpts || {}) };
+    this.profile = { ...DEFAULT_PROFILE, ...(options.profile || {}) };
+    this.goalConfig = {
+      goalId: options.goalConfig?.goalId || 'free',
+      pacerMode: ['off', 'easy', 'tempo'].includes(options.goalConfig?.pacerMode) ? options.goalConfig.pacerMode : 'off',
+    };
+    this.intervalId = options.intervalId || null;
+    this.useKalman = options.useKalman !== false;
+    this.kalman = new GpsKalmanFilter();
+    this.lastIntervalPhaseKey = null;
+    this.autoPause = Boolean(options.autoPause);
+    this.autoPauseDelayMs = Number(options.autoPauseDelayMs) || 10_000;
+
+    this.state = 'idle'; // 'idle' | 'running' | 'paused'
+    this.autoPaused = false;
+    this.recovered = false;
+    this.demoMode = false;
+    this.demoRouteKey = 'tran_phu';
+    this.cityName = options.cityName || 'TP. Nha Trang';
+
+    this.watchId = null;
+    this.timerId = null;
+    this.demoTimerId = null;
+    this.wakeLock = null;
+    this.visibilityHandler = null;
+
+    this.demoRoute = buildInterpolatedRoute(DEMO_ROUTE_TRAN_PHU);
+    this.resetData();
+  }
+
+  setProfile(profile) {
+    this.profile = { ...DEFAULT_PROFILE, ...(profile || {}) };
+    this.emit();
+  }
+
+  setCityName(name) {
+    this.cityName = name || 'TP. Nha Trang';
+  }
+
+  setGoalConfig(goalConfig) {
+    this.goalConfig = {
+      goalId: goalConfig?.goalId || 'free',
+      pacerMode: ['off', 'easy', 'tempo'].includes(goalConfig?.pacerMode) ? goalConfig.pacerMode : 'off',
+    };
+    if (this.state === 'idle') {
+      this.goalHalfAnnounced = false;
+      this.goalDoneAnnounced = false;
+    }
+    this.emit();
+  }
+
+  setIntervalWorkout(id) {
+    this.intervalId = id || null;
+    if (this.state === 'idle') {
+      this.lastIntervalPhaseKey = null;
+    }
+    this.emit();
+  }
+
+  setAutoPause(enabled) {
+    this.autoPause = Boolean(enabled);
+    if (!this.autoPause && this.autoPaused && this.state === 'paused') {
+      this.resume(true);
+    }
+    this.emit();
+  }
+
+  setDemoRoute(key) {
+    if (!DEMO_ROUTES[key]) return;
+    this.demoRouteKey = key;
+    this.demoRoute = buildInterpolatedRoute(DEMO_ROUTES[key].waypoints);
+    if (this.demoMode && this.state === 'idle') {
+      const startPt = DEMO_ROUTES[key].waypoints[0];
+      this.lastPosition = { lat: startPt[0], lng: startPt[1], accuracy: 4, ts: this.wallClockFn() };
+      this.emit();
+    }
+  }
+
+  resetData() {
+    this.points = []; // { lat, lng, ts, acc, speed, cumDist }
+    this.splits = []; // { km, elapsedMs, splitSec, paceSec, speedKmh }
+    this.lastAccepted = null;
+    this.lastPosition = null;
+    this.distanceM = 0;
+    this.maxSpeedKmh = 0;
+    this.startedAtWall = null;
+    this.runStartWall = 0;
+    this.pauseStartWall = 0;
+    this.pausedTotalWallMs = 0;
+    this.resumeGraceUntilMono = 0;
+    this.runStartMono = 0;
+    this.pauseStartMono = 0;
+    this.pausedTotalMs = 0;
+    this.elapsedMs = 0;
+    this.currentSpeedKmh = 0;
+    this.recentSamples = [];
+    this.lastSplitKm = 0;
+    this.lastSplitElapsedMs = 0;
+    this.demoDistM = 0;
+    this.demoElapsedMs = 0;
+    this.gpsAccuracy = null;
+    this.gpsError = null;
+    this.autoPaused = false;
+    this.recovered = false;
+    this.weakSignal = false;
+    this.lastRawGpsMono = 0;
+    this.lastWatchRestartMono = 0;
+    this.lastMoveMono = 0;
+    this.goalHalfAnnounced = false;
+    this.goalDoneAnnounced = false;
+    this.lastIntervalPhaseKey = null;
+    this.kalman?.reset();
+  }
+
+  setDemoMode(enabled) {
+    if (this.state !== 'idle') return false;
+    this.demoMode = Boolean(enabled);
+    this.stopGpsWatch();
+    if (this.demoMode) {
+      const r = DEMO_ROUTES[this.demoRouteKey] || DEMO_ROUTES.tran_phu;
+      const startPt = r.waypoints[0];
+      this.lastPosition = { lat: startPt[0], lng: startPt[1], accuracy: 4, ts: this.wallClockFn() };
+      this.gpsAccuracy = 4;
+      this.gpsError = null;
+      this.onStatus({ type: 'demo_ready', message: `Sẵn sàng chạy thử ${r.label}` });
+    } else {
+      this.lastPosition = null;
+      this.gpsAccuracy = null;
+      this.startPassiveWatch();
+    }
+    this.emit();
+    return true;
+  }
+
+  startPassiveWatch() {
+    if (this.demoMode || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      this.gpsError = 'Cần mở qua HTTPS (hoặc localhost) để bật GPS thực — hãy bật DEMO để thử';
+      this.onStatus({ type: 'gps_error', message: this.gpsError });
+      this.emit();
+      return;
+    }
+    if (this.watchId !== null) return;
+    this.watchId = navigator.geolocation.watchPosition(
+      (pos) => this.handleRawPosition(pos),
+      (err) => this.handleGpsError(err),
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+    );
+  }
+
+  restartGpsWatch(force = false) {
+    if (this.demoMode) return false;
+    const now = this.nowFn();
+    if (!force && this.lastWatchRestartMono && now - this.lastWatchRestartMono < 8000) return false;
+    this.stopGpsWatch();
+    this.lastWatchRestartMono = now;
+    this.startPassiveWatch();
+    return true;
+  }
+
+  onWakeFromBackground() {
+    if (this.state !== 'running') return false;
+    this.updateElapsed();
+    this.resumeGraceUntilMono = this.nowFn() + 12_000;
+    if (!this.demoMode) {
+      this.acquireWakeLock();
+      this.restartGpsWatch(true);
+      if (typeof navigator !== 'undefined' && navigator.geolocation?.getCurrentPosition) {
+        try {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => this.handleRawPosition(pos),
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+          );
+        } catch { /* ignore */ }
+      }
+    }
+    this.emit();
+    return true;
+  }
+
+  stopGpsWatch() {
+    if (this.watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(this.watchId);
+      this.watchId = null;
+    }
+  }
+
+  handleGpsError(err) {
+    const codeMap = {
+      1: 'Chưa cấp quyền vị trí GPS',
+      2: 'Tín hiệu yếu trong hẻm/nhà — đang tự dò lại vệ tinh...',
+      3: 'Tín hiệu yếu trong hẻm/nhà — đang tự dò lại vệ tinh...',
+    };
+    this.weakSignal = true;
+    this.gpsError = codeMap[err?.code] || 'Không đọc được GPS';
+    if (err?.code === 2 || err?.code === 3) {
+      this.restartGpsWatch();
+    }
+    this.onStatus({ type: 'gps_error', code: err?.code, message: this.gpsError });
+    this.emit();
+  }
+
+  handleRawPosition(pos) {
+    const coords = pos?.coords;
+    if (!coords) return;
+    const sample = {
+      lat: coords.latitude,
+      lng: coords.longitude,
+      accuracy: coords.accuracy,
+      speed: coords.speed,
+      ele: Number.isFinite(coords.altitude) ? coords.altitude : null,
+      ts: Number.isFinite(pos.timestamp) ? pos.timestamp : this.wallClockFn(),
+    };
+    this.lastRawGpsMono = this.nowFn();
+    this.gpsAccuracy = Number.isFinite(sample.accuracy) ? sample.accuracy : null;
+    this.weakSignal = Number.isFinite(sample.accuracy) && sample.accuracy > this.gpsOpts.maxAccuracyM;
+    this.gpsError = null;
+    this.lastPosition = sample;
+
+    if (this.state === 'running') {
+      const res = this.ingestSample(sample);
+      if (!res.accepted && res.reason === 'low_accuracy') {
+        this.onStatus({
+          type: 'gps_locking',
+          message: `GPS yếu trong hẻm (±${Math.round(sample.accuracy || 0)}m) — vẫn giữ buổi chạy, chờ ra thoáng...`,
+        });
+      }
+    } else if (this.state === 'paused' && this.autoPaused && this.autoPause && !this.demoMode) {
+      const reportedSpd = Number.isFinite(sample.speed) ? sample.speed : 0;
+      const movedM = this.lastAccepted ? haversineMeters(this.lastAccepted.lat, this.lastAccepted.lng, sample.lat, sample.lng) : 0;
+      if ((reportedSpd >= 0.62 || movedM >= 10) && (sample.accuracy ?? 0) <= this.gpsOpts.maxAccuracyM) {
+        this.resume(true);
+        if (this.lastAccepted) {
+          const estDtMs = Math.max(1000, Math.round((movedM / Math.max(1.0, reportedSpd)) * 1000));
+          this.lastAccepted = { ...this.lastAccepted, ts: sample.ts - estDtMs };
+        }
+        this.ingestSample(sample);
+      } else {
+        this.emit();
+      }
+    } else {
+      this.emit();
+    }
+  }
+
+  ingestSample(sample) {
+    if (this.state !== 'running') return { accepted: false, reason: 'not_running' };
+    this.updateElapsed();
+    const res = filterGpsSample(this.lastAccepted, sample, this.gpsOpts);
+    if (!res.accepted) {
+      this.emit();
+      return res;
+    }
+
+    let lat = sample.lat;
+    let lng = sample.lng;
+    let distM = res.distM || 0;
+    let spdMps = res.speedMps ?? 0;
+
+    if (this.useKalman && !this.demoMode) {
+      const sm = this.kalman.update(sample.lat, sample.lng, sample.accuracy ?? 10, sample.ts);
+      lat = sm.lat;
+      lng = sm.lng;
+      if (this.lastAccepted) {
+        distM = haversineMeters(this.lastAccepted.lat, this.lastAccepted.lng, lat, lng);
+        const dtSec = Math.max(0.4, (sample.ts - this.lastAccepted.ts) / 1000);
+        spdMps = distM / dtSec;
+      }
+    }
+
+    if (this.lastAccepted && distM > 0) {
+      this.distanceM += distM;
+    }
+
+    if (spdMps >= 0.42 || distM >= 4) {
+      this.lastMoveMono = this.nowFn();
+    }
+    const spdKmh = spdMps * 3.6;
+    if (spdKmh > this.maxSpeedKmh && spdKmh <= 42) {
+      this.maxSpeedKmh = spdKmh;
+    }
+
+    const pt = {
+      lat,
+      lng,
+      ts: sample.ts,
+      acc: sample.accuracy ?? 0,
+      speed: spdMps,
+      ele: Number.isFinite(sample.ele) ? sample.ele : null,
+      cumDist: this.distanceM,
+    };
+
+    this.points.push(pt);
+    this.lastAccepted = pt;
+    this.lastPosition = { ...sample, lat, lng };
+
+    const cutoff = sample.ts - 4500;
+    this.recentSamples.push({ ts: sample.ts, speedMps: spdMps });
+    while (this.recentSamples.length > 1 && this.recentSamples[0].ts < cutoff) {
+      this.recentSamples.shift();
+    }
+    const avgMps =
+      this.recentSamples.reduce((sum, s) => sum + s.speedMps, 0) / this.recentSamples.length;
+    this.currentSpeedKmh = avgMps * 3.6;
+
+    // Detect 1 km splits with full pace & speed
+    const completedKm = Math.floor(this.distanceM / 1000);
+    while (completedKm > this.lastSplitKm) {
+      const nextKm = this.lastSplitKm + 1;
+      const splitElapsedMs = Math.max(1000, this.elapsedMs - this.lastSplitElapsedMs);
+      const splitSec = splitElapsedMs / 1000;
+      const splitObj = {
+        km: nextKm,
+        elapsedMs: Math.round(this.elapsedMs),
+        splitSec: Math.round(splitSec),
+        paceSec: Math.round(splitSec),
+        speedKmh: Math.round((3600 / splitSec) * 10) / 10,
+      };
+      this.splits.push(splitObj);
+      this.onSplit(splitObj);
+      this.lastSplitKm = nextKm;
+      this.lastSplitElapsedMs = this.elapsedMs;
+    }
+
+    this.checkGoalMilestones();
+    this.checkIntervalPhase();
+    this.checkAutoPause();
+    this.emit();
+    return { ...res, distM, speedMps: spdMps };
+  }
+
+  checkIntervalPhase() {
+    if (this.state !== 'running' || !this.intervalId) return;
+    const ev = evaluateIntervalProgress(this.intervalId, this.elapsedMs, this.distanceM);
+    if (ev.active && ev.phaseKey !== this.lastIntervalPhaseKey) {
+      this.lastIntervalPhaseKey = ev.phaseKey;
+      this.onIntervalPhase(ev);
+    }
+  }
+
+  checkGoalMilestones() {
+    if (this.state !== 'running') return;
+    const ev = evaluateRunGoal({
+      goalId: this.goalConfig.goalId,
+      pacerMode: this.goalConfig.pacerMode,
+      distanceM: this.distanceM,
+      elapsedMs: this.elapsedMs,
+    });
+    if (!ev.hasGoal) return;
+    if (ev.reachedDone && !this.goalDoneAnnounced) {
+      this.goalDoneAnnounced = true;
+      this.goalHalfAnnounced = true;
+      this.onGoalMilestone({ milestone: 'done', goal: ev.goal, distanceM: this.distanceM, elapsedMs: this.elapsedMs });
+    } else if (ev.reachedHalf && !this.goalHalfAnnounced) {
+      this.goalHalfAnnounced = true;
+      this.onGoalMilestone({ milestone: 'half', goal: ev.goal, distanceM: this.distanceM, elapsedMs: this.elapsedMs });
+    }
+  }
+
+  checkAutoPause() {
+    if (!this.autoPause || this.demoMode || this.state !== 'running') return false;
+    if (this.weakSignal || this.gpsError) return false;
+    if (this.nowFn() < this.resumeGraceUntilMono) return false;
+    const now = this.nowFn();
+    if (!this.lastMoveMono) {
+      this.lastMoveMono = now;
+      return false;
+    }
+    if (now - this.lastMoveMono >= this.autoPauseDelayMs) {
+      this.pause(true);
+      return true;
+    }
+    return false;
+  }
+
+  updateElapsed() {
+    if (this.demoMode && this.state !== 'idle') {
+      this.elapsedMs = Math.max(0, this.demoElapsedMs);
+      return;
+    }
+    if (this.state === 'running') {
+      const monoElapsed = Math.max(0, this.nowFn() - this.runStartMono - this.pausedTotalMs);
+      const wallElapsed = this.runStartWall > 0
+        ? Math.max(0, this.wallClockFn() - this.runStartWall - this.pausedTotalWallMs)
+        : 0;
+      this.elapsedMs = Math.max(this.elapsedMs, monoElapsed, wallElapsed);
+    } else if (this.state === 'paused') {
+      const monoElapsed = Math.max(0, this.pauseStartMono - this.runStartMono - this.pausedTotalMs);
+      const wallElapsed = this.runStartWall > 0 && this.pauseStartWall > 0
+        ? Math.max(0, this.pauseStartWall - this.runStartWall - this.pausedTotalWallMs)
+        : 0;
+      this.elapsedMs = Math.max(this.elapsedMs, monoElapsed, wallElapsed);
+    }
+  }
+
+  start() {
+    if (this.state !== 'idle') return;
+    this.resetData();
+    this.state = 'running';
+    this.startedAtWall = this.wallClockFn();
+    this.runStartWall = this.startedAtWall;
+    this.pauseStartWall = 0;
+    this.pausedTotalWallMs = 0;
+    this.resumeGraceUntilMono = 0;
+    this.runStartMono = this.nowFn();
+    this.lastMoveMono = this.runStartMono;
+    this.pausedTotalMs = 0;
+    this.autoPaused = false;
+    this.recovered = false;
+
+    if (this.demoMode) {
+      const r = DEMO_ROUTES[this.demoRouteKey] || DEMO_ROUTES.tran_phu;
+      const first = r.waypoints[0];
+      const ts = this.wallClockFn();
+      this.gpsAccuracy = 4;
+      this.ingestSample({ lat: first[0], lng: first[1], accuracy: 4, speed: 0, ts });
+      this.startDemoLoop();
+    } else {
+      this.startPassiveWatch();
+    }
+
+    this.startClockLoop();
+    this.checkIntervalPhase();
+    this.acquireWakeLock();
+    this.emit();
+  }
+
+  pause(isAuto = false) {
+    if (this.state !== 'running') return;
+    this.updateElapsed();
+    this.pauseStartMono = this.nowFn();
+    this.pauseStartWall = this.wallClockFn();
+    this.state = 'paused';
+    this.autoPaused = Boolean(isAuto);
+    this.currentSpeedKmh = 0;
+    this.recentSamples = [];
+    this.stopDemoLoop();
+    if (this.autoPaused) {
+      this.onStatus({ type: 'auto_paused', message: 'Tự tạm dừng (đang đứng yên)' });
+    }
+    this.emit();
+  }
+
+  resume(isAuto = false) {
+    if (this.state !== 'paused') return;
+    const now = this.nowFn();
+    this.pausedTotalMs += Math.max(0, now - this.pauseStartMono);
+    if (this.pauseStartWall > 0) {
+      this.pausedTotalWallMs += Math.max(0, this.wallClockFn() - this.pauseStartWall);
+      this.pauseStartWall = 0;
+    }
+    this.resumeGraceUntilMono = now + 8000;
+    this.state = 'running';
+    this.autoPaused = false;
+    this.recovered = false;
+    this.lastMoveMono = now;
+    if (!this.demoMode) {
+      this.kalman.reset();
+      if (this.lastAccepted) {
+        this.lastAccepted = { ...this.lastAccepted, ts: this.wallClockFn() };
+      }
+    }
+    if (this.demoMode) {
+      this.startDemoLoop();
+    }
+    this.acquireWakeLock();
+    if (isAuto) {
+      this.onStatus({ type: 'auto_resumed', message: 'Đã tự tiếp tục chạy' });
+    }
+    this.emit();
+  }
+
+  serializeState() {
+    if (this.state === 'idle') return null;
+    this.updateElapsed();
+    return {
+      v: 1,
+      demoMode: this.demoMode,
+      demoRouteKey: this.demoRouteKey,
+      startedAtWall: this.startedAtWall,
+      elapsedMs: Math.round(this.elapsedMs),
+      distanceM: this.distanceM,
+      maxSpeedKmh: this.maxSpeedKmh,
+      lastSplitKm: this.lastSplitKm,
+      lastSplitElapsedMs: Math.round(this.lastSplitElapsedMs),
+      demoDistM: this.demoDistM,
+      demoElapsedMs: Math.round(this.demoElapsedMs),
+      goalConfig: { ...this.goalConfig },
+      goalHalfAnnounced: this.goalHalfAnnounced,
+      goalDoneAnnounced: this.goalDoneAnnounced,
+      intervalId: this.intervalId,
+      lastIntervalPhaseKey: this.lastIntervalPhaseKey,
+      splits: this.splits.slice(),
+      points: this.points.map((p) => ({
+        lat: Math.round(p.lat * 1e5) / 1e5,
+        lng: Math.round(p.lng * 1e5) / 1e5,
+        ts: p.ts,
+        acc: p.acc || 0,
+        speed: Math.round((p.speed || 0) * 100) / 100,
+        cumDist: Math.round((p.cumDist || 0) * 10) / 10,
+      })),
+    };
+  }
+
+  restoreState(saved) {
+    if (!saved || saved.v !== 1 || !Number.isFinite(saved.elapsedMs)) return false;
+    this.resetData();
+    this.demoMode = Boolean(saved.demoMode);
+    if (saved.demoRouteKey && DEMO_ROUTES[saved.demoRouteKey]) {
+      this.demoRouteKey = saved.demoRouteKey;
+      this.demoRoute = buildInterpolatedRoute(DEMO_ROUTES[saved.demoRouteKey].waypoints);
+    }
+    this.startedAtWall = saved.startedAtWall || this.wallClockFn();
+    this.elapsedMs = Math.max(0, saved.elapsedMs);
+    const now = this.nowFn();
+    const nowWall = this.wallClockFn();
+    this.runStartMono = now - this.elapsedMs;
+    this.pauseStartMono = now;
+    this.pausedTotalMs = 0;
+    this.runStartWall = nowWall - this.elapsedMs;
+    this.pauseStartWall = nowWall;
+    this.pausedTotalWallMs = 0;
+    this.resumeGraceUntilMono = 0;
+    this.distanceM = Math.max(0, Number(saved.distanceM) || 0);
+    this.maxSpeedKmh = Math.max(0, Number(saved.maxSpeedKmh) || 0);
+    this.lastSplitKm = Number(saved.lastSplitKm) || 0;
+    this.lastSplitElapsedMs = Number(saved.lastSplitElapsedMs) || 0;
+    this.demoDistM = Number(saved.demoDistM) || 0;
+    this.demoElapsedMs = Number(saved.demoElapsedMs) || this.elapsedMs;
+    if (saved.goalConfig && typeof saved.goalConfig === 'object') {
+      this.goalConfig = {
+        goalId: saved.goalConfig.goalId || 'free',
+        pacerMode: ['off', 'easy', 'tempo'].includes(saved.goalConfig.pacerMode) ? saved.goalConfig.pacerMode : 'off',
+      };
+    }
+    this.goalHalfAnnounced = Boolean(saved.goalHalfAnnounced);
+    this.goalDoneAnnounced = Boolean(saved.goalDoneAnnounced);
+    this.intervalId = saved.intervalId || null;
+    this.lastIntervalPhaseKey = saved.lastIntervalPhaseKey || null;
+    this.splits = Array.isArray(saved.splits) ? saved.splits.slice() : [];
+    this.points = Array.isArray(saved.points) ? saved.points.slice() : [];
+    this.lastAccepted = this.points.length ? this.points[this.points.length - 1] : null;
+    this.lastPosition = this.lastAccepted;
+    this.state = 'paused';
+    this.autoPaused = false;
+    this.recovered = true;
+    this.startClockLoop();
+    this.emit();
+    return true;
+  }
+
+  stop() {
+    if (this.state === 'idle') return null;
+    this.updateElapsed();
+    const record = this.buildSessionRecord();
+    this.state = 'idle';
+    this.recovered = false;
+    this.stopClockLoop();
+    this.stopDemoLoop();
+    this.releaseWakeLock();
+    this.currentSpeedKmh = 0;
+    this.emit();
+    return record;
+  }
+
+  computeCaloriesForState(avgSpeedKmh) {
+    if (this.distanceM < 5 || this.elapsedMs < 1000) {
+      return { grossKcal: 0, netKcal: 0 };
+    }
+    const res = calculateCalories({
+      weightKg: this.profile.weightKg,
+      heightCm: this.profile.heightCm,
+      age: this.profile.age,
+      sex: this.profile.sex,
+      distanceKm: this.distanceM / 1000,
+      speedKmh: Math.max(3.0, avgSpeedKmh || 8.0),
+    });
+    return { grossKcal: res.grossKcal, netKcal: res.netKcal };
+  }
+
+  buildSessionRecord() {
+    const elapsedSec = this.elapsedMs / 1000;
+    const avgSpeedKmh = elapsedSec > 0 ? (this.distanceM / 1000) / (elapsedSec / 3600) : 0;
+    const avgPaceSec = this.distanceM >= 10 ? elapsedSec / (this.distanceM / 1000) : 0;
+    const cal = this.computeCaloriesForState(avgSpeedKmh);
+    const rTSS = calculateRunTSS({
+      durationMs: this.elapsedMs,
+      distanceM: this.distanceM,
+      thresholdSpeedKmh: this.profile.thresholdSpeedKmh || 11.5,
+    });
+    const estVdot = this.distanceM >= 1500 && elapsedSec >= 300
+      ? calculateVDOT(this.distanceM, elapsedSec / 60)
+      : null;
+
+    const eleStats = computeElevationStats(this.points);
+    const rec = {
+      id: `run_${this.wallClockFn()}`,
+      routeName: this.demoMode ? (DEMO_ROUTES[this.demoRouteKey]?.label || 'Trần Phú') : (this.cityName || 'TP. Nha Trang'),
+      startedAt: this.startedAtWall || this.wallClockFn(),
+      endedAt: this.wallClockFn(),
+      durationMs: Math.round(this.elapsedMs),
+      distanceM: Math.round(this.distanceM * 10) / 10,
+      avgSpeedKmh: Math.round(avgSpeedKmh * 100) / 100,
+      maxSpeedKmh: Math.round(this.maxSpeedKmh * 10) / 10,
+      avgPaceSec: Math.round(avgPaceSec),
+      caloriesGross: cal.grossKcal,
+      caloriesNet: cal.netKcal,
+      rTSS,
+      estVdot,
+      demo: this.demoMode,
+      splits: this.splits.slice(),
+      // Compact [lat, lng, tSec, speedMps] (adds 5th element eleM only when elevation exists)
+      points: this.points.map((p) => {
+        const base = [
+          Math.round(p.lat * 1e5) / 1e5,
+          Math.round(p.lng * 1e5) / 1e5,
+          Math.round((p.ts - (this.startedAtWall || p.ts)) / 1000),
+          Math.round((p.speed || 0) * 100) / 100,
+        ];
+        if (Number.isFinite(p.ele)) base.push(Math.round(p.ele * 10) / 10);
+        return base;
+      }),
+    };
+    if (eleStats.hasElevation) {
+      rec.elevationGainM = eleStats.ascentM;
+      rec.elevationLossM = eleStats.descentM;
+      rec.gapKmh = calculateGradeAdjustedPace(avgSpeedKmh, this.distanceM > 50 ? eleStats.ascentM / this.distanceM : 0).gapKmh;
+    }
+    return rec;
+  }
+
+  startClockLoop() {
+    this.stopClockLoop();
+    this.timerId = setInterval(() => {
+      if (this.state === 'running') {
+        this.updateElapsed();
+        if (!this.demoMode && this.lastRawGpsMono > 0 && this.nowFn() - this.lastRawGpsMono >= 25_000) {
+          this.restartGpsWatch();
+        }
+        this.checkGoalMilestones();
+        this.checkIntervalPhase();
+        this.checkAutoPause();
+        this.emit();
+      }
+    }, 1000);
+    if (typeof this.timerId?.unref === 'function') this.timerId.unref();
+  }
+
+  stopClockLoop() {
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
+  }
+
+  startDemoLoop() {
+    this.stopDemoLoop();
+    let tick = 0;
+    this.demoTimerId = setInterval(() => {
+      if (this.state !== 'running' || !this.demoMode) return;
+      tick += 1;
+      // Vary speed smoothly between ~9.8 and ~14.5 km/h so speed heatmap shows clear color bands
+      const speedMps = 3.35 + 0.68 * Math.sin(tick * 0.55);
+      const stepM = speedMps * 1.0 * 8;
+      const stepMs = Math.round((stepM / speedMps) * 1000);
+      this.demoDistM += stepM;
+      this.demoElapsedMs += stepMs;
+      const pos = pointAlongRoute(this.demoRoute, this.demoDistM);
+      const baseTs = this.lastAccepted ? this.lastAccepted.ts : this.wallClockFn();
+      this.ingestSample({
+        lat: pos.lat,
+        lng: pos.lng,
+        accuracy: 4,
+        speed: speedMps,
+        ts: baseTs + stepMs,
+      });
+    }, 900);
+  }
+
+  stopDemoLoop() {
+    if (this.demoTimerId !== null) {
+      clearInterval(this.demoTimerId);
+      this.demoTimerId = null;
+    }
+  }
+
+  async acquireWakeLock() {
+    if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    try {
+      if (!this.wakeLock) {
+        this.wakeLock = await navigator.wakeLock.request('screen');
+        this.wakeLock.addEventListener('release', () => {
+          this.wakeLock = null;
+        });
+      }
+      if (!this.visibilityHandler && typeof document !== 'undefined') {
+        this.visibilityHandler = () => {
+          if (document.visibilityState === 'visible' && this.state === 'running') {
+            this.onWakeFromBackground();
+          }
+        };
+        document.addEventListener('visibilitychange', this.visibilityHandler);
+      }
+    } catch {
+      // Wake Lock unsupported or denied
+    }
+  }
+
+  releaseWakeLock() {
+    if (this.visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+    if (this.wakeLock) {
+      this.wakeLock.release().catch(() => {});
+      this.wakeLock = null;
+    }
+  }
+
+  getSnapshot() {
+    this.updateElapsed();
+    const elapsedSec = this.elapsedMs / 1000;
+    const avgSpeedKmh = elapsedSec > 0 ? (this.distanceM / 1000) / (elapsedSec / 3600) : 0;
+    const currentPaceSec = this.currentSpeedKmh >= 0.5 ? 3600 / this.currentSpeedKmh : 0;
+    const avgPaceSec = this.distanceM >= 10 && elapsedSec > 0 ? elapsedSec / (this.distanceM / 1000) : 0;
+    const cal = this.computeCaloriesForState(avgSpeedKmh);
+
+    return {
+      state: this.state,
+      autoPaused: this.autoPaused,
+      recovered: this.recovered,
+      autoPause: this.autoPause,
+      goalConfig: { ...this.goalConfig },
+      intervalId: this.intervalId,
+      demoMode: this.demoMode,
+      demoRouteKey: this.demoRouteKey,
+      distanceM: this.distanceM,
+      elapsedMs: this.elapsedMs,
+      currentSpeedKmh: this.state === 'running' ? this.currentSpeedKmh : 0,
+      avgSpeedKmh,
+      maxSpeedKmh: this.maxSpeedKmh,
+      currentPaceSec: this.state === 'running' ? currentPaceSec : 0,
+      avgPaceSec,
+      caloriesGross: cal.grossKcal,
+      caloriesNet: cal.netKcal,
+      points: this.points,
+      splits: this.splits,
+      lastPosition: this.lastPosition,
+      gpsAccuracy: this.gpsAccuracy,
+      gpsError: this.gpsError,
+    };
+  }
+
+  emit() {
+    this.onUpdate(this.getSnapshot());
+  }
+
+  destroy() {
+    this.stopClockLoop();
+    this.stopDemoLoop();
+    this.stopGpsWatch();
+    this.releaseWakeLock();
+  }
+}
