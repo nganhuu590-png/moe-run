@@ -23,6 +23,8 @@ export const SHOES_KEY = 'moe_run_shoes_v1';
 export const METRONOME_KEY = 'moe_run_metronome_v1';
 export const KEEPALIVE_KEY = 'moe_run_keepalive_v1';
 export const CITY_KEY = 'moe_run_city_v1';
+export const ONBOARDED_KEY = 'moe_run_onboarded_v1';
+export const GYM_KEY = 'moe_run_gym_v1';
 
 export const DEFAULT_SHOE = {
   id: 'shoe_default',
@@ -305,6 +307,54 @@ export function saveCityId(id) {
   return clean;
 }
 
+export function isOnboarded() {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem(ONBOARDED_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export function markOnboarded() {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(ONBOARDED_KEY, '1');
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadGymProgress() {
+  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {} };
+  try {
+    const raw = localStorage.getItem(GYM_KEY);
+    if (!raw) return { programId: 'foundation', completed: {} };
+    const p = JSON.parse(raw);
+    return {
+      programId: ['foundation', 'hybrid', 'power'].includes(p?.programId) ? p.programId : 'foundation',
+      completed: p?.completed && typeof p.completed === 'object' ? p.completed : {},
+    };
+  } catch {
+    return { programId: 'foundation', completed: {} };
+  }
+}
+
+export function saveGymProgress(state) {
+  const clean = {
+    programId: ['foundation', 'hybrid', 'power'].includes(state?.programId) ? state.programId : 'foundation',
+    completed: state?.completed && typeof state.completed === 'object' ? state.completed : {},
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(GYM_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignore
+    }
+  }
+  return clean;
+}
+
 export function loadShoes() {
   if (typeof localStorage === 'undefined') return [{ ...DEFAULT_SHOE }];
   try {
@@ -397,6 +447,7 @@ export function buildBackupJson() {
       exportedAt: new Date().toISOString(),
       profile: loadProfile(),
       plan: loadPlanProgress(),
+      gym: loadGymProgress(),
       shoes: loadShoes(),
       history: loadHistory(),
     },
@@ -561,6 +612,9 @@ export function importRunsFromText(text, filename = '', profile = DEFAULT_PROFIL
       }
       if (Array.isArray(parsed.shoes) && parsed.shoes.length > 0) {
         restoredShoes = saveShoes(parsed.shoes);
+      }
+      if (parsed.gym && typeof parsed.gym === 'object') {
+        saveGymProgress(parsed.gym);
       }
     } else {
       throw new Error('Định dạng JSON không hợp lệ');

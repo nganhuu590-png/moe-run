@@ -178,7 +178,13 @@
 
       <!-- Compact Body & Calorie Calc -->
       <article class="glass-card">
-        <div class="card-head"><h2>CALO &amp; TỐC ĐỘ</h2><span id="calc-met-badge" class="badge">-- MET</span></div>
+        <div class="card-head">
+          <h2>CALO &amp; TỐC ĐỘ</h2>
+          <div class="hist-tools">
+            <button id="btn-reopen-onboard" class="chip-btn" type="button" title="Mở lại bảng khai báo đầu vào">Khai báo</button>
+            <span id="calc-met-badge" class="badge">-- MET</span>
+          </div>
+        </div>
         <div class="form-grid form-grid-3">
           <label class="field"><span>Cao (cm)</span><input id="inp-height" type="number" min="120" max="225" value="170"></label>
           <label class="field"><span>Nặng (kg)</span><input id="inp-weight" type="number" min="30" max="200" step="0.5" value="65"></label>
@@ -228,6 +234,26 @@
         <ul id="plan-days" class="checklist"></ul>
       </article>
 
+      <!-- Complementary Gym Strength Program & Rest Timer -->
+      <article class="glass-card gym-card">
+        <div class="card-head">
+          <h2>GYM BỔ TRỢ CHẠY BỘ</h2>
+          <span id="gym-pct-badge" class="badge badge-volt">0%</span>
+        </div>
+        <div id="gym-program-bar" class="gym-prog-bar" role="group" aria-label="Chọn giáo án Gym bổ trợ"></div>
+        <div id="gym-note" class="callout ok"></div>
+        <div class="gym-timer-bar">
+          <span class="metric-label">Nghỉ hiệp:</span>
+          <strong id="gym-timer-val" class="gym-timer-val">00:00</strong>
+          <button type="button" class="chip-btn" data-rest-sec="45">45s</button>
+          <button type="button" class="chip-btn" data-rest-sec="60">60s</button>
+          <button type="button" class="chip-btn" data-rest-sec="90">90s</button>
+          <button type="button" class="chip-btn" data-rest-sec="120">120s</button>
+          <button id="btn-gym-timer-stop" type="button" class="chip-btn danger" hidden>Dừng</button>
+        </div>
+        <ul id="gym-exercises" class="checklist gym-exercises"></ul>
+      </article>
+
       <!-- Compact 5 VDOT Zones -->
       <article class="glass-card">
         <div class="card-head"><h2>5 VÙNG PACE (VDOT)</h2></div>
@@ -252,7 +278,7 @@
         <div class="card-head"><h2>3 LUẬT VÀNG</h2></div>
         <div id="methods-list" class="methods-list"></div>
         <details class="refs-details">
-          <summary>Nguồn khoa học (15 công trình Google Scholar) &amp; 10 repo GitHub</summary>
+          <summary>Nguồn khoa học (19 công trình Google Scholar) &amp; 12 repo GitHub</summary>
           <ol id="refs-list" class="refs-list"></ol>
           <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
           <ul id="oss-list" class="refs-list"></ul>
@@ -454,6 +480,49 @@
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
         <button value="close" class="cta-btn cta-secondary" type="submit">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- First-Run Onboarding Dialog (Height, Weight, Age, City, Difficulty) -->
+  <dialog id="dlg-onboarding" class="app-dialog dlg-onboard" closedby="any" aria-labelledby="dlg-ob-title">
+    <form method="dialog">
+      <h2 id="dlg-ob-title">Chào mừng đến Moe Run!</h2>
+      <p style="margin-bottom:8px">Khai báo nhanh để app tự tính BMI, vùng tốc độ &amp; chọn giáo án Chạy + Gym phù hợp nhất.</p>
+      <div class="form-grid" style="margin-bottom:7px">
+        <label class="field"><span>Tên hiển thị</span><input id="ob-name" type="text" maxlength="48" placeholder="VD: Ngân Moe"></label>
+        <label class="field"><span>Thành phố</span>
+          <select id="ob-city">
+            <option value="nhatrang">TP. Nha Trang</option>
+            <option value="bmt">TP. Buôn Ma Thuột</option>
+          </select>
+        </label>
+      </div>
+      <div class="form-grid form-grid-3" style="margin-bottom:7px">
+        <label class="field"><span>Cao (cm)</span><input id="ob-height" type="number" min="120" max="225" value="170"></label>
+        <label class="field"><span>Nặng (kg)</span><input id="ob-weight" type="number" min="30" max="200" step="0.5" value="65"></label>
+        <label class="field"><span>Tuổi</span><input id="ob-age" type="number" min="12" max="90" value="26"></label>
+      </div>
+      <div class="form-grid form-grid-3" style="margin-bottom:8px">
+        <label class="field"><span>Giới</span>
+          <select id="ob-sex"><option value="male">Nam</option><option value="female">Nữ</option></select>
+        </label>
+        <label class="field"><span>Độ khó</span>
+          <select id="ob-level"></select>
+        </label>
+        <label class="field"><span>Mục tiêu</span>
+          <select id="ob-goal">
+            <option value="health">Khỏe</option>
+            <option value="fatloss">Giảm mỡ</option>
+            <option value="speed">Tăng tốc</option>
+            <option value="endurance">Sức bền</option>
+          </select>
+        </label>
+      </div>
+      <div id="ob-preview" class="callout ok" style="margin-bottom:10px"></div>
+      <div class="dialog-actions">
+        <button value="skip" class="chip-btn" type="submit">Bỏ qua</button>
+        <button id="btn-ob-save" value="save" class="cta-btn cta-primary" type="submit">Lưu &amp; Bắt đầu</button>
       </div>
     </form>
   </dialog>

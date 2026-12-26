@@ -17,6 +17,8 @@ import {
   ZODIAC_RANKS,
   computeZodiacRank,
   classifyRunnerLevel,
+  GYM_PROGRAMS,
+  recommendGymProgram,
   evaluateIntervalProgress,
   computeActivityStats,
   calculateHeatAndFueling,
@@ -63,6 +65,10 @@ import {
   saveKeepAlive,
   loadCityId,
   saveCityId,
+  isOnboarded,
+  markOnboarded,
+  loadGymProgress,
+  saveGymProgress,
   loadShoes,
   addShoe,
   setActiveShoe,
@@ -160,6 +166,7 @@ const el = {
   // Plan (concise & level-synced)
   bannerLevel: $('banner-level'),
   bannerSub: $('banner-sub'),
+  btnReopenOnboard: $('btn-reopen-onboard'),
   calcMetBadge: $('calc-met-badge'),
   inpHeight: $('inp-height'),
   inpWeight: $('inp-weight'),
@@ -182,6 +189,12 @@ const el = {
   planReqBox: $('plan-req-box'),
   planProgressFill: $('plan-progress-fill'),
   planDays: $('plan-days'),
+  gymPctBadge: $('gym-pct-badge'),
+  gymProgramBar: $('gym-program-bar'),
+  gymNote: $('gym-note'),
+  gymTimerVal: $('gym-timer-val'),
+  btnGymTimerStop: $('btn-gym-timer-stop'),
+  gymExercises: $('gym-exercises'),
   heatRiskBadge: $('heat-risk-badge'),
   inpTemp: $('inp-temp'),
   inpHumidity: $('inp-humidity'),
@@ -272,6 +285,17 @@ const el = {
   inpFbDomain: $('inp-fb-domain'),
   inpFbProject: $('inp-fb-project'),
   btnSaveFb: $('btn-save-fb'),
+  // Onboarding dialog
+  dlgOnboarding: $('dlg-onboarding'),
+  obName: $('ob-name'),
+  obCity: $('ob-city'),
+  obHeight: $('ob-height'),
+  obWeight: $('ob-weight'),
+  obAge: $('ob-age'),
+  obSex: $('ob-sex'),
+  obLevel: $('ob-level'),
+  obGoal: $('ob-goal'),
+  obPreview: $('ob-preview'),
 };
 
 // Default Dark Gymmer theme
@@ -283,6 +307,9 @@ let lastCheckpointMs = 0;
 let currentTheme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
 let profile = loadProfile();
 let planState = loadPlanProgress();
+let gymState = loadGymProgress();
+let gymTimerId = null;
+let gymTimerEndMs = 0;
 let goalConfig = loadGoalConfig();
 let intervalId = loadIntervalId();
 if (intervalId && !INTERVAL_WORKOUTS.some((w) => w.id === intervalId)) {
@@ -725,11 +752,18 @@ function showTab(tab) {
 
 function populateStaticPlanControls() {
   el.inpLevel.innerHTML = '';
+  if (el.obLevel) el.obLevel.innerHTML = '';
   for (const lv of RUNNING_LEVELS) {
     const opt = document.createElement('option');
     opt.value = lv.id;
     opt.textContent = lv.name;
     el.inpLevel.append(opt);
+    if (el.obLevel) {
+      const obOpt = document.createElement('option');
+      obOpt.value = lv.id;
+      obOpt.textContent = `${lv.shortDiff} · ${lv.difficulty}`;
+      el.obLevel.append(obOpt);
+    }
   }
   el.inpHeight.value = String(profile.heightCm);
   el.inpWeight.value = String(profile.weightKg);
@@ -868,6 +902,139 @@ function renderPlanView() {
     `).join('');
 
   renderHeatFuel();
+  renderGymView();
+}
+
+function renderGymView() {
+  if (!el.gymExercises || !el.gymProgramBar) return;
+  const prog = GYM_PROGRAMS.find((p) => p.id === gymState.programId) || GYM_PROGRAMS[0];
+  el.gymProgramBar.innerHTML = '';
+  for (const p of GYM_PROGRAMS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = p.id === prog.id ? 'diff-chip active' : 'diff-chip';
+    btn.textContent = p.short;
+    btn.addEventListener('click', () => {
+      gymState = saveGymProgress({ ...gymState, programId: p.id });
+      renderGymView();
+    });
+    el.gymProgramBar.append(btn);
+  }
+  el.gymNote.textContent = `${prog.name} (${prog.freq}) — ${prog.note}`;
+  if (!gymState.completed[prog.id]) gymState.completed[prog.id] = {};
+  const doneMap = gymState.completed[prog.id];
+  let doneCount = 0;
+  el.gymExercises.innerHTML = '';
+  for (const ex of prog.exercises) {
+    const checked = Boolean(doneMap[ex.id]);
+    if (checked) doneCount++;
+    const li = document.createElement('li');
+    li.className = 'check-item gym-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = checked;
+    cb.addEventListener('change', () => {
+      gymState.completed[prog.id][ex.id] = cb.checked;
+      saveGymProgress(gymState);
+      renderGymView();
+    });
+    const body = document.createElement('div');
+    body.className = 'gym-item-body';
+    const main = document.createElement('div');
+    main.className = 'gym-item-main';
+    const nm = document.createElement('span');
+    nm.textContent = ex.name;
+    const meta = document.createElement('span');
+    meta.className = 'gym-item-meta';
+    meta.textContent = `${ex.setsReps} · ${ex.restSec}s`;
+    main.append(nm, meta);
+    const cue = document.createElement('div');
+    cue.className = 'gym-item-cue';
+    cue.textContent = `${ex.muscle} — ${ex.cue}`;
+    body.append(main, cue);
+    li.append(cb, body);
+    el.gymExercises.append(li);
+  }
+  const pct = prog.exercises.length ? Math.round((doneCount / prog.exercises.length) * 100) : 0;
+  el.gymPctBadge.textContent = `${pct}%`;
+}
+
+function stopGymRestTimer() {
+  if (gymTimerId !== null) {
+    clearInterval(gymTimerId);
+    gymTimerId = null;
+  }
+  gymTimerEndMs = 0;
+  if (el.gymTimerVal) el.gymTimerVal.textContent = '00:00';
+  if (el.btnGymTimerStop) el.btnGymTimerStop.hidden = true;
+}
+
+function startGymRestTimer(seconds) {
+  stopGymRestTimer();
+  const sec = Math.max(5, Number(seconds) || 60);
+  gymTimerEndMs = Date.now() + sec * 1000;
+  if (el.btnGymTimerStop) el.btnGymTimerStop.hidden = false;
+  const tick = () => {
+    const remMs = gymTimerEndMs - Date.now();
+    if (remMs <= 0) {
+      stopGymRestTimer();
+      el.gymTimerVal.textContent = 'XONG!';
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate([120, 50, 120]); } catch { /* ignore */ }
+      }
+      if (voiceEnabled) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.value = 980;
+            gain.gain.value = 0.09;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.25);
+          }
+        } catch { /* ignore */ }
+      }
+      return;
+    }
+    const remSec = Math.ceil(remMs / 1000);
+    el.gymTimerVal.textContent = `${String(Math.floor(remSec / 60)).padStart(2, '0')}:${String(remSec % 60).padStart(2, '0')}`;
+  };
+  tick();
+  gymTimerId = setInterval(tick, 250);
+}
+
+function updateOnboardingPreview() {
+  if (!el.obPreview) return;
+  const draft = {
+    heightCm: Number(el.obHeight.value) || 170,
+    weightKg: Number(el.obWeight.value) || 65,
+    age: Number(el.obAge.value) || 26,
+    sex: el.obSex.value === 'female' ? 'female' : 'male',
+    levelId: el.obLevel.value || 'beginner_5k',
+    goal: el.obGoal.value || 'health',
+  };
+  const rec = recommendSpeedForProfile(draft);
+  const gymProg = recommendGymProgram(draft);
+  el.obPreview.textContent = `BMI ${rec.bmi} (${rec.category}) · Easy ${rec.easyKmh} km/h (${rec.easyPace}) · Gợi ý Gym: ${gymProg.name}`;
+}
+
+function openOnboardingDialog() {
+  if (!el.dlgOnboarding) return;
+  const acc = loadAccount();
+  el.obName.value = acc?.displayName || '';
+  el.obCity.value = currentCityId;
+  el.obHeight.value = String(profile.heightCm);
+  el.obWeight.value = String(profile.weightKg);
+  el.obAge.value = String(profile.age);
+  el.obSex.value = profile.sex;
+  el.obLevel.value = profile.levelId;
+  el.obGoal.value = profile.goal;
+  updateOnboardingPreview();
+  if (!el.dlgOnboarding.open) el.dlgOnboarding.showModal();
 }
 
 function renderHeatFuel() {
@@ -1818,6 +1985,47 @@ window.addEventListener('beforeinstallprompt', (e) => {
   deferredInstallPrompt = e;
 });
 
+el.btnReopenOnboard?.addEventListener('click', openOnboardingDialog);
+el.btnGymTimerStop?.addEventListener('click', stopGymRestTimer);
+for (const btn of document.querySelectorAll('[data-rest-sec]')) {
+  btn.addEventListener('click', () => startGymRestTimer(Number(btn.getAttribute('data-rest-sec'))));
+}
+for (const inp of [el.obHeight, el.obWeight, el.obAge, el.obSex, el.obLevel, el.obGoal]) {
+  inp?.addEventListener('input', updateOnboardingPreview);
+  inp?.addEventListener('change', updateOnboardingPreview);
+}
+el.dlgOnboarding?.addEventListener('close', () => {
+  if (el.dlgOnboarding.returnValue === 'save') {
+    const nextProf = {
+      heightCm: Number(el.obHeight.value) || 170,
+      weightKg: Number(el.obWeight.value) || 65,
+      age: Number(el.obAge.value) || 26,
+      sex: el.obSex.value === 'female' ? 'female' : 'male',
+      levelId: el.obLevel.value || 'beginner_5k',
+      goal: el.obGoal.value || 'health',
+    };
+    const rec = recommendSpeedForProfile(nextProf);
+    profile = saveProfile({ ...profile, ...nextProf, thresholdSpeedKmh: rec.tempoKmh });
+    tracker.setProfile(profile);
+    const gymRec = recommendGymProgram(profile);
+    gymState = saveGymProgress({ ...gymState, programId: gymRec.id });
+    const name = el.obName.value.trim();
+    if (name && !loadAccount()) {
+      try { signInLocalAccount({ displayName: name }); } catch { /* ignore */ }
+    }
+    if (el.obCity.value && el.obCity.value !== currentCityId) {
+      loadOfflineCity(el.obCity.value, { userInitiated: true });
+    }
+    populateStaticPlanControls();
+    applyGoalSetupUi();
+    renderPlanView();
+    renderRankAndAccount();
+    markPendingSync();
+    triggerAutoSync();
+  }
+  markOnboarded();
+});
+
 el.btnAutoLevel?.addEventListener('click', () => {
   const runs = loadHistory().filter((r) => (r.distanceM || 0) >= 1000 && (!Number.isFinite(r.avgSpeedKmh) || r.avgSpeedKmh <= 40));
   if (!runs.length) {
@@ -1888,7 +2096,7 @@ window.addEventListener('offline', () => {
 });
 
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount]) {
+  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding]) {
     dlg.addEventListener('click', (e) => {
       if (e.target !== dlg) return;
       const rect = dlg.getBoundingClientRect();
@@ -2008,3 +2216,6 @@ if (!tracker.demoMode) tracker.startPassiveWatch();
 renderTelemetry(tracker.getSnapshot());
 renderPlanView();
 renderHistory();
+if (!recoveredRun && !isOnboarded()) {
+  openOnboardingDialog();
+}

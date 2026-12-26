@@ -549,6 +549,10 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'Jeukendrup, A.', year: '2014', title: 'A Step Towards Personalized Sports Nutrition: Carbohydrate Intake During Exercise (30/60/90 g/h).', venue: 'Sports Med 44(S1):25–33' },
   { authors: 'Kalman, R. E.', year: '1960', title: 'A New Approach to Linear Filtering and Prediction Problems (GPS smoothing foundation).', venue: 'J Basic Eng 82(1):35–45' },
   { authors: 'Borg, G.', year: '1998', title: "Borg's Perceived Exertion and Pain Scales (RPE 1–10).", venue: 'Human Kinetics' },
+  { authors: 'Balsalobre-Fernández, C. et al.', year: '2016', title: 'Effects of Strength Training on Running Economy in Highly Trained Runners: A Systematic Review With Meta-Analysis.', venue: 'J Strength Cond Res 30(8):2361–2368' },
+  { authors: 'Blagrove, R. C., Howatson, G. & Hayes, P. R.', year: '2018', title: 'Effects of Strength Training on the Physiological Determinants of Middle- and Long-Distance Running Performance.', venue: 'Sports Med 48(5):1117–1149' },
+  { authors: 'Lauersen, J. B. et al.', year: '2014', title: 'The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis.', venue: 'Br J Sports Med 48(11):871–877' },
+  { authors: 'Schoenfeld, B. J., Ogborn, D. & Krieger, J. W.', year: '2017', title: 'Dose-response relationship between weekly resistance training volume and increases in muscle mass (10+ sets/week).', venue: 'J Sports Sci 35(11):1073–1082' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
@@ -794,6 +798,8 @@ export const GITHUB_OPEN_SOURCE_REFS = [
   { repo: 'LetsLearntocodeforfun/Apollo-Running', feature: 'Tính nóng ẩm, bù nước, carb & số gói gel theo buổi chạy' },
   { repo: 'GoldenCheetah/GoldenCheetah', feature: 'Độ cao (deadband 3m) & Grade-Adjusted Pace (Minetti 2002)' },
   { repo: 'SedlarDavid/gpxr', feature: 'Xử lý độ cao GPX <ele> & xuất định dạng Garmin TCX / CSV' },
+  { repo: 'wger-project/wger', feature: 'Cấu trúc giáo án Gym, theo dõi hiệp/lần & chế độ tập (Gym Mode)' },
+  { repo: 'yuhonas/free-exercise-db', feature: 'Danh mục bài tập sức mạnh, nhóm cơ chính/phụ & hướng dẫn form' },
 ];
 
 // --- 12. Structured Interval Coach (inspired by RunnerUp) ---
@@ -1330,4 +1336,60 @@ export function computeZodiacRank(runs = []) {
     remainingHours,
     score,
   };
+}
+
+// --- 19. Complementary Gym Programs for Runners (Blagrove 2018, Balsalobre-Fernández 2016, Lauersen 2014, Schoenfeld 2017) ---
+export const GYM_PROGRAMS = [
+  {
+    id: 'foundation',
+    short: 'Nền tảng',
+    name: 'Nền tảng & Chống chấn thương',
+    freq: '2 buổi/tuần · Nghỉ 45–60s',
+    note: 'Giảm rủi ro chấn thương thể thao tới ~2/3 (Lauersen et al., 2014). Hợp Cấp 1–2 hoặc BMI ≥ 25.',
+    exercises: [
+      { id: 'g1', name: 'Bodyweight / Goblet Squat', muscle: 'Đùi trước & mông', setsReps: '3×12', restSec: 60, cue: 'Hạ hông ngang gối, giữ lưng trung tính, gối thẳng mũi chân.' },
+      { id: 'g2', name: 'Glute Bridge / Hip Thrust', muscle: 'Mông & đùi sau', setsReps: '3×15', restSec: 60, cue: 'Siết mông đỉnh động tác, không ưỡn thắt lưng.' },
+      { id: 'g3', name: 'Single-Leg Calf Raise', muscle: 'Bắp chân & gân Achilles', setsReps: '3×12/chân', restSec: 45, cue: 'Lên nhanh 1s, hạ chậm 3s tăng độ bền gân.' },
+      { id: 'g4', name: 'Dead Bug + Front Plank', muscle: 'Core & ổn định chậu', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát sàn, thở đều.' },
+      { id: 'g5', name: 'Incline Push-Up / Dumbbell Row', muscle: 'Thân trên & tư thế chạy', setsReps: '3×12', restSec: 60, cue: 'Giữ vai hạ thấp, mở ngực giúp hít thở sâu.' },
+    ],
+  },
+  {
+    id: 'hybrid',
+    short: 'Toàn thân',
+    name: 'Gym + Chạy Toàn Thân (Hybrid)',
+    freq: '2–3 buổi/tuần · Nghỉ 60–90s',
+    note: 'Cân bằng tăng cơ (hướng tới ≥10 hiệp/nhóm cơ/tuần — Schoenfeld 2017) & sức bền. Hợp Cấp 3–4.',
+    exercises: [
+      { id: 'h1', name: 'Back Squat / Goblet Squat (70–80% 1RM)', muscle: 'Đùi trước & mông', setsReps: '4×8', restSec: 90, cue: 'Gồng bụng (brace), kiểm soát pha hạ 2s.' },
+      { id: 'h2', name: 'Romanian Deadlift (RDL)', muscle: 'Đùi sau & mông', setsReps: '3×8', restSec: 90, cue: 'Đẩy hông ra sau, thanh tạ sát ống đồng, lưng thẳng.' },
+      { id: 'h3', name: 'Bulgarian Split Squat', muscle: 'Cân bằng đơn chân', setsReps: '3×8/chân', restSec: 90, cue: 'Mô phỏng pha tiếp đất 1 chân khi chạy bộ.' },
+      { id: 'h4', name: 'Weighted Calf Raise (Đứng/Ngồi)', muscle: 'Soleus / Gastroc', setsReps: '3×12', restSec: 60, cue: 'Soleus chịu tới 6–8× trọng lượng cơ thể khi chạy.' },
+      { id: 'h5', name: 'Pull-Up / Barbell Row + Push-Up/Bench', muscle: 'Thân trên', setsReps: '3×10', restSec: 90, cue: 'Tăng lực đánh tay & giữ dáng thẳng cuối buổi chạy dài.' },
+      { id: 'h6', name: 'Side Plank / Pallof Press', muscle: 'Core chống xoay', setsReps: '3×45s/bên', restSec: 45, cue: 'Chống sụp hông (hip drop) bảo vệ khớp gối.' },
+    ],
+  },
+  {
+    id: 'power',
+    short: 'Sức mạnh',
+    name: 'Sức Mạnh Nặng & Plyometrics',
+    freq: '2 buổi/tuần · Nghỉ 90–120s',
+    note: 'Cải thiện 2–8% Running Economy (Blagrove 2018; Balsalobre-Fernández 2016). Hợp Cấp 5–6.',
+    exercises: [
+      { id: 'p1', name: 'Trap-Bar Deadlift / Back Squat (80–85% 1RM)', muscle: 'Lực đạp cực đại', setsReps: '4×5', restSec: 120, cue: 'Hạ có kiểm soát, đạp lên dứt khoát (RFD).' },
+      { id: 'p2', name: 'Single-Leg RDL (Tạ đơn)', muscle: 'Đùi sau & cổ chân', setsReps: '3×6/chân', restSec: 90, cue: 'Giữ hông cân bằng, không xoay xương chậu.' },
+      { id: 'p3', name: 'Pogo Jumps (Bật lò xo cổ chân)', muscle: 'Độ cứng gân đàn hồi', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân thật nhanh (<0.2s), gối gần thẳng.' },
+      { id: 'p4', name: 'Box Jump / Countermovement Jump', muscle: 'Công suất bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật tối đa, tiếp đất êm, bước xuống không nhảy xuống.' },
+      { id: 'p5', name: 'Weighted Split Squat / Step-Up', muscle: 'Đẩy lực 1 chân', setsReps: '3×6/chân', restSec: 90, cue: 'Đạp mạnh bằng gót chân trước, giữ thân thẳng.' },
+      { id: 'p6', name: 'Hanging Leg Raise / Ab Wheel', muscle: 'Core nâng cao', setsReps: '3×10', restSec: 60, cue: 'Kiểm soát chậm, không lấy đà.' },
+    ],
+  },
+];
+
+export function recommendGymProgram(profile = {}) {
+  const { bmi } = calculateBMI(profile.weightKg, profile.heightCm);
+  const lv = RUNNING_LEVELS.find((l) => l.id === profile.levelId) || RUNNING_LEVELS[1];
+  if (bmi >= 25 || lv.rank <= 2) return GYM_PROGRAMS[0];
+  if (lv.rank >= 5) return GYM_PROGRAMS[2];
+  return GYM_PROGRAMS[1];
 }

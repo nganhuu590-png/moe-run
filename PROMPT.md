@@ -1,23 +1,23 @@
-# PROMPT: Moe Run v18 — Giáo án 6 Độ Khó + Rank 12 Con Giáp (Đỉnh 🐉 Rồng) + Tài khoản Google & Đồng bộ Cloud Offline-First
+# PROMPT: Moe Run v19 — Khai báo Chiều cao/Cân nặng lần đầu + Giáo án GYM bổ trợ (Google Scholar & GitHub) + Firebase Hosting
 
 ## 1. Mục tiêu
-Nâng cấp **Moe Run** thêm 3 hệ thống gắn kết chặt chẽ: (1) **Giáo án chia rõ 6 mức độ khó** (`Dễ → Siêu khó`) kèm yêu cầu đầu vào & nút tự gợi ý cấp theo lịch sử chạy; (2) **Hệ thống Rank 12 Con Giáp độ khó cao** (từ yếu nhất `🐭 Tý · Chuột` đến mạnh nhất `🐉 Thìn · RỒNG` = `5.000 km & 400 giờ`) tính đồng thời cả **quãng đường (km)** lẫn **thời gian (giờ)**; (3) **Tài khoản Google & Đồng bộ Cloud Offline-First** (`auth-sync.js`) sẵn sàng gắn Firebase Auth + Firestore REST API và dùng tài khoản cục bộ ngay khi offline, tự động đồng bộ khi có mạng trở lại.
+Bổ sung 3 nâng cấp lớn cho **Moe Run**: (1) **Hộp thoại khai báo Chiều cao / Cân nặng ngay lần đầu mở app** (`#dlg-onboarding`) tự tính **BMI + Tốc độ + Giáo án Gym phù hợp**; (2) **Giáo án GYM bổ trợ chạy bộ** chuẩn **Google Scholar** (3 chương trình, **Rest Timer `45–120s`**, checklist lưu offline); (3) **Sẵn sàng Web trên Google (`firebase.json`)** để chạy **Firebase Hosting + Đăng nhập Google thật**.
 
 ## 2. Ràng buộc bất biến
-- **100% trên ổ `D:`**, 0 `node_modules`, chạy 100% khi tắt mạng (chỉ gọi Google/Firebase khi người dùng chủ động đăng nhập lúc có mạng).
-- Giữ Topbar `390px` gọn 0 tràn (gắn emoji rank ngay góc avatar `.brand-rank-dot`).
-- Nâng `sw.js` lên `moe-run-offline-v18` (precache thêm `./auth-sync.js`).
+- **100% trên ổ `D:`**, 0 `node_modules`, chạy offline 100%, giữ toàn bộ 2 bản đồ Nha Trang & Buôn Ma Thuột (`24.981` đường & hẻm).
+- Nâng `sw.js` lên `moe-run-offline-v19`, đóng gói lại `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/`.
 
 ## 3. Ưu tiên tránh xung đột
-- Giữ nguyên 100% chữ ký/độ dài `RUNNING_LEVELS` (`6`), `SCIENTIFIC_REFERENCES` (`15`), `GITHUB_OPEN_SOURCE_REFS` (`10`), 2 bản đồ offline Nha Trang & Buôn Ma Thuột, và toàn bộ 21 test cũ.
-- Dùng `textContent` cho mọi tên/email người dùng nhập (chống XSS); không bịa tài khoản giả trên bảng xếp hạng.
+- Giữ nguyên toàn bộ test cũ (`RUNNING_LEVELS = 6`, `ZODIAC_RANKS = 12`), không làm phiền lại ở các lần mở sau (`moe_run_onboarded_v1`), không tự mở onboarding nếu đang khôi phục buổi chạy dở (`recoveredRun`).
 
 ## 4. Chức năng cốt lõi
-- **Giáo án 6 độ khó (`science.js`, Tab Giáo án):** dải 6 nút `1·Dễ .. 6·Elite`, nút `Tự chọn`, hộp yêu cầu đầu vào (`difficulty`, `stars`, `requirement`, tốc độ, pace, km/tuần).
-- **Rank 12 Con Giáp (`science.js`, Tab Lịch sử):** `ZODIAC_RANKS` (12 bậc, đỉnh `🐉 Thìn · RỒNG` `5000 km / 400h`), `computeZodiacRank()` lọc bản ghi lỗi `>40 km/h`, bắt buộc thỏa **đồng thời** cả `minKm` và `minHours`, 2 thanh `<progress>` và bảng tra 12 bậc.
-- **Tài khoản Google & Cloud Sync Offline-First (`auth-sync.js`, `#dlg-account`):** đăng nhập Google qua Firebase Auth popup (khi gắn config) hoặc tài khoản nội bộ tức thì offline, hàng đợi `moe_run_sync_state_v1`, tự đồng bộ Firestore REST API khi `online` & tải Bảng xếp hạng thật.
+- **Gym bổ trợ (`science.js`, Tab Giáo án):** 3 chương trình (`foundation`, `hybrid`, `power`) + `recommendGymProgram(profile)` dựa trên Blagrove (2018), Balsalobre-Fernández (2016), Lauersen (2014), Schoenfeld (2017) & tham khảo `wger-project/wger`, `yuhonas/free-exercise-db`.
+- **Nguồn khoa học & GitHub:** mở rộng lên **19 công trình Google Scholar** và **12 repo GitHub**.
+- **Onboarding lần đầu (`#dlg-onboarding`) + Rest Timer (`45s/60s/90s/120s`):** tính trực tiếp BMI/Easy/Tempo/Gym, bíp & rung khi hết giờ nghỉ giữa hiệp.
+- **Sẵn sàng Google Firebase (`firebase.json`):** `public: "app"`, header cache tối ưu cho `sw.js` và `.json.gz`.
 
 ## 5. Tiêu chí nghiệm thu
-- `node --check` sạch 100%, `node --test` pass 100% (bao gồm test 6 độ khó, Rank 12 con giáp chặn đủ cả km & giờ, lọc gian lận `>40 km/h`, và sync queue offline → online).
-- Trình duyệt `390×844`: Topbar 0 tràn, Tab `Giáo án` 6 nút độ khó hoạt động, Tab `Lịch sử` hiện thẻ Rank 12 Con Giáp + bảng 12 bậc + `#dlg-account`, `0` lỗi console/network.
-- Cập nhật `HANDOFF.md` & `REPORT.md`, gửi tóm tắt về Zalo Bot.
+- `node --check` sạch 100%, `node --test` pass 100% (`23/23` test).
+- `moe-run-app.zip` chuẩn POSIX `/` (`BACKSLASH_COUNT=0`, `index.html` ở root).
+- Trình duyệt `390×844`: `#dlg-onboarding` tự mở lần đầu, cập nhật BMI trực tiếp, Tab Giáo án hiện thẻ Gym + Rest Timer + 19 nguồn Scholar + 12 repo GitHub, `0` lỗi console/network.
+- Cập nhật `HANDOFF.md` & `REPORT.md`, commit git local, gửi tóm tắt về Zalo Bot.

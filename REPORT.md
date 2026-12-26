@@ -1,17 +1,14 @@
-# BÁO CÁO — Moe Run `v18` (Giáo án 6 Độ Khó · Rank 12 Con Giáp đỉnh 🐉 Rồng · Tài khoản Google & Đồng bộ Cloud)
+# BÁO CÁO — Moe Run `v19` (Khai báo Chiều cao/Cân nặng lần đầu · Giáo án GYM bổ trợ · 19 nguồn Google Scholar & 12 repo GitHub · Firebase Ready)
 
 ## 1. Tính năng mới đã hoàn thiện
-- **Giáo án chia 6 độ khó (`science.js`, Tab `Giáo án`):** dải 6 nút `1·Dễ`, `2·CB`, `3·TB`, `4·Khá`, `5·Khó`, `6·Elite`, nút **`Tự chọn`** gợi ý cấp từ tốc độ chạy thực tế, và hộp yêu cầu đầu vào cụ thể (số sao, điều kiện 5K/10K/HM/FM, khối lượng km/tuần).
-- **Rank 12 Con Giáp độ khó cao (`science.js`, Tab `Lịch sử` & góc avatar Topbar):**
-  - 12 bậc từ yếu → mạnh: `1. 🐭 Tý · Chuột (0km/0h)` · `2. 🐔 Dậu (20km/2h)` · `3. 🐇 Mão (60km/6h)` · `4. 🐷 Hợi (130km/13h)` · `5. 🐐 Mùi (240km/24h)` · `6. 🐶 Tuất (400km/38h)` · `7. 🐒 Thân (650km/60h)` · `8. 🐍 Tỵ (1.000km/90h)` · `9. 🐎 Ngọ (1.500km/130h)` · `10. 🐂 Sửu (2.200km/185h)` · `11. 🐯 Dần (3.200km/260h)` · **`12. 🐉 Thìn · RỒNG (5.000 km & 400 giờ)`**.
-  - Bắt buộc thỏa **đồng thời** cả `km` lẫn `giờ`, tự lọc bản ghi lỗi `>40 km/h`, hiển thị 2 thanh `<progress>` và bảng tra đủ 12 bậc.
-- **Tài khoản Google & Đồng bộ Cloud Offline-First (`auth-sync.js`, `#dlg-account`):**
-  - Hỗ trợ **Đăng nhập Google thật** qua Firebase Auth popup (khi gắn `apiKey/authDomain/projectId` trong mục Cấu hình Firebase) và **Tạo hồ sơ nhanh offline** dùng ngay không cần mạng.
-  - Tự động giữ hàng đợi `moe_run_sync_state_v1` khi offline và đồng bộ lên Firestore REST API (`users/{uid}` + `leaderboard/{uid}`) ngay khi có mạng (`online` event); có Bảng xếp hạng thật (không bịa tài khoản giả).
-- **Nâng Cache:** `sw.js` lên **`moe-run-offline-v18`** (precache thêm `./auth-sync.js`).
+- **Hộp thoại khai báo đầu vào lần đầu (`#dlg-onboarding`, `moe_run_onboarded_v1`):** tự mở 1 lần đầu nhập Tên, Thành phố (`Nha Trang / Buôn Ma Thuột`), Chiều cao (cm), Cân nặng (kg), Tuổi, Giới, Độ khó (`1–6`), Mục tiêu → xem trước tức thì **BMI, tốc độ Easy/Tempo & gợi ý Gym**; có nút **`Khai báo`** mở lại ở Tab `Giáo án`.
+- **Giáo án GYM bổ trợ chạy bộ (`science.js`, Tab `Giáo án`):**
+  - 3 chương trình khoa học: **Nền tảng & Chống chấn thương** (Lauersen et al., 2014), **Gym + Chạy Toàn Thân** (Schoenfeld et al., 2017 — hướng tới ≥10 hiệp/nhóm cơ/tuần), **Sức Mạnh Nặng & Plyometrics** (Blagrove et al., 2018; Balsalobre-Fernández et al., 2016 — cải thiện 2–8% Running Economy).
+  - Mỗi bài có nhóm cơ, Hiệp × Lần, thời gian nghỉ & mẹo form; kèm **Đồng hồ nghỉ giữa hiệp (`Rest Timer`: `45s / 60s / 90s / 120s`)** có âm bíp + rung, checklist lưu `moe_run_gym_v1` (kèm sao lưu/khôi phục JSON).
+- **Mở rộng trích dẫn:** **19 công trình Google Scholar** (+ Balsalobre-Fernández 2016, Blagrove 2018, Lauersen 2014, Schoenfeld 2017) & **12 repo GitHub** (+ `wger-project/wger`, `yuhonas/free-exercise-db`).
+- **Sẵn sàng Web trên Google (`firebase.json`):** tạo sẵn cấu hình chuẩn Firebase Hosting (`public: "app"`, header cache tối ưu cho `sw.js` và `.json.gz`) để chạy web trên `https://<project>.web.app` + Google Sign-In & Firestore thật.
+- **Nâng Cache & Đóng gói:** `sw.js` → **`moe-run-offline-v19`**; đóng gói lại `D:\appchaybo\moe-run-app.zip` (**`562.8 KB`**, 17 entries chuẩn POSIX `/`, `BACKSLASH_COUNT=0`).
 
-## 2. Dung lượng & Kiểm chứng trên ổ `D:`
-- Gói `app/` (2 bản đồ offline = `24.981` đường & hẻm + đầy đủ tính năng `v18`): **`789.2 KB`**, **`0 node_modules`**.
-- `node --check`: sạch 100% (`SYNTAX_OK`) · `node --test`: **22/22 pass**.
-- Trình duyệt `390×844` (`http://127.0.0.1:8080`): Topbar 0 tràn (`380px <= 390px`), `#brand-rank-dot` gọn đẹp trên góc avatar; Tab `Giáo án` 6 nút độ khó đổi mượt sang `CẤP 5 · KHÓ`; Tab `Lịch sử` đủ 12 con giáp từ `Tý · Chuột` đến `Thìn · RỒNG` (`5.000 km / 400h`); hộp thoại `#dlg-account` mở sạch; **0 lỗi console / 0 lỗi network** (`11/11` HTTP `200 OK`).
-- **Đóng gói GitHub Pages:** đã khởi tạo Git repo (`main`, commit `a9d59fc`, 27 file), thêm `.github/workflows/deploy-pages.yml`, `.gitignore`, cập nhật `manifest.webmanifest`, và script `scripts/deploy-github.mjs` để các lần nâng cấp sau chỉ cần 1 lệnh tự test → push → deploy HTTPS.
+## 2. Kiểm chứng trên ổ `D:`
+- `node --check`: sạch 100% (`SYNTAX_OK`) · `node --test`: **23/23 pass** · **`0 node_modules`**.
+- Trình duyệt `390×844` (`http://127.0.0.1:8080`): `#dlg-onboarding` tự mở lần đầu, nhập `175cm / 72kg` → cập nhật live `BMI 23.5` + gợi ý Gym; Tab `Giáo án` hiện 3 chương trình Gym & `Rest Timer` `45s` đếm ngược `00:45 → 00:44`; `<details>` hiện đủ **19 công trình Google Scholar** + **12 repo GitHub**; **0 lỗi console / 0 lỗi network** (`12/12` HTTP `200 OK`).

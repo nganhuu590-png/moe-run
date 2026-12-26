@@ -35,6 +35,8 @@ import {
   INTERVAL_WORKOUTS,
   ZODIAC_RANKS,
   computeZodiacRank,
+  GYM_PROGRAMS,
+  recommendGymProgram,
   evaluateIntervalProgress,
   computeActivityStats,
   calculateGradeAdjustedPace,
@@ -62,6 +64,10 @@ import {
   loadHistory,
   loadGoalConfig,
   saveGoalConfig,
+  isOnboarded,
+  markOnboarded,
+  loadGymProgress,
+  saveGymProgress,
   loadShoes,
   addShoe,
   setActiveShoe,
@@ -230,7 +236,7 @@ test('6 levels each have concise built-in plan, 3 golden rules, 8 refs, BMI cap'
     assert.ok(Array.isArray(lv.plan) && lv.plan.length >= 4, `Level ${lv.id} missing concise plan`);
   }
   assert.equal(RUNNING_METHODS.length, 3);
-  assert.equal(SCIENTIFIC_REFERENCES.length, 15);
+  assert.equal(SCIENTIFIC_REFERENCES.length, 19);
   assert.ok(recommendSpeedForProfile({ weightKg: 98, heightCm: 170, levelId: 'intermediate_10k', goal: 'fatloss' }).easyKmh <= 7.0);
 });
 
@@ -263,7 +269,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v18'), 'Expected SW cache moe-run-offline-v18');
+  assert.ok(swText.includes('moe-run-offline-v19'), 'Expected SW cache moe-run-offline-v19');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -503,7 +509,7 @@ test('GpsKalmanFilter smooths urban zig-zag noise and resets after long gap', ()
 });
 
 test('Interval Coach (time & distance), phase callbacks & crash recovery work offline', () => {
-  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 10);
+  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 12);
   assert.equal(INTERVAL_WORKOUTS.length, 3);
 
   const wWork = evaluateIntervalProgress('hiit_1m', 30_000, 0);
@@ -975,5 +981,35 @@ test('v18 Difficulty levels, 12-Zodiac Rank (Dragon max) & offline-first cloud s
 
   signOutAccount();
   assert.equal(loadAccount(), null);
+  delete globalThis.localStorage;
+});
+
+test('v19 Gym programs, BMI-aware recommendation, Onboarding & Gym storage', () => {
+  assert.equal(GYM_PROGRAMS.length, 3);
+  for (const p of GYM_PROGRAMS) {
+    assert.ok(Array.isArray(p.exercises) && p.exercises.length >= 5);
+    for (const ex of p.exercises) {
+      assert.ok(ex.name && ex.muscle && ex.setsReps && ex.restSec >= 30 && ex.cue);
+    }
+  }
+  assert.equal(recommendGymProgram({ weightKg: 82, heightCm: 170, levelId: 'intermediate_10k' }).id, 'foundation'); // BMI 28.4 >= 25
+  assert.equal(recommendGymProgram({ weightKg: 65, heightCm: 172, levelId: 'beginner_5k' }).id, 'foundation');
+  assert.equal(recommendGymProgram({ weightKg: 65, heightCm: 172, levelId: 'intermediate_10k' }).id, 'hybrid');
+  assert.equal(recommendGymProgram({ weightKg: 65, heightCm: 172, levelId: 'competitive_fm' }).id, 'power');
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  assert.equal(isOnboarded(), false);
+  markOnboarded();
+  assert.equal(isOnboarded(), true);
+  saveGymProgress({ programId: 'hybrid', completed: { hybrid: { h1: true } } });
+  const gp = loadGymProgress();
+  assert.equal(gp.programId, 'hybrid');
+  assert.equal(gp.completed.hybrid.h1, true);
+  assert.ok(fs.existsSync(path.resolve('D:/appchaybo/duanaaa/firebase.json')));
   delete globalThis.localStorage;
 });
