@@ -6,6 +6,7 @@
 export const ACCOUNT_KEY = 'moe_run_account_v1';
 export const FIREBASE_CFG_KEY = 'moe_run_firebase_cfg_v1';
 export const SYNC_STATE_KEY = 'moe_run_sync_state_v1';
+export const AUTH_REDIRECT_KEY = 'moe_run_auth_redirect_v1';
 
 // Built-in Firebase Web App config for project `nganmoerun` (public client keys only).
 export const DEFAULT_FIREBASE_CONFIG = {
@@ -174,24 +175,55 @@ export function signInLocalAccount({ displayName, email = '' } = {}) {
   });
 }
 
-// Dynamic Google Sign-In via Firebase Auth ESM (only invoked on explicit user tap while online)
-export async function signInWithGoogleFirebase(cfg = loadFirebaseConfig()) {
-  if (!cfg || !cfg.apiKey || !cfg.authDomain || !cfg.projectId) {
-    throw new Error('Chưa gắn cấu hình Firebase — hãy nhập API Key, Auth Domain, Project ID trước.');
+export function isInAppBrowser(ua = typeof navigator !== 'undefined' ? navigator.userAgent : '') {
+  return /Zalo|FBAN|FBAV|FB_IAB|Instagram|Line\/|BytedanceWebview|Musical_ly|TikTok|MicroMessenger/i.test(String(ua || ''));
+}
+
+export function getEffectiveFirebaseConfig(
+  cfg = loadFirebaseConfig(),
+  hostname = typeof location !== 'undefined' ? location.hostname : ''
+) {
+  if (!cfg || typeof cfg !== 'object') return cfg;
+  if (String(hostname || '').toLowerCase() === 'nganmoerun.web.app' && cfg.projectId === 'nganmoerun') {
+    return { ...cfg, authDomain: 'nganmoerun.web.app' };
   }
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    throw new Error('Đang tắt mạng — hãy bật Wi-Fi/4G để đăng nhập Google.');
+  return { ...cfg };
+}
+
+export function formatFirebaseAuthError(err) {
+  const code = String(err?.code || '');
+  const msg = String(err?.message || '');
+  if (/disallowed_useragent/i.test(code) || /disallowed_useragent/i.test(msg)) {
+    return 'Trình duyệt trong Zalo/App bị Google chặn đăng nhập — hãy bấm dấu ⋯ → "Mở bằng Safari / Chrome".';
   }
-  const [{ initializeApp, getApps }, { getAuth, GoogleAuthProvider, signInWithPopup }] = await Promise.all([
+  if (code === 'auth/popup-blocked') {
+    return 'Trình duyệt đang chặn cửa sổ đăng nhập Google — hãy cho phép popup hoặc thử lại bằng chuyển hướng.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Bạn đã đóng cửa sổ đăng nhập Google trước khi hoàn tất.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Tên miền hiện tại chưa được cấp phép trong Firebase Auth (Authorized Domains). Hãy mở bằng nganmoerun.web.app.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Đăng nhập Google chưa được bật trong Firebase Authentication.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Lỗi mạng khi kết nối Google — kiểm tra Wi-Fi/4G rồi thử lại.';
+  }
+  if (code) return `Không đăng nhập được Google (${code}).`;
+  return msg || 'Không thể đăng nhập Google.';
+}
+
+async function loadFirebaseAuthModules() {
+  const [{ initializeApp, getApps }, authMod] = await Promise.all([
     import(`${FIREBASE_SDK_BASE}/firebase-app.js`),
     import(`${FIREBASE_SDK_BASE}/firebase-auth.js`),
   ]);
-  const app = getApps().length ? getApps()[0] : initializeApp(cfg);
-  const auth = getAuth(app);
-  const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
-  const user = cred.user;
-  const idToken = await user.getIdToken();
+  return { initializeApp, getApps, authMod };
+}
+
+function saveGoogleUser(user, idToken) {
   setSessionIdToken(idToken);
   return saveAccount({
     uid: user.uid,
@@ -201,6 +233,134 @@ export async function signInWithGoogleFirebase(cfg = loadFirebaseConfig()) {
     provider: 'google',
     signedInAt: new Date().toISOString(),
   });
+}
+
+// Dynamic Google Sign-In via Firebase Auth ESM (popup on desktop, auto-redirect fallback on mobile/popup-blocked)
+export async function signInWithGoogleFirebase(cfg = loadFirebaseConfig(), { forceRedirect = false } = {}) {
+  const effCfg = getEffectiveFirebaseConfig(cfg);
+  if (!effCfg || !effCfg.apiKey || !effCfg.authDomain || !effCfg.projectId) {
+    throw new Error('Chưa có cấu hình Firebase hợp lệ.');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Đang tắt mạng — hãy bật Wi-Fi/4G để đăng nhập Google.');
+  }
+  if (isInAppBrowser()) {
+    throw new Error('Trình duyệt trong Zalo/App bị Google chặn đăng nhập — hãy bấm dấu ⋯ → "Mở bằng Safari / Chrome".');
+  }
+  const { initializeApp, getApps, authMod } = await loadFirebaseAuthModules();
+  const {
+    getAuth,
+    GoogleAuthProvider,
+    signInWithPopup,
+    signInWithRedirect,
+    setPersistence,
+    browserLocalPersistence,
+  } = authMod;
+  const app = getApps().length ? getApps()[0] : initializeApp(effCfg);
+  const auth = getAuth(app);
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Ignore storage persistence errors on restricted contexts
+  }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  if (forceRedirect) {
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.setItem(AUTH_REDIRECT_KEY, '1'); } catch { /* ignore */ }
+    }
+    await signInWithRedirect(auth, provider);
+    return { redirecting: true };
+  }
+
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    const idToken = await cred.user.getIdToken();
+    return saveGoogleUser(cred.user, idToken);
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      code === 'auth/internal-error'
+    ) {
+      if (typeof localStorage !== 'undefined') {
+        try { localStorage.setItem(AUTH_REDIRECT_KEY, '1'); } catch { /* ignore */ }
+      }
+      await signInWithRedirect(auth, provider);
+      return { redirecting: true };
+    }
+    throw new Error(formatFirebaseAuthError(err));
+  }
+}
+
+export async function restoreGoogleSession(cfg = loadFirebaseConfig()) {
+  const existing = loadAccount();
+  let hadRedirect = false;
+  if (typeof localStorage !== 'undefined') {
+    try { hadRedirect = localStorage.getItem(AUTH_REDIRECT_KEY) === '1'; } catch { /* ignore */ }
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { account: existing, fromRedirect: false };
+  }
+  if (!hadRedirect && existing?.provider !== 'google') {
+    return { account: existing, fromRedirect: false };
+  }
+  const effCfg = getEffectiveFirebaseConfig(cfg);
+  if (!effCfg || !effCfg.apiKey || !effCfg.authDomain || !effCfg.projectId) {
+    return { account: existing, fromRedirect: false };
+  }
+
+  try {
+    const { initializeApp, getApps, authMod } = await loadFirebaseAuthModules();
+    const { getAuth, getRedirectResult, onAuthStateChanged } = authMod;
+    const app = getApps().length ? getApps()[0] : initializeApp(effCfg);
+    const auth = getAuth(app);
+
+    if (hadRedirect) {
+      try { localStorage.removeItem(AUTH_REDIRECT_KEY); } catch { /* ignore */ }
+      const redirCred = await getRedirectResult(auth);
+      if (redirCred?.user) {
+        const idToken = await redirCred.user.getIdToken();
+        return { account: saveGoogleUser(redirCred.user, idToken), fromRedirect: true };
+      }
+    }
+
+    const restoredUser = await new Promise((resolve) => {
+      let settled = false;
+      const done = (u) => {
+        if (settled) return;
+        settled = true;
+        resolve(u);
+      };
+      const timer = setTimeout(() => done(null), 3000);
+      const unsub = onAuthStateChanged(
+        auth,
+        (u) => {
+          clearTimeout(timer);
+          try { unsub(); } catch { /* ignore */ }
+          done(u);
+        },
+        () => {
+          clearTimeout(timer);
+          try { unsub(); } catch { /* ignore */ }
+          done(null);
+        }
+      );
+    });
+
+    if (restoredUser) {
+      const idToken = await restoredUser.getIdToken();
+      return { account: saveGoogleUser(restoredUser, idToken), fromRedirect: hadRedirect };
+    }
+    return { account: existing, fromRedirect: false };
+  } catch (err) {
+    if (hadRedirect) {
+      return { account: existing, fromRedirect: false, error: formatFirebaseAuthError(err) };
+    }
+    return { account: existing, fromRedirect: false };
+  }
 }
 
 export function buildCloudPayload({ account, profile, plan, gymState, runs = [], rankInfo, physiqueInfo }) {
@@ -324,6 +484,9 @@ export async function syncAccountToCloud({
     ]);
     if (!uRes.ok || !lRes.ok) {
       const code = !uRes.ok ? uRes.status : lRes.status;
+      if (code === 403) {
+        return { ok: false, status: 'firestore_disabled', code: 403 };
+      }
       markSyncError(`HTTP ${code}`);
       return { ok: false, status: 'http_error', code };
     }

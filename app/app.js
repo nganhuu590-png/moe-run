@@ -33,19 +33,15 @@ import {
   computeSuggestedGymLoad,
   recommendGymProgram,
   evaluateIntervalProgress,
-  computeActivityStats,
   calculateHeatAndFueling,
-  evaluateGhostRace,
   computeBestEfforts,
   calculateCalories,
   recommendSpeedForProfile,
   computeFitnessFatigue,
-  compareRunSegments,
   computePersonalRecords,
   evaluateRunGoal,
 } from './science.js';
 import {
-  GymExercisePlayer,
   renderMuscleBodyMapSvg,
   MUSCLE_LABELS,
 } from './gym-visual.js';
@@ -53,8 +49,6 @@ import { renderRankBadgeSvg, getRankThemeMeta } from './rank-fx.js';
 import {
   drawFitnessChart,
   drawWeeklyKmChart,
-  drawSplitCompareChart,
-  drawActivityHeatmap,
   shareOrDownloadRunCard,
 } from './charts.js';
 import { OfflineVectorMap, CITIES, detectCityForLatLng } from './map.js';
@@ -95,18 +89,17 @@ import {
   importRunsFromText,
   seedDemoHistory,
   downloadGpx,
-  downloadTcx,
   downloadHistoryCsv,
 } from './storage.js';
 import {
   loadAccount,
   signOutAccount,
-  loadFirebaseConfig,
-  saveFirebaseConfig,
   loadSyncState,
   markPendingSync,
   signInLocalAccount,
   signInWithGoogleFirebase,
+  restoreGoogleSession,
+  isInAppBrowser,
   syncAccountToCloud,
   fetchLeaderboardFromCloud,
 } from './auth-sync.js';
@@ -137,7 +130,6 @@ const el = {
   btnZoomIn: $('btn-zoom-in'),
   btnZoomOut: $('btn-zoom-out'),
   btnHeatmap: $('btn-heatmap'),
-  btnAllRoutes: $('btn-all-routes'),
   btnGpsCenter: $('btn-gps-center'),
   btnCityNt: $('btn-city-nt'),
   btnCityBmt: $('btn-city-bmt'),
@@ -199,7 +191,6 @@ const el = {
   inpLevel: $('inp-level'),
   inpRecheckMonths: $('inp-recheck-months'),
   inpGoal: $('inp-goal'),
-  valProteinTarget: $('val-protein-target'),
   bodyLogBox: $('body-log-box'),
   inpCalcKm: $('inp-calc-km'),
   inpCalcSpeed: $('inp-calc-speed'),
@@ -228,17 +219,14 @@ const el = {
   gymSplitScience: $('gym-split-science'),
   gymStageTitle: $('gym-stage-title'),
   gymStageTempo: $('gym-stage-tempo'),
-  btnGymMode: $('btn-gym-mode'),
   btnGymPlay: $('btn-gym-play'),
   btnGymSpeed: $('btn-gym-speed'),
-  btnGymAngle: $('btn-gym-angle'),
   gymPhotoStage: $('gym-photo-stage'),
   gymPhoto0: $('gym-photo-0'),
   gymPhoto1: $('gym-photo-1'),
   gymPhotoPhase: $('gym-photo-phase'),
   btnGymFrame0: $('btn-gym-frame-0'),
   btnGymFrame1: $('btn-gym-frame-1'),
-  gymCanvas: $('gym-canvas'),
   gymMuscleMap: $('gym-muscle-map'),
   gymMuscleTags: $('gym-muscle-tags'),
   gymStageCue: $('gym-stage-cue'),
@@ -271,21 +259,10 @@ const el = {
   anMuscleVolume: $('an-muscle-volume'),
   anHrMax: $('an-hr-max'),
   anHrZones: $('an-hr-zones'),
-  anStreak: $('an-streak'),
-  anBestStreak: $('an-best-streak'),
-  anEddington: $('an-eddington'),
-  anEddingtonNext: $('an-eddington-next'),
-  chartHeatmap: $('chart-heatmap'),
   anVdotBadge: $('an-vdot-badge'),
   chartFitness: $('chart-fitness'),
   chartWeekly: $('chart-weekly'),
   racePredictions: $('race-predictions'),
-  cmpRunA: $('cmp-run-a'),
-  cmpRunB: $('cmp-run-b'),
-  cmpSummary: $('cmp-summary'),
-  chartSplits: $('chart-splits'),
-  cmpTable: $('cmp-table'),
-  btnCmpMap: $('btn-cmp-map'),
   // History & Physique Super Tier Rank
   rankHeroCard: $('rank-hero-card'),
   rankBadgeStage: $('rank-badge-stage'),
@@ -329,6 +306,8 @@ const el = {
   btnPromptInstall: $('btn-prompt-install'),
   // Account & Leaderboard dialog
   dlgAccount: $('dlg-account'),
+  accInAppWarn: $('acc-inapp-warn'),
+  btnCopyAppLink: $('btn-copy-app-link'),
   accStatusBox: $('acc-status-box'),
   btnGoogleLogin: $('btn-google-login'),
   btnSyncNow: $('btn-sync-now'),
@@ -340,12 +319,9 @@ const el = {
   lbSourceBadge: $('lb-source-badge'),
   lbSortBar: $('lb-sort-bar'),
   leaderboardList: $('leaderboard-list'),
-  inpFbApiKey: $('inp-fb-apikey'),
-  inpFbDomain: $('inp-fb-domain'),
-  inpFbProject: $('inp-fb-project'),
-  btnSaveFb: $('btn-save-fb'),
   // Onboarding dialog
   dlgOnboarding: $('dlg-onboarding'),
+  obInAppWarn: $('ob-inapp-warn'),
   btnObGoogle: $('btn-ob-google'),
   obGoogleStatus: $('ob-google-status'),
   obName: $('ob-name'),
@@ -375,12 +351,10 @@ let planState = loadPlanProgress();
 let gymState = loadGymProgress();
 let selectedGymExId = null;
 let gymMuscleFilterMode = 'all';
-let gymVisualMode = 'photo'; // 'photo' | '3d'
 let gymPhotoPlaying = true;
 let gymPhotoFrame = 0;
 let gymPhotoSpeed = 1;
 let gymPhotoTimer = null;
-let gymPlayer = null;
 let gymTimerId = null;
 let gymTimerEndMs = 0;
 let lbSortMode = 'physique';
@@ -397,22 +371,10 @@ if (intervalId && goalConfig.goalId !== 'free') {
 const METRO_STEPS = [0, 165, 170, 175, 180, 185];
 let metronomeBpm = loadMetronomeBpm();
 const metronome = new CadenceMetronome({ bpm: metronomeBpm });
-let ghostRun = null;
-let allRoutesActive = false;
 let currentCityId = loadCityId();
 const cityDataCache = new Map();
 let autoDetectedCityOnce = false;
 let pocketLocked = false;
-
-function clearLifetimeHeatmapUi() {
-  allRoutesActive = false;
-  el.btnAllRoutes?.classList.remove('active-heat');
-}
-
-function clearGhostState() {
-  ghostRun = null;
-  map.setGhostPos(null);
-}
 let renderedSplitCount = -1;
 let unlockTimer = null;
 let unlockStartMs = 0;
@@ -420,7 +382,6 @@ let unlockRaf = 0;
 let deferredInstallPrompt = null;
 let pendingStopAction = false;
 let currentTab = 'run';
-let comparePair = { aId: null, bId: null };
 
 function applyTheme(theme) {
   currentTheme = theme === 'light' ? 'light' : 'dark';
@@ -435,7 +396,6 @@ function applyTheme(theme) {
   if (metaTheme) metaTheme.setAttribute('content', currentTheme === 'light' ? '#f1f5f9' : '#050507');
   localStorage.setItem(THEME_KEY, currentTheme);
   map.setTheme(currentTheme);
-  if (gymPlayer) gymPlayer.setTheme(currentTheme);
   if (currentTab === 'analytics') renderAnalytics();
 }
 
@@ -626,7 +586,8 @@ function applyGoalSetupUi() {
     if (intervalId) {
       const iv = INTERVAL_WORKOUTS.find((w) => w.id === intervalId);
       el.goalExplainBox.textContent = iv ? `💡 ${iv.label}: ${iv.desc}` : '';
-    } else {
+      el.goalExplainBox.hidden = !iv;
+    } else if (goalConfig.goalId !== 'free' || goalConfig.pacerMode !== 'off') {
       const g = RUN_GOALS.find((x) => x.id === goalConfig.goalId) || RUN_GOALS[0];
       const pacerNote =
         goalConfig.pacerMode === 'easy'
@@ -635,6 +596,10 @@ function applyGoalSetupUi() {
             ? ` · Dẫn tốc Bền nhanh (${rec.tempoPace}/km)`
             : '';
       el.goalExplainBox.textContent = `💡 ${g.label}: ${g.desc}${pacerNote}`;
+      el.goalExplainBox.hidden = false;
+    } else {
+      el.goalExplainBox.textContent = '';
+      el.goalExplainBox.hidden = true;
     }
   }
   const nut = calculateNutritionAndStrengthTargets(profile);
@@ -709,15 +674,9 @@ function renderTelemetry(snap) {
   el.demoRouteBar.hidden = !snap.demoMode || !idle;
   el.goalSetupBar.hidden = !idle;
 
-  // Live Goal, Interval Coach, Ghost Racer & Pacer progress
+  // Live Goal, Interval Coach & Pacer progress
   const rec = recommendSpeedForProfile(profile);
   const ivState = evaluateIntervalProgress(snap.intervalId || intervalId, snap.elapsedMs, snap.distanceM);
-  const gRace = ghostRun && !idle ? evaluateGhostRace(ghostRun, snap.elapsedMs, snap.distanceM) : { active: false };
-  if (gRace.active && gRace.lat !== null && gRace.lng !== null) {
-    map.setGhostPos({ lat: gRace.lat, lng: gRace.lng });
-  } else if (idle || !ghostRun) {
-    map.setGhostPos(null);
-  }
   const gState = evaluateRunGoal({
     goalId: snap.goalConfig?.goalId || goalConfig.goalId,
     pacerMode: snap.goalConfig?.pacerMode || goalConfig.pacerMode,
@@ -728,7 +687,7 @@ function renderTelemetry(snap) {
     easyKmh: rec.easyKmh,
     tempoKmh: rec.tempoKmh,
   });
-  const showLiveGoal = !idle && (ivState.active || gRace.active || gState.active);
+  const showLiveGoal = !idle && (ivState.active || gState.active);
   el.goalLiveBar.hidden = !showLiveGoal;
   if (showLiveGoal) {
     if (ivState.active) {
@@ -751,18 +710,6 @@ function renderTelemetry(snap) {
         el.pacerPill.textContent = 'HỒI PHỤC';
         el.pacerPill.className = 'pacer-pill rest';
       }
-    } else if (gRace.active) {
-      const ghostPct = Math.min(100, Math.round((snap.distanceM / Math.max(1, ghostRun.distanceM)) * 100));
-      el.goalLiveText.textContent = `👻 Ghost ${gRace.routeName} · ${ghostPct}%`;
-      el.goalProgress.hidden = false;
-      el.goalProgress.value = ghostPct;
-      el.pacerPill.hidden = false;
-      el.pacerPill.textContent = gRace.label;
-      el.pacerPill.className = gRace.status === 'ahead'
-        ? 'pacer-pill ghost-ahead'
-        : gRace.status === 'behind'
-          ? 'pacer-pill ghost-behind'
-          : 'pacer-pill ghost-even';
     } else {
       if (gState.hasGoal) {
         const etaStr = gState.etaSec && gState.pct < 100 ? ` · Còn ~${formatDuration(gState.etaSec * 1000).slice(3)}` : '';
@@ -849,12 +796,7 @@ function showTab(tab) {
     map.resize();
   } else if (tab === 'gym') {
     renderGymView();
-    if (gymVisualMode === '3d') {
-      gymPlayer?.resize();
-      gymPlayer?.start();
-    } else {
-      startGymPhotoLoop();
-    }
+    startGymPhotoLoop();
   } else if (tab === 'plan') {
     stopGymPlayback();
     renderPlanView();
@@ -971,7 +913,6 @@ function renderPlanView() {
 
   // Nutrition & 1-3 Month Body Check-In Log
   const nut = calculateNutritionAndStrengthTargets(profile);
-  if (el.valProteinTarget) el.valProteinTarget.textContent = `${nut.proteinMinG}–${nut.proteinOptG} g/ngày`;
   if (el.bodyLogBox) {
     const log = Array.isArray(profile.bodyLog) ? profile.bodyLog : [];
     if (log.length === 0) {
@@ -1032,7 +973,7 @@ function renderPlanView() {
     const guide = getDetailedSessionGuide(d, profile.age);
     const sub = document.createElement('span');
     sub.className = 'plan-detail-sub';
-    sub.textContent = `Nhịp tim ${guide.zoneKey} (${guide.hrRange}) · Khởi động: ${guide.warmup} · Thả lỏng: ${guide.cooldown}`;
+    sub.textContent = `Nhịp tim ${guide.zoneKey} (${guide.hrRange})`;
     bodyWrap.append(text, sub);
     li.append(cb, bodyWrap);
     el.planDays.append(li);
@@ -1093,7 +1034,7 @@ function stopGymPhotoLoop() {
 
 function startGymPhotoLoop() {
   stopGymPhotoLoop();
-  if (gymVisualMode !== 'photo' || !gymPhotoPlaying || currentTab !== 'gym') return;
+  if (!gymPhotoPlaying || currentTab !== 'gym') return;
   const intervalMs = Math.round(1350 / (gymPhotoSpeed || 1));
   gymPhotoTimer = setInterval(() => {
     applyGymPhotoFrame(gymPhotoFrame === 0 ? 1 : 0);
@@ -1102,36 +1043,15 @@ function startGymPhotoLoop() {
 
 function stopGymPlayback() {
   stopGymPhotoLoop();
-  gymPlayer?.stop();
 }
 
 function syncGymStageControls() {
-  const is3d = gymVisualMode === '3d';
-  if (el.btnGymMode) {
-    el.btnGymMode.textContent = is3d ? '🧊 3D xoay' : '📸 Ảnh thật';
-    el.btnGymMode.classList.toggle('active', true);
+  if (el.btnGymPlay) {
+    el.btnGymPlay.textContent = gymPhotoPlaying ? '⏸' : '▶';
+    el.btnGymPlay.classList.toggle('active', gymPhotoPlaying);
+    el.btnGymPlay.setAttribute('aria-pressed', String(gymPhotoPlaying));
   }
-  if (el.gymPhotoStage) el.gymPhotoStage.hidden = is3d;
-  if (el.gymCanvas) el.gymCanvas.hidden = !is3d;
-  if (el.btnGymAngle) el.btnGymAngle.hidden = !is3d;
-
-  if (is3d && gymPlayer) {
-    const st = gymPlayer.getState();
-    if (el.btnGymPlay) {
-      el.btnGymPlay.textContent = st.playing ? '⏸' : '▶';
-      el.btnGymPlay.classList.toggle('active', st.playing);
-      el.btnGymPlay.setAttribute('aria-pressed', String(st.playing));
-    }
-    if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${st.speed}x`;
-    if (el.btnGymAngle) el.btnGymAngle.textContent = st.angleLabel;
-  } else {
-    if (el.btnGymPlay) {
-      el.btnGymPlay.textContent = gymPhotoPlaying ? '⏸' : '▶';
-      el.btnGymPlay.classList.toggle('active', gymPhotoPlaying);
-      el.btnGymPlay.setAttribute('aria-pressed', String(gymPhotoPlaying));
-    }
-    if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${gymPhotoSpeed}x`;
-  }
+  if (el.btnGymSpeed) el.btnGymSpeed.textContent = `${gymPhotoSpeed}x`;
 }
 
 function matchesMuscleFilter(ex, mode) {
@@ -1267,13 +1187,6 @@ function renderGymScienceBox() {
 
 function renderGymStage(ex) {
   if (!ex) return;
-  if (!gymPlayer && el.gymCanvas) {
-    gymPlayer = new GymExercisePlayer(el.gymCanvas, {
-      theme: currentTheme,
-      exercise: ex,
-      onStateChange: syncGymStageControls,
-    });
-  }
   if (el.gymStageTitle) el.gymStageTitle.textContent = ex.name;
   if (el.gymStageTempo) {
     const tempoRaw = ex.tempo || '2-1-1';
@@ -1305,18 +1218,7 @@ function renderGymStage(ex) {
     el.gymPhoto1.alt = `${ex.name} — tư thế đỉnh động tác`;
   }
   applyGymPhotoFrame(0);
-  if (gymPlayer) gymPlayer.setExercise(ex);
-
-  if (gymVisualMode === '3d') {
-    stopGymPhotoLoop();
-    if (currentTab === 'gym' && gymPlayer) {
-      gymPlayer.resize();
-      gymPlayer.start();
-    }
-  } else {
-    gymPlayer?.stop();
-    if (currentTab === 'gym') startGymPhotoLoop();
-  }
+  if (currentTab === 'gym') startGymPhotoLoop();
   syncGymStageControls();
 }
 
@@ -1343,7 +1245,7 @@ function renderGymView() {
     }
   }
   const sessions = Math.max(0, Number(gymState.sessionsCount) || 0);
-  el.gymNote.textContent = `${prog.name} (${prog.freq}) · Đã log ${sessions} buổi Gym — ${prog.note}`;
+  el.gymNote.textContent = `${prog.name} (${prog.freq}) · Đã log ${sessions} buổi`;
   if (el.gymSplitScience) {
     el.gymSplitScience.textContent = `🔬 Vì sao chia vậy? ${prog.splitWhy}`;
   }
@@ -1492,7 +1394,8 @@ function openOnboardingDialog() {
   if (el.btnObGoogle) {
     el.btnObGoogle.textContent = acc?.provider === 'google' ? 'Đã đăng nhập Google ✓' : 'Đăng nhập bằng Google';
   }
-  el.obCity.value = currentCityId;
+  if (el.obInAppWarn) el.obInAppWarn.hidden = !isInAppBrowser();
+  if (el.obCity) el.obCity.value = currentCityId;
   el.obHeight.value = String(profile.heightCm);
   el.obWeight.value = String(profile.weightKg);
   el.obAge.value = String(profile.age);
@@ -1570,81 +1473,9 @@ function renderAnalytics() {
   drawFitnessChart(el.chartFitness, ff.series28d, currentTheme);
   drawWeeklyKmChart(el.chartWeekly, ff.weeklyKm, currentTheme);
 
-  const actStats = computeActivityStats(runs);
-  el.anStreak.textContent = String(actStats.currentStreak);
-  el.anBestStreak.textContent = String(actStats.longestStreak);
-  el.anEddington.textContent = `E${actStats.eddingtonKm}`;
-  el.anEddingtonNext.textContent = `+${actStats.nextTargetDaysNeeded} ngày ≥${actStats.nextTarget}km`;
-  drawActivityHeatmap(el.chartHeatmap, actStats, currentTheme);
-
   el.racePredictions.innerHTML = ff.predictions.map((p) =>
     `<div class="pred-box"><strong>${p.timeStr}</strong><span>${p.label}</span></div>`
   ).join('');
-
-  // Auto-select two >= 1 km runs by default so segment comparison is immediately useful
-  const eligible = runs.filter((r) => (r.distanceM || 0) >= 1000);
-  const pickPool = eligible.length >= 2 ? eligible : runs;
-
-  if (runs.length > 0) {
-    if (!comparePair.aId || !runs.some((r) => r.id === comparePair.aId)) {
-      comparePair.aId = pickPool[0].id;
-    }
-    if (!comparePair.bId || !runs.some((r) => r.id === comparePair.bId)) {
-      comparePair.bId = (pickPool[1] || pickPool[0]).id;
-    }
-  }
-
-  const fillSelect = (sel, selectedId) => {
-    sel.innerHTML = '';
-    for (const r of runs) {
-      const opt = document.createElement('option');
-      opt.value = r.id;
-      const dt = new Date(r.startedAt).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-      opt.textContent = `${dt} · ${r.routeName || 'NT'} (${formatDistance(r.distanceM)}km)`;
-      sel.append(opt);
-    }
-    if (selectedId && runs.some((r) => r.id === selectedId)) sel.value = selectedId;
-  };
-
-  fillSelect(el.cmpRunA, comparePair.aId);
-  fillSelect(el.cmpRunB, comparePair.bId);
-  renderComparison();
-}
-
-function renderComparison() {
-  const runs = loadHistory();
-  const runA = runs.find((r) => r.id === el.cmpRunA.value) || null;
-  const runB = runs.find((r) => r.id === el.cmpRunB.value) || null;
-  comparePair = { aId: runA?.id || null, bId: runB?.id || null };
-  el.btnCmpMap.disabled = !runA;
-
-  if (!runA) {
-    el.cmpSummary.textContent = 'Bấm "Nạp mẫu 42 ngày" để xem so sánh từng đoạn 1 km.';
-    el.cmpTable.innerHTML = '';
-    drawSplitCompareChart(el.chartSplits, { rows: [] }, currentTheme);
-    return;
-  }
-
-  const cmp = compareRunSegments(runA, runB);
-  const deltaText = cmp.deltaTotalSpeedKmh !== null
-    ? (cmp.deltaTotalSpeedKmh >= 0 ? `A +${cmp.deltaTotalSpeedKmh} km/h` : `A ${cmp.deltaTotalSpeedKmh} km/h`)
-    : '';
-  el.cmpSummary.innerHTML = `<strong>${cmp.pacingStyle}</strong>${deltaText ? ` · ${deltaText}` : ''}${cmp.fastestA ? ` · Max Km ${cmp.fastestA.km} (${cmp.fastestA.pace})` : ''}`;
-
-  drawSplitCompareChart(el.chartSplits, cmp, currentTheme);
-
-  el.cmpTable.innerHTML =
-    `<div class="tbl-row cmp head"><span>Đoạn</span><span>Buổi A</span><span>Buổi B</span><span>Chênh</span></div>` +
-    cmp.rows.map((r) => {
-      const aStr = r.a ? `${r.a.pace} (${r.a.speedKmh})` : '--';
-      const bStr = r.b ? `${r.b.pace} (${r.b.speedKmh})` : '--';
-      let dStr = '--', dCls = '';
-      if (r.deltaSec !== null) {
-        dStr = r.deltaSec <= 0 ? `${r.deltaSec}s` : `+${r.deltaSec}s`;
-        dCls = r.deltaSec <= 0 ? 'pos-fast' : 'pos-slow';
-      }
-      return `<div class="tbl-row cmp"><strong>Km ${r.km}</strong><span>${aStr}</span><span>${bStr}</span><span class="${dCls}">${dStr}</span></div>`;
-    }).join('');
 }
 
 function renderRankAndAccount(list = loadHistory()) {
@@ -1830,12 +1661,15 @@ async function triggerAutoSync({ silent = true } = {}) {
     } else if (res.status === 'offline') {
       el.accStatusBox.className = 'callout warn';
       el.accStatusBox.textContent = `Đang offline — còn ${res.pendingCount} thay đổi sẽ tự đồng bộ khi có mạng.`;
+    } else if (res.status === 'firestore_disabled') {
+      el.accStatusBox.className = 'callout ok';
+      el.accStatusBox.textContent = 'Đã đăng nhập Google ✓ (Dữ liệu đang lưu cục bộ trên máy; bật Cloud Firestore để đồng bộ chéo thiết bị.)';
     } else if (res.status === 'local_only') {
       el.accStatusBox.className = 'callout';
-      el.accStatusBox.textContent = 'Đang dùng tài khoản lưu trên máy. Gắn cấu hình Firebase & đăng nhập Google để đồng bộ Cloud.';
+      el.accStatusBox.textContent = 'Đang dùng tài khoản lưu trên máy. Bấm Đăng nhập Google để liên kết tài khoản.';
     } else if (res.status !== 'no_account') {
-      el.accStatusBox.className = 'callout danger';
-      el.accStatusBox.textContent = `Đồng bộ chưa thành công (${res.status}${res.code ? ` ${res.code}` : ''}) — dữ liệu vẫn an toàn trên máy.`;
+      el.accStatusBox.className = 'callout warn';
+      el.accStatusBox.textContent = `Chưa đồng bộ được (${res.status}${res.code ? ` ${res.code}` : ''}) — dữ liệu vẫn an toàn trên máy.`;
     }
   }
   return res;
@@ -1845,10 +1679,9 @@ async function openAccountDialog() {
   const runs = loadHistory();
   const physiqueInfo = renderRankAndAccount(runs);
   const acc = loadAccount();
-  const fb = loadFirebaseConfig();
-  if (el.inpFbApiKey) el.inpFbApiKey.value = fb?.apiKey || '';
-  if (el.inpFbDomain) el.inpFbDomain.value = fb?.authDomain || '';
-  if (el.inpFbProject) el.inpFbProject.value = fb?.projectId || '';
+  const inApp = isInAppBrowser();
+  if (el.accInAppWarn) el.accInAppWarn.hidden = !inApp;
+  if (el.btnCopyAppLink) el.btnCopyAppLink.hidden = !inApp;
 
   if (acc) {
     const provLabel = acc.provider === 'google' ? 'Google' : 'Nội bộ offline';
@@ -1955,21 +1788,10 @@ function renderHistory() {
     btnView.className = 'chip-btn active';
     btnView.textContent = 'Nhiệt';
     btnView.addEventListener('click', () => {
-      clearGhostState();
-      clearLifetimeHeatmapUi();
       map.setReviewRoute(r.points || []);
       el.reviewBannerText.textContent = `${formatDistance(r.distanceM)} km · ${r.caloriesGross || 0} kcal`;
       el.reviewBanner.hidden = false;
       showTab('run');
-    });
-
-    const btnCmp = document.createElement('button');
-    btnCmp.type = 'button';
-    btnCmp.className = 'chip-btn';
-    btnCmp.textContent = 'So sánh';
-    btnCmp.addEventListener('click', () => {
-      comparePair.aId = r.id;
-      showTab('analytics');
     });
 
     const btnGpx = document.createElement('button');
@@ -1978,29 +1800,6 @@ function renderHistory() {
     btnGpx.textContent = 'GPX';
     btnGpx.disabled = !r.points || r.points.length === 0;
     btnGpx.addEventListener('click', () => downloadGpx(r));
-
-    const btnTcx = document.createElement('button');
-    btnTcx.type = 'button';
-    btnTcx.className = 'chip-btn';
-    btnTcx.textContent = 'TCX';
-    btnTcx.title = 'Xuất Garmin TCX';
-    btnTcx.disabled = !r.points || r.points.length === 0;
-    btnTcx.addEventListener('click', () => downloadTcx(r));
-
-    const btnGhost = document.createElement('button');
-    btnGhost.type = 'button';
-    btnGhost.className = 'chip-btn';
-    btnGhost.textContent = 'Ghost';
-    btnGhost.title = 'Đua với buổi chạy này';
-    btnGhost.addEventListener('click', () => {
-      ghostRun = r;
-      clearLifetimeHeatmapUi();
-      map.setReviewRoute(r.points || []);
-      el.reviewBannerText.textContent = `👻 Ghost: ${r.routeName || 'NT'} (${formatDistance(r.distanceM)}km)`;
-      el.reviewBanner.hidden = false;
-      el.statusNote.textContent = 'Đã chọn Ghost — bấm BẮT ĐẦU để đua trực tiếp';
-      showTab('run');
-    });
 
     const btnCard = document.createElement('button');
     btnCard.type = 'button';
@@ -2027,7 +1826,7 @@ function renderHistory() {
       renderHistory();
     });
 
-    actions.append(btnView, btnCmp, btnGhost, btnCard, btnGpx, btnTcx, btnDel);
+    actions.append(btnView, btnCard, btnGpx, btnDel);
     li.append(head, stats);
     if (r.rpe || r.elevationGainM > 0) {
       const meta = document.createElement('div');
@@ -2131,7 +1930,6 @@ el.btnDemo.addEventListener('click', () => {
   tracker.setDemoMode(next);
   if (next) {
     el.reviewBanner.hidden = true;
-    clearLifetimeHeatmapUi();
     map.clearOverlays();
     const wp = DEMO_ROUTES[tracker.demoRouteKey].waypoints[0];
     map.focusCenter(wp[0] + 0.006, wp[1], 14.6);
@@ -2191,21 +1989,6 @@ el.btnGymLogSession?.addEventListener('click', () => {
   el.statusNote.textContent = `Đã ghi nhận buổi Gym #${gymState.sessionsCount} (+120 điểm thể hình)`;
 });
 
-el.btnGymMode?.addEventListener('click', () => {
-  gymVisualMode = gymVisualMode === 'photo' ? '3d' : 'photo';
-  if (gymVisualMode === '3d') {
-    stopGymPhotoLoop();
-    if (currentTab === 'gym' && gymPlayer) {
-      gymPlayer.resize();
-      gymPlayer.start();
-    }
-  } else {
-    gymPlayer?.stop();
-    if (currentTab === 'gym') startGymPhotoLoop();
-  }
-  syncGymStageControls();
-});
-
 el.btnGymFrame0?.addEventListener('click', () => {
   gymPhotoPlaying = false;
   stopGymPhotoLoop();
@@ -2221,32 +2004,16 @@ el.btnGymFrame1?.addEventListener('click', () => {
 });
 
 el.btnGymPlay?.addEventListener('click', () => {
-  if (gymVisualMode === '3d') {
-    if (!gymPlayer) return;
-    gymPlayer.togglePlay();
-  } else {
-    gymPhotoPlaying = !gymPhotoPlaying;
-    if (gymPhotoPlaying) startGymPhotoLoop();
-    else stopGymPhotoLoop();
-  }
+  gymPhotoPlaying = !gymPhotoPlaying;
+  if (gymPhotoPlaying) startGymPhotoLoop();
+  else stopGymPhotoLoop();
   syncGymStageControls();
 });
 
 el.btnGymSpeed?.addEventListener('click', () => {
-  if (gymVisualMode === '3d') {
-    if (!gymPlayer) return;
-    gymPlayer.cycleSpeed();
-  } else {
-    const speeds = [0.75, 1, 1.25];
-    gymPhotoSpeed = speeds[(speeds.indexOf(gymPhotoSpeed) + 1) % speeds.length];
-    if (gymPhotoPlaying) startGymPhotoLoop();
-  }
-  syncGymStageControls();
-});
-
-el.btnGymAngle?.addEventListener('click', () => {
-  if (!gymPlayer) return;
-  gymPlayer.cycleAngle();
+  const speeds = [0.75, 1, 1.25];
+  gymPhotoSpeed = speeds[(speeds.indexOf(gymPhotoSpeed) + 1) % speeds.length];
+  if (gymPhotoPlaying) startGymPhotoLoop();
   syncGymStageControls();
 });
 
@@ -2330,21 +2097,6 @@ el.btnHeatmap.addEventListener('click', () => {
   el.heatmapLegend.hidden = !next;
 });
 
-el.btnAllRoutes.addEventListener('click', () => {
-  allRoutesActive = !allRoutesActive;
-  el.btnAllRoutes.classList.toggle('active-heat', allRoutesActive);
-  if (allRoutesActive) {
-    const routes = loadHistory().map((r) => r.points || []);
-    const validCount = routes.filter((pts) => pts.length >= 2).length;
-    map.setLifetimeRoutes(routes);
-    el.statusNote.textContent = validCount > 0
-      ? `Bản đồ nhiệt: ${validCount} tuyến chạy đã lưu`
-      : 'Chưa có tuyến chạy nào để vẽ nhiệt';
-  } else {
-    map.setLifetimeRoutes(null);
-  }
-});
-
 function cancelCountdown() {
   if (countdownTimer !== null) {
     clearTimeout(countdownTimer);
@@ -2377,7 +2129,6 @@ function playCountdownBeep(freq = 720, dur = 0.12) {
 function startRunImmediate() {
   cancelCountdown();
   el.reviewBanner.hidden = true;
-  clearLifetimeHeatmapUi();
   map.clearOverlays();
   if (keepAliveEnabled) keepAlive.start();
   tracker.start();
@@ -2452,8 +2203,6 @@ el.dlgStop.addEventListener('close', () => {
     keepAlive.stop();
     const record = tracker.stop();
     clearActiveRun();
-    clearGhostState();
-    clearLifetimeHeatmapUi();
     if (record && (record.durationMs >= 1000 || record.distanceM > 0)) {
       const rpeVal = Number(el.inpStopRpe.value);
       if (Number.isFinite(rpeVal) && rpeVal >= 1 && rpeVal <= 10) record.rpe = rpeVal;
@@ -2470,8 +2219,6 @@ el.dlgStop.addEventListener('close', () => {
     keepAlive.stop();
     tracker.stop();
     clearActiveRun();
-    clearGhostState();
-    clearLifetimeHeatmapUi();
     tracker.resetData();
     if (tracker.demoMode) tracker.setDemoMode(true);
     renderTelemetry(tracker.getSnapshot());
@@ -2522,8 +2269,6 @@ el.btnGpsCenter.addEventListener('click', () => {
   }
 });
 el.btnCloseReview.addEventListener('click', () => {
-  clearGhostState();
-  clearLifetimeHeatmapUi();
   map.clearOverlays();
   el.reviewBanner.hidden = true;
 });
@@ -2614,30 +2359,14 @@ document.addEventListener('visibilitychange', () => {
   } else if (document.visibilityState === 'visible') {
     if (tracker.state === 'running') tracker.onWakeFromBackground();
     if (currentTab === 'gym') {
-      if (gymVisualMode === '3d') gymPlayer?.start();
-      else startGymPhotoLoop();
+      startGymPhotoLoop();
     }
   }
 });
 
 el.btnSeedDemo.addEventListener('click', () => {
   seedDemoHistory(profile);
-  comparePair = { aId: null, bId: null };
   renderAnalytics();
-});
-el.cmpRunA.addEventListener('change', renderComparison);
-el.cmpRunB.addEventListener('change', renderComparison);
-el.btnCmpMap.addEventListener('click', () => {
-  const runs = loadHistory();
-  const runA = runs.find((r) => r.id === el.cmpRunA.value);
-  const runB = runs.find((r) => r.id === el.cmpRunB.value);
-  if (!runA) return;
-  clearGhostState();
-  clearLifetimeHeatmapUi();
-  map.setCompareRoutes(runA, runB);
-  el.reviewBannerText.textContent = `A (${formatDistance(runA.distanceM)}km) vs B (${runB ? formatDistance(runB.distanceM) : 0}km)`;
-  el.reviewBanner.hidden = false;
-  showTab('run');
 });
 
 el.btnClearHistory.addEventListener('click', () => el.dlgClear.showModal());
@@ -2698,10 +2427,14 @@ if (el.gymMuscleFilter) {
 el.btnObGoogle?.addEventListener('click', async () => {
   try {
     if (el.obGoogleStatus) el.obGoogleStatus.textContent = 'Đang mở đăng nhập Google...';
-    const acc = await signInWithGoogleFirebase();
-    if (acc && el.obName) el.obName.value = acc.displayName || '';
+    const res = await signInWithGoogleFirebase();
+    if (res?.redirecting) {
+      if (el.obGoogleStatus) el.obGoogleStatus.textContent = 'Đang chuyển sang trang đăng nhập Google...';
+      return;
+    }
+    if (res && el.obName) el.obName.value = res.displayName || '';
     if (el.obGoogleStatus) {
-      el.obGoogleStatus.textContent = `✅ Đã đăng nhập Google: ${acc.displayName}${acc.email ? ` (${acc.email})` : ''}`;
+      el.obGoogleStatus.textContent = `✅ Đã đăng nhập Google: ${res.displayName}${res.email ? ` (${res.email})` : ''}`;
     }
     if (el.btnObGoogle) el.btnObGoogle.textContent = 'Đã đăng nhập Google ✓';
     markPendingSync();
@@ -2787,11 +2520,28 @@ el.btnLocalLogin?.addEventListener('click', () => {
   }
 });
 
+el.btnCopyAppLink?.addEventListener('click', async () => {
+  const url = (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null')
+    ? window.location.origin
+    : '';
+  try {
+    if (url) await navigator.clipboard?.writeText(url);
+    el.btnCopyAppLink.textContent = 'Đã chép ✓';
+  } catch {
+    el.accStatusBox.className = 'callout warn';
+    el.accStatusBox.textContent = `Hãy mở link bằng Safari / Chrome: ${url || 'nganmoerun.web.app'}`;
+  }
+});
+
 el.btnGoogleLogin?.addEventListener('click', async () => {
   try {
     el.accStatusBox.className = 'callout';
     el.accStatusBox.textContent = 'Đang mở đăng nhập Google...';
-    await signInWithGoogleFirebase();
+    const res = await signInWithGoogleFirebase();
+    if (res?.redirecting) {
+      el.accStatusBox.textContent = 'Đang chuyển sang trang đăng nhập Google...';
+      return;
+    }
     markPendingSync();
     await triggerAutoSync({ silent: false });
     openAccountDialog();
@@ -2807,18 +2557,6 @@ el.btnSignOut?.addEventListener('click', () => {
   signOutAccount();
   renderRankAndAccount();
   openAccountDialog();
-});
-
-el.btnSaveFb?.addEventListener('click', () => {
-  const saved = saveFirebaseConfig({
-    apiKey: el.inpFbApiKey.value,
-    authDomain: el.inpFbDomain.value,
-    projectId: el.inpFbProject.value,
-  });
-  el.accStatusBox.className = saved ? 'callout ok' : 'callout warn';
-  el.accStatusBox.textContent = saved
-    ? `Đã lưu cấu hình Firebase (${saved.projectId}) — bấm "Đăng nhập Google" để kết nối Cloud.`
-    : 'Đã xóa cấu hình Firebase (chưa đủ apiKey / authDomain / projectId).';
 });
 
 window.addEventListener('online', () => {
@@ -2890,7 +2628,6 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
       data = JSON.parse(text);
       cityDataCache.set(meta.id, data);
     }
-    clearLifetimeHeatmapUi();
     map.loadData(data, meta);
     el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · Offline`;
     if (userInitiated) {
@@ -2958,6 +2695,18 @@ if (!tracker.demoMode) tracker.startPassiveWatch();
 renderTelemetry(tracker.getSnapshot());
 renderPlanView();
 renderHistory();
+restoreGoogleSession().then((res) => {
+  if (res?.account) {
+    renderRankAndAccount();
+    if (res.fromRedirect) {
+      el.statusNote.textContent = `Đã đăng nhập Google: ${res.account.displayName}`;
+      markPendingSync();
+      triggerAutoSync({ silent: true });
+    }
+  } else if (res?.error) {
+    el.statusNote.textContent = res.error;
+  }
+});
 if (!recoveredRun && !isOnboarded()) {
   openOnboardingDialog();
 }

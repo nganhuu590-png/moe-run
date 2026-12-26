@@ -96,6 +96,10 @@ import { renderRankBadgeSvg, getRankThemeMeta } from '../app/rank-fx.js';
 import { renderRunCardCanvas, drawActivityHeatmap } from '../app/charts.js';
 import {
   DEFAULT_FIREBASE_CONFIG,
+  AUTH_REDIRECT_KEY,
+  isInAppBrowser,
+  getEffectiveFirebaseConfig,
+  formatFirebaseAuthError,
   signInLocalAccount,
   loadAccount,
   loadSyncState,
@@ -289,7 +293,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v25'), 'Expected SW cache moe-run-offline-v25');
+  assert.ok(swText.includes('moe-run-offline-v26'), 'Expected SW cache moe-run-offline-v26');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1114,9 +1118,9 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v25'), 'Expected v25 badge in index.html');
-  assert.ok(html.includes('class="rank-details" open'), '10-tier table must be open by default');
-  assert.ok(html.includes('class="refs-details" open'), 'Abbreviation glossary must be open by default');
+  assert.ok(html.includes('v26'), 'Expected v26 badge in index.html');
+  assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
+  assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
   const mockCtx = {
     setTransform() {}, createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }),
@@ -1265,4 +1269,39 @@ test('v25 PPL splits (50 real photos), 1RM Brzycki, Tanaka HR zones, TDEE/Macro,
     const meta = getRankThemeMeta(i);
     assert.ok(meta.aura && meta.glow && meta.bg);
   }
+});
+
+test('v26 Google Auth fixes (SW bypass, COOP, In-App WebView detection, same-origin authDomain) & strong UI slim-down', () => {
+  // 1. Auth helpers
+  assert.equal(AUTH_REDIRECT_KEY, 'moe_run_auth_redirect_v1');
+  assert.equal(isInAppBrowser('Mozilla/5.0 Zalo/24.0'), true);
+  assert.equal(isInAppBrowser('Mozilla/5.0 FBAN/FBIOS'), true);
+  assert.equal(isInAppBrowser('Mozilla/5.0 TikTok'), true);
+  assert.equal(isInAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1'), false);
+
+  const webAppCfg = getEffectiveFirebaseConfig(DEFAULT_FIREBASE_CONFIG, 'nganmoerun.web.app');
+  assert.equal(webAppCfg.authDomain, 'nganmoerun.web.app');
+  const localCfg = getEffectiveFirebaseConfig(DEFAULT_FIREBASE_CONFIG, 'localhost');
+  assert.equal(localCfg.authDomain, 'nganmoerun.firebaseapp.com');
+
+  assert.ok(formatFirebaseAuthError({ code: 'auth/popup-blocked' }).includes('chặn cửa sổ'));
+  assert.ok(formatFirebaseAuthError({ code: 'auth/unauthorized-domain' }).includes('nganmoerun.web.app'));
+  assert.ok(formatFirebaseAuthError({ code: 'auth/operation-not-allowed' }).includes('Firebase Authentication'));
+  assert.ok(formatFirebaseAuthError({ code: 'disallowed_useragent' }).includes('Safari / Chrome'));
+
+  // 2. SW bypasses /__/ Firebase Auth endpoints & firebase.json has COOP header
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("startsWith('/__/')"), 'SW must bypass /__/ Firebase Auth handler');
+  const fbJson = fs.readFileSync(path.resolve('D:/appchaybo/duanaaa/firebase.json'), 'utf8');
+  assert.ok(fbJson.includes('same-origin-allow-popups'), 'firebase.json must set COOP same-origin-allow-popups');
+
+  // 3. Slimmed-down HTML removes clutter & has zero broken JS DOM refs
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  for (const removedId of ['btn-all-routes', 'gym-canvas', 'chart-heatmap', 'chart-splits', 'inp-fb-apikey']) {
+    assert.ok(!html.includes(`id="${removedId}"`), `Expected removed cluttered element #${removedId} to be gone`);
+  }
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `Missing DOM IDs after v26 slim-down: ${missing.join(', ')}`);
 });

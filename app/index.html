@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=25b">
+  <link rel="stylesheet" href="./styles.css?v=26">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v25</span>
+            <span id="version-badge" class="badge badge-volt">v26</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
@@ -76,7 +76,6 @@
           <button id="btn-zoom-in" class="map-btn" type="button" aria-label="Phóng to">+</button>
           <button id="btn-zoom-out" class="map-btn" type="button" aria-label="Thu nhỏ">−</button>
           <button id="btn-heatmap" class="map-btn active-opt" type="button" aria-label="Màu tốc độ" title="Màu tốc độ">⚡</button>
-          <button id="btn-all-routes" class="map-btn" type="button" aria-label="Nhiệt toàn bộ tuyến" title="Nhiệt toàn bộ tuyến">🔥</button>
           <button id="btn-gps-center" class="map-btn" type="button" aria-label="Về GPS" title="Về GPS">◎</button>
           <button id="btn-fit-city" class="map-btn" type="button" aria-label="Toàn TP" title="Toàn TP">⛶</button>
         </div>
@@ -108,7 +107,7 @@
           <button type="button" class="goal-chip interval-chip" data-interval-id="int_400" title="6 vòng · 400m nhanh / 200m đi bộ">400m×6 vòng</button>
           <button type="button" class="goal-chip interval-chip" data-interval-id="rw_3_1" title="5 vòng · 3p chạy / 1p đi bộ">Chạy 3p/Đi 1p</button>
         </div>
-        <div id="goal-explain-box" class="goal-explain-box"></div>
+        <div id="goal-explain-box" class="goal-explain-box" hidden></div>
 
         <div id="goal-live-bar" class="goal-live-bar" hidden>
           <div class="goal-live-head">
@@ -191,19 +190,16 @@
           <button type="button" class="goal-chip" data-muscle-filter="legs">Chân</button>
         </div>
         <div id="gym-note" class="callout ok"></div>
-        <div id="gym-split-science" class="gym-split-science"></div>
 
-        <section id="gym-stage" class="gym-stage" aria-label="Mô phỏng động tác 3D xoay 360 độ và bản đồ nhóm cơ">
+        <section id="gym-stage" class="gym-stage" aria-label="Ảnh người thật hướng dẫn động tác Gym và bản đồ nhóm cơ">
           <div class="gym-stage-head">
             <div class="gym-stage-info">
               <strong id="gym-stage-title">Đẩy ngực tạ đòn ngang (Barbell Bench Press)</strong>
               <span id="gym-stage-tempo" class="badge badge-info">Nhịp 2-1-1 (hạ-giữ-lên) · 4×8</span>
             </div>
             <div class="gym-stage-controls">
-              <button id="btn-gym-mode" type="button" class="chip-btn active" title="Chuyển giữa ảnh người thật và mô hình 3D xoay">📸 Ảnh thật</button>
               <button id="btn-gym-play" type="button" class="chip-btn active" aria-pressed="true" title="Tạm dừng / Phát">⏸</button>
-              <button id="btn-gym-speed" type="button" class="chip-btn" title="Đổi tốc độ mô phỏng">1x</button>
-              <button id="btn-gym-angle" type="button" class="chip-btn" title="Đổi góc quay 3D" hidden>3/4</button>
+              <button id="btn-gym-speed" type="button" class="chip-btn" title="Đổi tốc độ chuyển ảnh">1x</button>
             </div>
           </div>
           <div class="gym-stage-grid">
@@ -218,7 +214,6 @@
                   <button id="btn-gym-frame-1" type="button" class="gym-frame-btn" title="Xem tư thế đỉnh động tác">2</button>
                 </div>
               </div>
-              <canvas id="gym-canvas" class="gym-canvas" aria-label="Hoạt họa 3D hướng dẫn động tác Gym, kéo để xoay 360 độ" hidden></canvas>
             </div>
             <div class="gym-muscle-panel">
               <div id="gym-muscle-map" class="gym-muscle-map"></div>
@@ -253,19 +248,19 @@
           <button type="button" class="chip-btn" data-rest-sec="120">120s</button>
           <button id="btn-gym-timer-stop" type="button" class="chip-btn danger" hidden>Dừng</button>
         </div>
-        <details class="rank-details">
-          <summary>Khởi động động 5p &amp; Thả lỏng 5p (Behm 2016)</summary>
-          <div id="gym-warmup-box" class="warmup-box"></div>
-        </details>
         <ul id="gym-exercises" class="checklist gym-exercises"></ul>
-      </article>
-
-      <article class="glass-card">
-        <div class="card-head">
-          <h2>KHOA HỌC THỂ HÌNH (ACSM · NSCA · GOOGLE SCHOLAR)</h2>
-          <span id="gym-protein-badge" class="badge badge-info">Đạm ~105g/ngày</span>
-        </div>
-        <div id="gym-science-box" class="gym-science-grid"></div>
+        <details class="rank-details">
+          <summary>Khoa học lịch PPL · Khởi động 5p &amp; Nguyên tắc tăng cơ</summary>
+          <div class="ref-details-stack" style="margin-top:7px">
+            <div id="gym-split-science" class="gym-split-science"></div>
+            <div id="gym-warmup-box" class="warmup-box"></div>
+            <div class="card-head" style="margin-top:2px">
+              <span class="metric-label">4 NGUYÊN TẮC TĂNG CƠ (ACSM · NSCA)</span>
+              <span id="gym-protein-badge" class="badge badge-info">Đạm ~105g/ngày</span>
+            </div>
+            <div id="gym-science-box" class="gym-science-grid"></div>
+          </div>
+        </details>
       </article>
     </section>
 
@@ -310,20 +305,14 @@
             </select>
           </label>
         </div>
-        <div class="form-grid">
-          <label class="field"><span>Mục tiêu</span>
-            <select id="inp-goal">
-              <option value="health">Khỏe</option>
-              <option value="fatloss">Giảm mỡ</option>
-              <option value="speed">Tăng tốc</option>
-              <option value="endurance">Sức bền</option>
-            </select>
-          </label>
-          <div class="kpi-box" style="justify-content:center">
-            <span class="metric-label">ĐẠM PHỤC HỒI (MORTON 2018)</span>
-            <strong id="val-protein-target" class="accent-volt">-- g/ngày</strong>
-          </div>
-        </div>
+        <label class="field"><span>Mục tiêu</span>
+          <select id="inp-goal">
+            <option value="health">Khỏe</option>
+            <option value="fatloss">Giảm mỡ</option>
+            <option value="speed">Tăng tốc</option>
+            <option value="endurance">Sức bền</option>
+          </select>
+        </label>
         <div id="body-log-box" class="body-log-box"></div>
 
         <div id="calc-results" class="kpi-grid"></div>
@@ -366,44 +355,43 @@
         <ul id="plan-days" class="checklist"></ul>
       </article>
 
-      <!-- Compact 5 VDOT Zones -->
+      <!-- Compact Collapsed Reference & Extra Tools Card -->
       <article class="glass-card">
-        <div class="card-head"><h2>5 VÙNG TỐC ĐỘ (VDOT — theo sức chạy)</h2></div>
-        <div class="mini-help-note">E: Nhẹ · M: Đường dài · T: Ngưỡng bền · I: Biến tốc · R: Nước rút</div>
-        <div id="zones-table" class="mini-table"></div>
-      </article>
+        <div class="card-head"><h2>CÔNG CỤ &amp; TÀI LIỆU KHOA HỌC</h2></div>
+        <div class="ref-details-stack">
+          <details class="refs-details">
+            <summary>5 vùng tốc độ (VDOT — theo sức chạy)</summary>
+            <div class="mini-help-note" style="margin:5px 0">E: Nhẹ · M: Đường dài · T: Ngưỡng bền · I: Biến tốc · R: Nước rút</div>
+            <div id="zones-table" class="mini-table"></div>
+          </details>
 
-      <!-- 3 Golden Rules + Heat/Fueling + Collapsed Sources -->
-      <article class="glass-card">
-        <div class="card-head">
-          <h2>NHIỆT ĐỘ · NƯỚC &amp; GEL</h2>
-          <span id="heat-risk-badge" class="badge badge-warn">Nóng</span>
-        </div>
-        <div class="form-grid">
-          <label class="field"><span>Nhiệt độ (°C)</span><input id="inp-temp" type="number" min="0" max="45" value="31"></label>
-          <label class="field"><span>Độ ẩm (%)</span><input id="inp-humidity" type="number" min="15" max="100" value="78"></label>
-        </div>
-        <div id="heat-results" class="kpi-grid"></div>
-        <div id="heat-note" class="callout"></div>
-      </article>
+          <details class="refs-details">
+            <summary>Nhiệt độ · Nước &amp; Gel (<span id="heat-risk-badge" class="badge badge-warn">Nóng</span>)</summary>
+            <div class="form-grid" style="margin:6px 0">
+              <label class="field"><span>Nhiệt độ (°C)</span><input id="inp-temp" type="number" min="0" max="45" value="31"></label>
+              <label class="field"><span>Độ ẩm (%)</span><input id="inp-humidity" type="number" min="15" max="100" value="78"></label>
+            </div>
+            <div id="heat-results" class="kpi-grid"></div>
+            <div id="heat-note" class="callout" style="margin-top:6px"></div>
+          </details>
 
-      <article class="glass-card">
-        <div class="card-head"><h2>3 LUẬT VÀNG</h2></div>
-        <div id="methods-list" class="methods-list"></div>
-        <details class="refs-details" open>
-          <summary>Giải thích toàn bộ ký hiệu viết tắt (PACE, BMI, VDOT, ACWR...)</summary>
-          <dl id="glossary-list" class="glossary-list"></dl>
-        </details>
-        <details class="refs-details">
-          <summary>Nguồn khoa học (27 công trình Google Scholar có mã DOI) &amp; 18 repo GitHub</summary>
-          <ol id="refs-list" class="refs-list"></ol>
-          <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
-          <ul id="oss-list" class="refs-list"></ul>
-        </details>
+          <details class="refs-details">
+            <summary>3 Luật vàng &amp; Giải thích viết tắt (18 mục)</summary>
+            <div id="methods-list" class="methods-list" style="margin:6px 0"></div>
+            <dl id="glossary-list" class="glossary-list"></dl>
+          </details>
+
+          <details class="refs-details">
+            <summary>Nguồn khoa học (27 công trình Google Scholar DOI) &amp; 18 repo GitHub</summary>
+            <ol id="refs-list" class="refs-list"></ol>
+            <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
+            <ul id="oss-list" class="refs-list"></ul>
+          </details>
+        </div>
       </article>
     </section>
 
-    <!-- Tab 3: Analytics -->
+    <!-- Tab 4: Analytics (slimmed) -->
     <section id="view-analytics" class="view view-scroll" aria-label="Phân tích" hidden>
       <article class="glass-card">
         <div class="card-head">
@@ -417,6 +405,8 @@
           <div class="kpi-box"><span class="metric-label">ACWR · Quá tải</span><strong id="an-acwr">0.00</strong><small>0.8–1.3 an toàn</small></div>
         </div>
         <div id="an-status-banner" class="callout"></div>
+        <div class="mini-help-note">Xanh: Thể lực (CTL) · Đỏ: Độ mệt (ATL) · Xanh dương: Sẵn sàng (TSB) — 28 ngày</div>
+        <canvas id="chart-fitness" class="chart-canvas"></canvas>
       </article>
 
       <article class="glass-card">
@@ -438,41 +428,12 @@
       </article>
 
       <article class="glass-card">
-        <div class="card-head"><h2>CHUỖI NGÀY &amp; LƯỚI NHIỆT 16 TUẦN</h2></div>
-        <div class="kpi-grid">
-          <div class="kpi-box"><span class="metric-label">Chuỗi</span><strong id="an-streak" class="accent-volt">0</strong><small>ngày liền</small></div>
-          <div class="kpi-box"><span class="metric-label">Kỷ lục</span><strong id="an-best-streak">0</strong><small>ngày dài nhất</small></div>
-          <div class="kpi-box"><span class="metric-label">Độ đều (Eddington)</span><strong id="an-eddington" class="accent-red">E0</strong><small id="an-eddington-next">+1 ngày ≥1km</small></div>
-        </div>
-        <div class="mini-help-note">Ví dụ: E5 nghĩa là bạn có ít nhất 5 ngày chạy từ 5 km trở lên.</div>
-        <canvas id="chart-heatmap" class="chart-canvas chart-hm" aria-label="Lưới nhiệt 16 tuần chạy bộ"></canvas>
-      </article>
-
-      <article class="glass-card">
-        <div class="card-head"><h2>BIỂU ĐỒ 28 NGÀY</h2></div>
-        <div class="mini-help-note">Xanh: Nền thể lực (CTL) · Đỏ: Độ mệt (ATL) · Vàng: Phong độ (TSB)</div>
-        <canvas id="chart-fitness" class="chart-canvas"></canvas>
-      </article>
-
-      <article class="glass-card">
         <div class="card-head">
           <h2>KM / TUẦN &amp; DỰ ĐOÁN</h2>
           <span id="an-vdot-badge" class="badge badge-volt">VDOT --</span>
         </div>
         <canvas id="chart-weekly" class="chart-canvas chart-sm"></canvas>
         <div id="race-predictions" class="pred-grid"></div>
-      </article>
-
-      <article class="glass-card">
-        <div class="card-head"><h2>SO SÁNH TỪNG ĐOẠN 1 KM</h2></div>
-        <div class="form-grid">
-          <label class="field"><span>Buổi A (Đỏ)</span><select id="cmp-run-a"></select></label>
-          <label class="field"><span>Buổi B (Xanh)</span><select id="cmp-run-b"></select></label>
-        </div>
-        <div id="cmp-summary" class="callout"></div>
-        <canvas id="chart-splits" class="chart-canvas chart-sm"></canvas>
-        <div id="cmp-table" class="mini-table"></div>
-        <button id="btn-cmp-map" class="cta-btn cta-primary" type="button">SO SÁNH TRÊN BẢN ĐỒ</button>
       </article>
     </section>
 
@@ -503,7 +464,6 @@
           <span id="rank-next-text" class="rank-next-text">Lên 💪 Sơ Cấp: cần thêm 150 điểm thể hình</span>
           <span id="sync-status-badge" class="badge badge-muted">Chưa đăng nhập</span>
         </div>
-        <div id="rank-formula-note" class="rank-formula-note">Cách tính: 1km = +10đ · 1h chạy = +50đ · 1 buổi Gym = +120đ · 1 bài Gym = +35đ · BMI chuẩn = +100đ</div>
         <div id="rank-physique-pills" class="rank-physique-pills"></div>
         <div class="rank-bars">
           <div class="rank-bar-row">
@@ -511,8 +471,9 @@
             <progress id="rank-tier-progress" class="goal-progress" max="100" value="0" aria-label="Tiến độ lên bậc thể hình tiếp theo"></progress>
           </div>
         </div>
-        <details class="rank-details" open>
-          <summary>Bảng 10 Bậc Thể Hình (chạm để xem thử huy hiệu &amp; hiệu ứng)</summary>
+        <details class="rank-details">
+          <summary>Bảng 10 Bậc Thể Hình (chạm để xem thử huy hiệu &amp; cách tính điểm)</summary>
+          <div id="rank-formula-note" class="rank-formula-note" style="margin:5px 0">Cách tính: 1km = +10đ · 1h chạy = +50đ · 1 buổi Gym = +120đ · 1 bài Gym = +35đ · BMI chuẩn = +100đ</div>
           <div id="physique-tier-table" class="mini-table tier-table"></div>
         </details>
       </div>
@@ -554,7 +515,7 @@
           <div class="kpi-box"><span class="metric-label">Calo Max</span><strong id="pr-kcal">0</strong><small>kcal</small></div>
         </div>
         <div id="pr-efforts" class="efforts-strip" aria-label="Thành tích tốt nhất"></div>
-        <div class="mini-help-note">CSV: mở bằng Excel · GPX/TCX: file định vị chuẩn đồng hồ thể thao · PR: Kỷ lục cá nhân</div>
+        <div class="mini-help-note">CSV: mở bằng Excel · GPX: file định vị chuẩn đồng hồ · PR: Kỷ lục cá nhân</div>
         <div id="hist-import-note" class="callout ok" hidden></div>
       </div>
       <ul id="history-list" class="history-list"></ul>
@@ -632,6 +593,9 @@
   <dialog id="dlg-onboarding" class="app-dialog dlg-onboard" closedby="any" aria-labelledby="dlg-ob-title">
     <form method="dialog">
       <h2 id="dlg-ob-title">Chào mừng đến Moe Run!</h2>
+      <div id="ob-inapp-warn" class="inapp-warn-box" hidden>
+        ⚠️ Đang mở trong Zalo/App nên Google chặn đăng nhập. Hãy bấm dấu <strong>⋯</strong> → <strong>Mở bằng Safari / Chrome</strong>.
+      </div>
       <div class="ob-step-box">
         <div class="metric-label" style="margin-bottom:5px">BƯỚC 1 · ĐĂNG NHẬP GOOGLE (LƯU &amp; ĐỒNG BỘ HỒ SƠ)</div>
         <button id="btn-ob-google" class="cta-btn cta-primary" type="button" style="width:100%;min-height:40px;font-size:13px">Đăng nhập bằng Google</button>
@@ -691,6 +655,10 @@
         <h2 id="dlg-acc-title" style="margin:0">Tài khoản &amp; Xếp hạng</h2>
         <button value="close" class="chip-btn" type="submit">Đóng</button>
       </div>
+      <div id="acc-inapp-warn" class="inapp-warn-box" hidden>
+        <span>⚠️ Trình duyệt trong Zalo/App bị Google chặn đăng nhập. Hãy mở link bằng <strong>Safari / Chrome</strong>.</span>
+        <button id="btn-copy-app-link" class="chip-btn active" type="button" hidden>Chép link</button>
+      </div>
       <div id="acc-status-box" class="callout" style="margin-bottom:10px">
         Chưa đăng nhập. Dữ liệu vẫn lưu an toàn trên máy và tự đồng bộ khi có mạng.
       </div>
@@ -718,15 +686,6 @@
         <button type="button" class="diff-chip" data-lb-sort="gym">Gym</button>
       </div>
       <ul id="leaderboard-list" class="lb-list"></ul>
-      <details class="refs-details" style="margin-top:8px">
-        <summary>Cấu hình Firebase (bật Google &amp; Cloud thật)</summary>
-        <div class="fb-cfg-grid">
-          <input id="inp-fb-apikey" type="text" placeholder="Firebase apiKey" aria-label="Firebase API Key">
-          <input id="inp-fb-domain" type="text" placeholder="authDomain (xxx.firebaseapp.com)" aria-label="Firebase Auth Domain">
-          <input id="inp-fb-project" type="text" placeholder="projectId" aria-label="Firebase Project ID">
-          <button id="btn-save-fb" class="chip-btn active" type="button">Lưu cấu hình Firebase</button>
-        </div>
-      </details>
     </form>
   </dialog>
 
@@ -744,6 +703,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=25"></script>
+  <script type="module" src="./app.js?v=26"></script>
 </body>
 </html>

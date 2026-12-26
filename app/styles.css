@@ -2531,6 +2531,37 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   100% { transform: scale(1); opacity: 1; }
 }
 
+/* === v26: Compact Reference Stack & In-App Browser Warning === */
+.ref-details-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ref-details-stack > .refs-details {
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.inapp-warn-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(255, 138, 0, 0.16);
+  border: 1px solid var(--warn);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text);
+}
+
 /* Desktop & Tablet Responsive Layout (v22) */
 @media (min-width: 900px) {
   .app-shell {

@@ -1,25 +1,23 @@
-# BÁO CÁO — Moe Run `v25` (Gym PPL + Bụng · 50 Ảnh Thật · 1RM/TDEE/HRmax/Volume · Huy Hiệu SVG Động · 27 DOI)
+# BÁO CÁO — Moe Run `v26` (Sửa Đăng Nhập Google · Diệt Xung Đột · Tinh Gọn Mạnh 5 Tab)
 
-## 1. Nâng cấp cốt lõi đã hoàn thiện
-- **Gym chia lịch chuẩn khoa học Push/Pull/Legs + Bụng (`GYM_PPL_SPLITS`):**
-  - 4 buổi chuyên biệt (**22 bài**, **50 ảnh người thật** `yuhonas/free-exercise-db` 2.96 MB offline, precache đủ trong `app/sw.js` `moe-run-offline-v25b`): `Ngực·Tay sau·Bụng`, `Lưng·Tay trước·Bụng`, `Chân·Mông`, `Bổ trợ chạy`.
-  - Hộp giải thích khoa học `#gym-split-science` (Schoenfeld 2016/2017, ACSM 2009), bộ lọc 6 nhóm cơ, mục **Khởi động động 5p & Thả lỏng 5p** (`Behm et al. 2016`).
-  - **Ước tính `1RM` trực tiếp (`Brzycki 1993` / Epley fallback)** ngay cạnh `Tổng tạ` trong `#gym-set-logger`.
-- **Tiện ích giá trị cao cho Chạy & Gym:**
-  - **Đếm ngược 3-2-1 xuất phát** (có bíp + rung, chạm để hủy, công tắc bật/tắt ở tab `Giáo án`).
-  - **Dinh dưỡng `TDEE` & `Macro`** (`Mifflin 1990` · `Morton 2018` · `ISSN 2017`).
-  - **Giáo án chi tiết hơn**: từng buổi kèm **vùng nhịp tim `bpm`**, khởi động và thả lỏng.
-  - **Phân tích nâng cấp**: thêm **7 thanh khối lượng cơ theo tuần (`≥10 hiệp/tuần`, Schoenfeld 2017)** tự cộng khi tick `✓` ở tab Gym + **5 vùng nhịp tim đích (`Tanaka 2001`: `208 − 0.7 × tuổi`)**.
-- **Xếp hạng lột xác hiệu ứng động (`app/rank-fx.js`):**
-  - 10 huy hiệu kim loại SVG từ **Nhập Môn** đến **Siêu Cấp Thần Thoại (Rồng Vàng)** với vòng hào quang conic xoay, tia sáng spark, quét sáng shimmer, hỗ trợ `prefers-reduced-motion`.
-  - Chạm vào từng hàng trong **Bảng 10 Bậc Thể Hình** để xem thử huy hiệu & aura; có nút **`Về bậc của tôi`**.
-- **Nguồn khoa học chuẩn mực (0 bịa đặt):** Mở rộng lên **27 công trình Google Scholar có mã DOI thật** + **18 repo GitHub**.
+## 1. Sửa đăng nhập Google (`app/auth-sync.js`, `app/sw.js`, `firebase.json`)
+- **Service Worker (`moe-run-offline-v26`):** bỏ qua hoàn toàn `/__/*` để không chặn `/__/auth/handler` và `/__/auth/iframe` của Firebase Auth.
+- **Header `firebase.json`:** thêm `Cross-Origin-Opener-Policy: same-origin-allow-popups` trên `/` và `/index.html` (đã xác nhận trực tiếp HTTP `200`).
+- **Tối ưu iPhone/Safari & Mobile:** tự dùng `authDomain: 'nganmoerun.web.app'` khi chạy trên `nganmoerun.web.app`; `signInWithPopup` tự dự phòng `signInWithRedirect` + `restoreGoogleSession()` khi popup bị chặn.
+- **Cảnh báo WebView Zalo/App:** phát hiện Zalo/Facebook/TikTok/Instagram và nhắc mở bằng Safari/Chrome kèm nút **`Chép link`**.
+- **Xử lý lỗi rõ ràng:** Việt hóa toàn bộ mã lỗi Firebase Auth; bỏ thông báo lỗi đỏ giả nếu Cloud Firestore chưa bật (`HTTP 403` → hiển thị êm trạng thái Google ✓, lưu cục bộ an toàn).
+- **Xóa bỏ form cấu hình Firebase thủ công** trong `#dlg-account` cho gọn gàng.
 
-## 2. Kiểm chứng thực tế trên ổ `D:` & Google Hosting
-- **Lỗi giao diện tự phát hiện & đã sửa ngay (`styles.css?v=25b`):**
-  - Thẻ `#rank-hero-card` bị Flexbox ép chiều cao do `overflow: hidden` — đã thêm `flex-shrink: 0` + `flex-wrap: wrap` cho header để cả desktop & mobile không bị cắt dọc/ngang.
-  - Dòng `#history-empty` bị tách dọc từng `<strong>` trong flex column — đã bọc trong `<span>` để hiển thị 1 dòng gọn gàng.
-- `node --check`: sạch 100% · `node --test`: **29/29 pass** · **`0 node_modules`**.
+## 2. Tinh gọn mạnh giao diện cả 5 tab
+- **`🏃 Chạy`:** bỏ `#btn-all-routes` (🔥), bỏ chế độ `Ghost`, ẩn `#goal-explain-box` mặc định (chỉ hiện 1 dòng khi chọn mục tiêu khác `Tự do`).
+- **`🏋️ Gym`:** bỏ mô hình 3D thô (`#btn-gym-mode`, `#btn-gym-angle`, `#gym-canvas`), giữ **50 ảnh người thật** + bản đồ cơ + `1RM` + ghi hiệp + đồng hồ nghỉ; gom khoa học PPL + khởi động 5p + 4 nguyên tắc vào **1 `<details>` đóng mặc định**.
+- **`📋 Giáo án`:** bỏ ô đạm trùng lặp, rút gọn phụ đề từng buổi (`Nhịp tim Zx (bpm)`), gộp 5 vùng VDOT, Nhiệt độ·Nước·Gel, 3 Luật vàng + 18 giải thích viết tắt, và 27 nguồn DOI + 18 repo GitHub vào **4 `<details>` đóng mặc định**.
+- **`📊 Phân tích`:** gộp biểu đồ 28 ngày vào thẻ `THỂ LỰC & MỆT MỎI` (còn 4 thẻ gọn); bỏ lưới nhiệt 16 tuần/Eddington và bỏ phần so sánh A vs B.
+- **`🏆 Xếp hạng`:** thu gọn mặc định `Bảng 10 Bậc Thể Hình` + công thức tính điểm (giữ huy hiệu SVG động & chạm xem thử); bỏ nút `So sánh`, `Ghost`, `TCX` (chỉ giữ `Nhiệt`, `Thẻ`, `GPX`, `Xóa`).
+
+## 3. Kiểm chứng thực tế trên ổ `D:` & Google Hosting
+- `node --check`: sạch 100% · `node --test`: **`30/30 pass`** · **`0 node_modules`**.
 - **Google Firebase Hosting (`https://nganmoerun.web.app`):**
-  - Kiểm chứng trình duyệt cả **`1280×800`** & **`390×844`**: Gym PPL (ảnh Bench Press / Pull-Up / Back Squat), 1RM badge, Giáo án TDEE/Macro & 27 DOI, Phân tích khối lượng cơ & HRmax 190 bpm (5 vùng Tanaka), Xếp hạng xem thử Bậc 10 Rồng Vàng không bị cắt — **`50/50` HTTP `200 OK`, `0` lỗi console / `0` lỗi network**.
+  - Header live: `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Cache-Control: no-cache`, HTTP `200`.
+  - Trình duyệt **`1280×800` & `390×844`**: `#version-badge` là `v26`, đã xác nhận xóa sạch `#btn-all-routes`, `#gym-canvas`, `#chart-heatmap`, `#chart-splits`, `#inp-fb-apikey`; các mục `<details>` đóng gọn mặc định; `#rank-hero-card` gọn (`1083×224 px` desktop, không cắt viền trên mobile); hộp `Tài khoản` sạch đẹp — **`50/50` HTTP `200 OK`, `0` lỗi console / `0` lỗi network**, `0` tràn ngang.
 - Gói nén: `D:\appchaybo\moe-run-app.zip` (**`3.54 MB`**, `69` entries chuẩn POSIX `/`, `BACKSLASH_COUNT=0`).

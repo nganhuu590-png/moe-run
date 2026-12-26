@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moe-run-offline-v25b';
+const CACHE_NAME = 'moe-run-offline-v26';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -115,6 +115,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/__/')) return;
 
   // Heavy static assets (map, background, icons): cache-first for instant 100% offline load
   if (STATIC_CACHE_FIRST_RE.test(url.pathname)) {
