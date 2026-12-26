@@ -14,3 +14,4 @@
 - Gói `app/` (2 bản đồ offline = `24.981` đường & hẻm + đầy đủ tính năng `v18`): **`789.2 KB`**, **`0 node_modules`**.
 - `node --check`: sạch 100% (`SYNTAX_OK`) · `node --test`: **22/22 pass**.
 - Trình duyệt `390×844` (`http://127.0.0.1:8080`): Topbar 0 tràn (`380px <= 390px`), `#brand-rank-dot` gọn đẹp trên góc avatar; Tab `Giáo án` 6 nút độ khó đổi mượt sang `CẤP 5 · KHÓ`; Tab `Lịch sử` đủ 12 con giáp từ `Tý · Chuột` đến `Thìn · RỒNG` (`5.000 km / 400h`); hộp thoại `#dlg-account` mở sạch; **0 lỗi console / 0 lỗi network** (`11/11` HTTP `200 OK`).
+- **Đóng gói GitHub Pages:** đã khởi tạo Git repo (`main`, commit `a9d59fc`, 27 file), thêm `.github/workflows/deploy-pages.yml`, `.gitignore`, cập nhật `manifest.webmanifest`, và script `scripts/deploy-github.mjs` để các lần nâng cấp sau chỉ cần 1 lệnh tự test → push → deploy HTTPS.
