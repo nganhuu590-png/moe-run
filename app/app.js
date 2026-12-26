@@ -11,6 +11,7 @@ import {
 import {
   RUNNING_LEVELS,
   RUNNING_METHODS,
+  RUN_GOALS,
   SCIENTIFIC_REFERENCES,
   GITHUB_OPEN_SOURCE_REFS,
   INTERVAL_WORKOUTS,
@@ -19,6 +20,9 @@ import {
   computePhysiqueProfile,
   classifyRunnerLevel,
   GYM_PROGRAMS,
+  GYM_SCIENCE_PILLARS,
+  calculateNutritionAndStrengthTargets,
+  computeSuggestedGymLoad,
   recommendGymProgram,
   evaluateIntervalProgress,
   computeActivityStats,
@@ -56,6 +60,7 @@ import {
   clearHistory,
   loadProfile,
   saveProfile,
+  recordBodyCheckIn,
   loadPlanProgress,
   savePlanProgress,
   saveActiveRun,
@@ -127,7 +132,11 @@ const el = {
   btnCityBmt: $('btn-city-bmt'),
   btnFitCity: $('btn-fit-city'),
   demoRouteBar: $('demo-route-bar'),
+  bodyRecheckBanner: $('body-recheck-banner'),
+  bodyRecheckText: $('body-recheck-text'),
+  btnRecheckNow: $('btn-recheck-now'),
   goalSetupBar: $('goal-setup-bar'),
+  goalExplainBox: $('goal-explain-box'),
   btnPacerMode: $('btn-pacer-mode'),
   goalLiveBar: $('goal-live-bar'),
   goalLiveText: $('goal-live-text'),
@@ -169,6 +178,7 @@ const el = {
   // Plan (concise & level-synced)
   bannerLevel: $('banner-level'),
   bannerSub: $('banner-sub'),
+  btnBodyCheckIn: $('btn-body-checkin'),
   btnReopenOnboard: $('btn-reopen-onboard'),
   calcMetBadge: $('calc-met-badge'),
   inpHeight: $('inp-height'),
@@ -176,7 +186,10 @@ const el = {
   inpAge: $('inp-age'),
   inpSex: $('inp-sex'),
   inpLevel: $('inp-level'),
+  inpRecheckMonths: $('inp-recheck-months'),
   inpGoal: $('inp-goal'),
+  valProteinTarget: $('val-protein-target'),
+  bodyLogBox: $('body-log-box'),
   inpCalcKm: $('inp-calc-km'),
   inpCalcSpeed: $('inp-calc-speed'),
   calcResults: $('calc-results'),
@@ -195,6 +208,7 @@ const el = {
   btnGymLogSession: $('btn-gym-log-session'),
   gymPctBadge: $('gym-pct-badge'),
   gymProgramBar: $('gym-program-bar'),
+  gymMuscleFilter: $('gym-muscle-filter'),
   gymNote: $('gym-note'),
   gymStageTitle: $('gym-stage-title'),
   gymStageTempo: $('gym-stage-tempo'),
@@ -205,9 +219,14 @@ const el = {
   gymMuscleMap: $('gym-muscle-map'),
   gymMuscleTags: $('gym-muscle-tags'),
   gymStageCue: $('gym-stage-cue'),
+  gymLoadHint: $('gym-load-hint'),
+  gymVolumeBadge: $('gym-volume-badge'),
+  gymSetRows: $('gym-set-rows'),
   gymTimerVal: $('gym-timer-val'),
   btnGymTimerStop: $('btn-gym-timer-stop'),
   gymExercises: $('gym-exercises'),
+  gymProteinBadge: $('gym-protein-badge'),
+  gymScienceBox: $('gym-science-box'),
   heatRiskBadge: $('heat-risk-badge'),
   inpTemp: $('inp-temp'),
   inpHumidity: $('inp-humidity'),
@@ -295,6 +314,8 @@ const el = {
   btnSaveFb: $('btn-save-fb'),
   // Onboarding dialog
   dlgOnboarding: $('dlg-onboarding'),
+  btnObGoogle: $('btn-ob-google'),
+  obGoogleStatus: $('ob-google-status'),
   obName: $('ob-name'),
   obCity: $('ob-city'),
   obHeight: $('ob-height'),
@@ -302,6 +323,7 @@ const el = {
   obAge: $('ob-age'),
   obSex: $('ob-sex'),
   obLevel: $('ob-level'),
+  obRecheck: $('ob-recheck'),
   obGoal: $('ob-goal'),
   obPreview: $('ob-preview'),
 };
@@ -317,6 +339,7 @@ let profile = loadProfile();
 let planState = loadPlanProgress();
 let gymState = loadGymProgress();
 let selectedGymExId = null;
+let gymMuscleFilterMode = 'all';
 let gymPlayer = null;
 let gymTimerId = null;
 let gymTimerEndMs = 0;
@@ -559,6 +582,28 @@ function applyGoalSetupUi() {
     el.btnPacerMode.textContent = labels[goalConfig.pacerMode] || 'Dẫn tốc: Tắt';
     el.btnPacerMode.classList.toggle('active-pacer', goalConfig.pacerMode !== 'off');
   }
+  if (el.goalExplainBox) {
+    if (intervalId) {
+      const iv = INTERVAL_WORKOUTS.find((w) => w.id === intervalId);
+      el.goalExplainBox.textContent = iv ? `💡 ${iv.label}: ${iv.desc}` : '';
+    } else {
+      const g = RUN_GOALS.find((x) => x.id === goalConfig.goalId) || RUN_GOALS[0];
+      const pacerNote =
+        goalConfig.pacerMode === 'easy'
+          ? ` · Dẫn tốc Nhẹ (${rec.easyPace}/km)`
+          : goalConfig.pacerMode === 'tempo'
+            ? ` · Dẫn tốc Bền nhanh (${rec.tempoPace}/km)`
+            : '';
+      el.goalExplainBox.textContent = `💡 ${g.label}: ${g.desc}${pacerNote}`;
+    }
+  }
+  const nut = calculateNutritionAndStrengthTargets(profile);
+  if (el.bodyRecheckBanner) {
+    el.bodyRecheckBanner.hidden = !nut.recheckDue;
+    if (nut.recheckDue && el.bodyRecheckText) {
+      el.bodyRecheckText.textContent = `⚖️ Đã ${nut.daysSinceCheck} ngày chưa cân đo lại — cập nhật để chỉnh tốc độ & mức tạ!`;
+    }
+  }
 }
 
 function renderTelemetry(snap) {
@@ -798,6 +843,7 @@ function populateStaticPlanControls() {
   el.inpAge.value = String(profile.age);
   el.inpSex.value = profile.sex;
   el.inpLevel.value = profile.levelId;
+  if (el.inpRecheckMonths) el.inpRecheckMonths.value = String(profile.recheckMonths === 3 ? 3 : 1);
   el.inpGoal.value = profile.goal;
   el.inpCalcKm.value = String(profile.calcDistanceKm);
   el.inpCalcSpeed.value = String(profile.calcSpeedKmh);
@@ -831,11 +877,13 @@ function populateStaticPlanControls() {
 
 function readProfileFromInputs() {
   profile = saveProfile({
+    ...profile,
     heightCm: Number(el.inpHeight.value) || 170,
     weightKg: Number(el.inpWeight.value) || 65,
     age: Number(el.inpAge.value) || 26,
     sex: el.inpSex.value === 'female' ? 'female' : 'male',
     levelId: el.inpLevel.value,
+    recheckMonths: Number(el.inpRecheckMonths?.value) === 3 ? 3 : 1,
     goal: el.inpGoal.value,
     calcDistanceKm: Number(el.inpCalcKm.value) || 5,
     calcSpeedKmh: Number(el.inpCalcSpeed.value) || 9.5,
@@ -845,6 +893,7 @@ function readProfileFromInputs() {
   tracker.setProfile(profile);
   applyGoalSetupUi();
   renderPlanView();
+  if (currentTab === 'gym') renderGymView();
 }
 
 function renderPlanView() {
@@ -874,6 +923,22 @@ function renderPlanView() {
   el.recSpeedNote.textContent = cal.bmi.bmi >= 27.5
     ? `BMI ${cal.bmi.bmi}: giảm tốc xuống ≤${rec.easyKmh} km/h để bảo vệ gối.`
     : `${lv.speedRange} · ${lv.weeklyKm} · ${lv.focus}`;
+
+  // Nutrition & 1-3 Month Body Check-In Log
+  const nut = calculateNutritionAndStrengthTargets(profile);
+  if (el.valProteinTarget) el.valProteinTarget.textContent = `${nut.proteinMinG}–${nut.proteinOptG} g/ngày`;
+  if (el.bodyLogBox) {
+    const log = Array.isArray(profile.bodyLog) ? profile.bodyLog : [];
+    if (log.length === 0) {
+      el.bodyLogBox.innerHTML = `<strong>Chưa có mốc cân đo lưu trữ.</strong> Bấm <em>Cân lại (1–3 tháng)</em> để lưu lịch sử chiều cao & cân nặng — ${nut.nextCheckLabel}.`;
+    } else {
+      const latest = log[log.length - 1];
+      const prev = log.length >= 2 ? log[log.length - 2] : null;
+      const diffW = prev ? Math.round((latest.weightKg - prev.weightKg) * 10) / 10 : 0;
+      const diffStr = prev ? ` (${diffW > 0 ? '+' : ''}${diffW} kg so với ${prev.date})` : '';
+      el.bodyLogBox.innerHTML = `<strong>Đo gần nhất (${latest.date}):</strong> ${latest.heightCm} cm · ${latest.weightKg} kg · BMI ${latest.bmi}${diffStr}. ${nut.nextCheckLabel}.`;
+    }
+  }
 
   // Difficulty-Split Weekly Plan (6 levels, 1 line per session)
   el.planLevelTag.textContent = `CẤP ${lv.rank} · ${lv.difficulty.toUpperCase()}`;
@@ -952,6 +1017,122 @@ function syncGymStageControls() {
   if (el.btnGymAngle) el.btnGymAngle.textContent = st.angleLabel;
 }
 
+function matchesMuscleFilter(ex, mode) {
+  if (!ex || mode === 'all') return true;
+  const all = new Set([...(ex.primaryMuscles || []), ...(ex.secondaryMuscles || [])]);
+  if (mode === 'legs') return all.has('quads') || all.has('glutes') || all.has('hamstrings');
+  if (mode === 'calves') return all.has('calves');
+  if (mode === 'core') return all.has('core');
+  if (mode === 'upper') return all.has('chest') || all.has('back') || all.has('shoulders') || all.has('arms');
+  return true;
+}
+
+function renderGymSetLogger(ex) {
+  if (!ex || !el.gymSetRows) return;
+  const sug = computeSuggestedGymLoad(ex, profile);
+  if (el.gymLoadHint) el.gymLoadHint.textContent = `💪 ${sug.label}`;
+
+  if (!gymState.setLogs || typeof gymState.setLogs !== 'object') gymState.setLogs = {};
+  if (!Array.isArray(gymState.setLogs[ex.id]) || gymState.setLogs[ex.id].length !== sug.sets) {
+    gymState.setLogs[ex.id] = Array.from({ length: sug.sets }, () => ({
+      kg: sug.weightKg,
+      reps: sug.reps,
+      done: false,
+    }));
+  }
+  const rows = gymState.setLogs[ex.id];
+  const calcTotalVolume = () =>
+    Math.round(
+      Object.values(gymState.setLogs || {}).reduce(
+        (sum, arr) =>
+          sum +
+          (Array.isArray(arr)
+            ? arr.reduce((s, r) => s + (r?.done ? (Number(r.kg) || 0) * (Number(r.reps) || 0) : 0), 0)
+            : 0),
+        0
+      )
+    );
+  const updateVolBadge = () => {
+    if (el.gymVolumeBadge) el.gymVolumeBadge.textContent = `Tổng tạ: ${calcTotalVolume().toLocaleString('vi-VN')} kg`;
+  };
+  updateVolBadge();
+
+  el.gymSetRows.innerHTML = '';
+  rows.forEach((row, idx) => {
+    const div = document.createElement('div');
+    div.className = row.done ? 'set-row done' : 'set-row';
+    const num = document.createElement('span');
+    num.className = 'set-row-num';
+    num.textContent = `Hiệp ${idx + 1}`;
+
+    const wWrap = document.createElement('label');
+    wWrap.className = 'set-input-wrap';
+    const wInp = document.createElement('input');
+    wInp.type = 'number';
+    wInp.min = '0';
+    wInp.max = '400';
+    wInp.step = '1';
+    wInp.value = String(row.kg);
+    wInp.setAttribute('aria-label', `Tạ kg hiệp ${idx + 1}`);
+    wInp.addEventListener('change', () => {
+      rows[idx].kg = Math.max(0, Number(wInp.value) || 0);
+      gymState = saveGymProgress(gymState);
+      updateVolBadge();
+    });
+    wWrap.append(wInp, document.createTextNode('kg'));
+
+    const rWrap = document.createElement('label');
+    rWrap.className = 'set-input-wrap';
+    const rInp = document.createElement('input');
+    rInp.type = 'number';
+    rInp.min = '1';
+    rInp.max = '100';
+    rInp.step = '1';
+    rInp.value = String(row.reps);
+    rInp.setAttribute('aria-label', `Số lần hiệp ${idx + 1}`);
+    rInp.addEventListener('change', () => {
+      rows[idx].reps = Math.max(1, Number(rInp.value) || 1);
+      gymState = saveGymProgress(gymState);
+      updateVolBadge();
+    });
+    rWrap.append(rInp, document.createTextNode('lần'));
+
+    const doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = row.done ? 'set-done-btn checked' : 'set-done-btn';
+    doneBtn.textContent = '✓';
+    doneBtn.setAttribute('aria-pressed', String(Boolean(row.done)));
+    doneBtn.title = row.done ? 'Bỏ đánh dấu xong hiệp' : `Đánh dấu xong & nghỉ ${ex.restSec}s`;
+    doneBtn.addEventListener('click', () => {
+      const nextDone = !rows[idx].done;
+      rows[idx].done = nextDone;
+      div.classList.toggle('done', nextDone);
+      doneBtn.classList.toggle('checked', nextDone);
+      doneBtn.setAttribute('aria-pressed', String(nextDone));
+      gymState = saveGymProgress(gymState);
+      updateVolBadge();
+      if (nextDone) startGymRestTimer(ex.restSec || 60);
+    });
+
+    div.append(num, wWrap, rWrap, doneBtn);
+    el.gymSetRows.append(div);
+  });
+}
+
+function renderGymScienceBox() {
+  if (!el.gymScienceBox) return;
+  const nut = calculateNutritionAndStrengthTargets(profile);
+  if (el.gymProteinBadge) el.gymProteinBadge.textContent = `Đạm ~${nut.proteinOptG}g/ngày (${nut.weightKg}kg)`;
+  el.gymScienceBox.innerHTML = GYM_SCIENCE_PILLARS.map(
+    (p) => `<div class="sci-pillar">
+      <span class="sci-pillar-title">${p.title}</span>
+      <strong>${p.value}</strong>
+      <p>${p.detail}</p>
+      <cite>${p.source}</cite>
+    </div>`
+  ).join('');
+}
+
 function renderGymStage(ex) {
   if (!ex) return;
   if (!gymPlayer && el.gymCanvas) {
@@ -980,6 +1161,7 @@ function renderGymStage(ex) {
     );
     el.gymMuscleTags.innerHTML = [...pTags, ...sTags].join('');
   }
+  renderGymSetLogger(ex);
   if (gymPlayer) {
     gymPlayer.setExercise(ex);
     if (currentTab === 'gym') {
@@ -1006,19 +1188,29 @@ function renderGymView() {
     });
     el.gymProgramBar.append(btn);
   }
+  if (el.gymMuscleFilter) {
+    for (const btn of el.gymMuscleFilter.querySelectorAll('[data-muscle-filter]')) {
+      btn.classList.toggle('active', btn.getAttribute('data-muscle-filter') === gymMuscleFilterMode);
+    }
+  }
   const sessions = Math.max(0, Number(gymState.sessionsCount) || 0);
   el.gymNote.textContent = `${prog.name} (${prog.freq}) · Đã log ${sessions} buổi Gym — ${prog.note}`;
   if (!gymState.completed[prog.id]) gymState.completed[prog.id] = {};
   const doneMap = gymState.completed[prog.id];
-  const activeEx = prog.exercises.find((x) => x.id === selectedGymExId) || prog.exercises[0];
+  const filtered = prog.exercises.filter((x) => matchesMuscleFilter(x, gymMuscleFilterMode));
+  const listToShow = filtered.length > 0 ? filtered : prog.exercises;
+  const activeEx = listToShow.find((x) => x.id === selectedGymExId) || listToShow[0];
   selectedGymExId = activeEx?.id || null;
   renderGymStage(activeEx);
+  renderGymScienceBox();
 
   let doneCount = 0;
-  el.gymExercises.innerHTML = '';
   for (const ex of prog.exercises) {
+    if (doneMap[ex.id]) doneCount++;
+  }
+  el.gymExercises.innerHTML = '';
+  for (const ex of listToShow) {
     const checked = Boolean(doneMap[ex.id]);
-    if (checked) doneCount++;
     const li = document.createElement('li');
     li.className = ex.id === selectedGymExId ? 'check-item gym-item selected' : 'check-item gym-item';
     const cb = document.createElement('input');
@@ -1044,7 +1236,7 @@ function renderGymView() {
     main.append(nm, meta);
     const cue = document.createElement('div');
     cue.className = 'gym-item-cue';
-    cue.textContent = `${ex.muscle} — chạm để xem 3D & cơ`;
+    cue.textContent = `${ex.muscle} — chạm để xem 3D & ghi hiệp`;
     body.append(main, cue);
     li.append(cb, body);
     li.addEventListener('click', () => {
@@ -1115,23 +1307,34 @@ function updateOnboardingPreview() {
     age: Number(el.obAge.value) || 26,
     sex: el.obSex.value === 'female' ? 'female' : 'male',
     levelId: el.obLevel.value || 'beginner_5k',
+    recheckMonths: Number(el.obRecheck?.value) === 3 ? 3 : 1,
     goal: el.obGoal.value || 'health',
   };
   const rec = recommendSpeedForProfile(draft);
   const gymProg = recommendGymProgram(draft);
-  el.obPreview.textContent = `BMI ${rec.bmi} (${rec.category}) · Easy ${rec.easyKmh} km/h (${rec.easyPace}) · Gợi ý Gym: ${gymProg.name}`;
+  const nut = calculateNutritionAndStrengthTargets(draft);
+  el.obPreview.textContent = `BMI ${rec.bmi} (${rec.category}) · Chạy nhẹ ${rec.easyPace}/km · Đạm ~${nut.proteinOptG}g/ngày · Gym: ${gymProg.short}`;
 }
 
 function openOnboardingDialog() {
   if (!el.dlgOnboarding) return;
   const acc = loadAccount();
   el.obName.value = acc?.displayName || '';
+  if (el.obGoogleStatus) {
+    el.obGoogleStatus.textContent = acc?.provider === 'google'
+      ? `✅ Đã đăng nhập Google: ${acc.displayName}${acc.email ? ` (${acc.email})` : ''}`
+      : 'Dùng tài khoản Google để lưu chiều cao, cân nặng & lịch sử chạy/Gym giữa máy tính và điện thoại.';
+  }
+  if (el.btnObGoogle) {
+    el.btnObGoogle.textContent = acc?.provider === 'google' ? 'Đã đăng nhập Google ✓' : 'Đăng nhập bằng Google';
+  }
   el.obCity.value = currentCityId;
   el.obHeight.value = String(profile.heightCm);
   el.obWeight.value = String(profile.weightKg);
   el.obAge.value = String(profile.age);
   el.obSex.value = profile.sex;
   el.obLevel.value = profile.levelId;
+  if (el.obRecheck) el.obRecheck.value = String(profile.recheckMonths === 3 ? 3 : 1);
   el.obGoal.value = profile.goal;
   updateOnboardingPreview();
   if (!el.dlgOnboarding.open) el.dlgOnboarding.showModal();
@@ -2001,9 +2204,9 @@ el.tabPlan.addEventListener('click', () => showTab('plan'));
 el.tabAnalytics.addEventListener('click', () => showTab('analytics'));
 el.tabHistory.addEventListener('click', () => showTab('history'));
 
-for (const input of [el.inpHeight, el.inpWeight, el.inpAge, el.inpSex, el.inpLevel, el.inpGoal, el.inpCalcKm, el.inpCalcSpeed]) {
-  input.addEventListener('input', readProfileFromInputs);
-  input.addEventListener('change', readProfileFromInputs);
+for (const input of [el.inpHeight, el.inpWeight, el.inpAge, el.inpSex, el.inpLevel, el.inpRecheckMonths, el.inpGoal, el.inpCalcKm, el.inpCalcSpeed]) {
+  input?.addEventListener('input', readProfileFromInputs);
+  input?.addEventListener('change', readProfileFromInputs);
 }
 for (const input of [el.inpTemp, el.inpHumidity]) {
   input.addEventListener('input', renderHeatFuel);
@@ -2118,12 +2321,59 @@ window.addEventListener('beforeinstallprompt', (e) => {
   deferredInstallPrompt = e;
 });
 
+el.btnRecheckNow?.addEventListener('click', openOnboardingDialog);
 el.btnReopenOnboard?.addEventListener('click', openOnboardingDialog);
+el.btnBodyCheckIn?.addEventListener('click', () => {
+  profile = recordBodyCheckIn(profile, {
+    heightCm: Number(el.inpHeight.value) || profile.heightCm,
+    weightKg: Number(el.inpWeight.value) || profile.weightKg,
+    recheckMonths: Number(el.inpRecheckMonths?.value) === 3 ? 3 : 1,
+  });
+  const rec = recommendSpeedForProfile(profile);
+  profile = saveProfile({ ...profile, thresholdSpeedKmh: rec.tempoKmh });
+  tracker.setProfile(profile);
+  applyGoalSetupUi();
+  renderPlanView();
+  if (el.gymSetRows) renderGymView();
+  renderRankAndAccount();
+  markPendingSync();
+  triggerAutoSync();
+  el.statusNote.textContent = `Đã lưu mốc cân đo mới: ${profile.heightCm} cm · ${profile.weightKg} kg`;
+});
+
+if (el.gymMuscleFilter) {
+  for (const btn of el.gymMuscleFilter.querySelectorAll('[data-muscle-filter]')) {
+    btn.addEventListener('click', () => {
+      gymMuscleFilterMode = btn.getAttribute('data-muscle-filter') || 'all';
+      selectedGymExId = null;
+      renderGymView();
+    });
+  }
+}
+
+el.btnObGoogle?.addEventListener('click', async () => {
+  try {
+    if (el.obGoogleStatus) el.obGoogleStatus.textContent = 'Đang mở đăng nhập Google...';
+    const acc = await signInWithGoogleFirebase();
+    if (acc && el.obName) el.obName.value = acc.displayName || '';
+    if (el.obGoogleStatus) {
+      el.obGoogleStatus.textContent = `✅ Đã đăng nhập Google: ${acc.displayName}${acc.email ? ` (${acc.email})` : ''}`;
+    }
+    if (el.btnObGoogle) el.btnObGoogle.textContent = 'Đã đăng nhập Google ✓';
+    markPendingSync();
+    await triggerAutoSync({ silent: true });
+  } catch (err) {
+    if (el.obGoogleStatus) {
+      el.obGoogleStatus.textContent = `⚠️ ${err?.message || 'Chưa đăng nhập được Google — bạn có thể bấm Dùng tạm Offline bên dưới.'}`;
+    }
+  }
+});
+
 el.btnGymTimerStop?.addEventListener('click', stopGymRestTimer);
 for (const btn of document.querySelectorAll('[data-rest-sec]')) {
   btn.addEventListener('click', () => startGymRestTimer(Number(btn.getAttribute('data-rest-sec'))));
 }
-for (const inp of [el.obHeight, el.obWeight, el.obAge, el.obSex, el.obLevel, el.obGoal]) {
+for (const inp of [el.obHeight, el.obWeight, el.obAge, el.obSex, el.obLevel, el.obRecheck, el.obGoal]) {
   inp?.addEventListener('input', updateOnboardingPreview);
   inp?.addEventListener('change', updateOnboardingPreview);
 }
@@ -2135,10 +2385,14 @@ el.dlgOnboarding?.addEventListener('close', () => {
       age: Number(el.obAge.value) || 26,
       sex: el.obSex.value === 'female' ? 'female' : 'male',
       levelId: el.obLevel.value || 'beginner_5k',
+      recheckMonths: Number(el.obRecheck?.value) === 3 ? 3 : 1,
       goal: el.obGoal.value || 'health',
     };
     const rec = recommendSpeedForProfile(nextProf);
-    profile = saveProfile({ ...profile, ...nextProf, thresholdSpeedKmh: rec.tempoKmh });
+    profile = recordBodyCheckIn(
+      { ...profile, ...nextProf, thresholdSpeedKmh: rec.tempoKmh },
+      { heightCm: nextProf.heightCm, weightKg: nextProf.weightKg, recheckMonths: nextProf.recheckMonths }
+    );
     tracker.setProfile(profile);
     const gymRec = recommendGymProgram(profile);
     gymState = saveGymProgress({ ...gymState, programId: gymRec.id });
@@ -2152,6 +2406,7 @@ el.dlgOnboarding?.addEventListener('close', () => {
     populateStaticPlanControls();
     applyGoalSetupUi();
     renderPlanView();
+    renderGymView();
     renderRankAndAccount();
     markPendingSync();
     triggerAutoSync();

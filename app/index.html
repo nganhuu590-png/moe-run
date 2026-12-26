@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=22">
+  <link rel="stylesheet" href="./styles.css?v=23">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v22</span>
+            <span id="version-badge" class="badge badge-volt">v23</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
@@ -91,18 +91,24 @@
           <button type="button" class="chip-btn" data-demo-route="le_duan" data-city="bmt" hidden>Lê Duẩn</button>
         </div>
 
+        <div id="body-recheck-banner" class="recheck-banner" hidden>
+          <span id="body-recheck-text">Đến kỳ cân đo lại chiều cao &amp; cân nặng!</span>
+          <button id="btn-recheck-now" type="button" class="chip-btn active">Cập nhật ngay</button>
+        </div>
+
         <div id="goal-setup-bar" class="goal-setup-bar" aria-label="Chọn mục tiêu buổi chạy">
           <button type="button" class="goal-chip active" data-goal-id="free">Tự do</button>
-          <button type="button" class="goal-chip" data-goal-id="3k">3K</button>
-          <button type="button" class="goal-chip" data-goal-id="5k">5K</button>
-          <button type="button" class="goal-chip" data-goal-id="10k">10K</button>
-          <button type="button" class="goal-chip" data-goal-id="21k">21K</button>
-          <button type="button" class="goal-chip" data-goal-id="30m">30p</button>
+          <button type="button" class="goal-chip" data-goal-id="3k">3 km</button>
+          <button type="button" class="goal-chip" data-goal-id="5k">5 km</button>
+          <button type="button" class="goal-chip" data-goal-id="10k">10 km</button>
+          <button type="button" class="goal-chip" data-goal-id="21k">21 km</button>
+          <button type="button" class="goal-chip" data-goal-id="30m">30 phút</button>
           <button id="btn-pacer-mode" type="button" class="goal-chip pacer-chip" title="Dẫn tốc theo điểm thể lực (VDOT)">Dẫn tốc: Tắt</button>
-          <button type="button" class="goal-chip interval-chip" data-interval-id="hiit_1m" title="Biến tốc cường độ cao (HIIT): 5 vòng · 1p nhanh / 1p nghỉ">HIIT 5×1p</button>
-          <button type="button" class="goal-chip interval-chip" data-interval-id="int_400" title="6 vòng · 400m nhanh / 200m đi bộ">400m×6</button>
-          <button type="button" class="goal-chip interval-chip" data-interval-id="rw_3_1" title="5 vòng · 3p chạy / 1p đi bộ">Chạy 3/Đi 1</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="hiit_1m" title="Biến tốc cường độ cao (HIIT): 5 vòng · 1p nhanh / 1p nghỉ">Biến tốc 5×1p (HIIT)</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="int_400" title="6 vòng · 400m nhanh / 200m đi bộ">400m×6 vòng</button>
+          <button type="button" class="goal-chip interval-chip" data-interval-id="rw_3_1" title="5 vòng · 3p chạy / 1p đi bộ">Chạy 3p/Đi 1p</button>
         </div>
+        <div id="goal-explain-box" class="goal-explain-box"></div>
 
         <div id="goal-live-bar" class="goal-live-bar" hidden>
           <div class="goal-live-head">
@@ -176,6 +182,13 @@
           </div>
         </div>
         <div id="gym-program-bar" class="gym-prog-bar" role="group" aria-label="Chọn giáo án Gym bổ trợ"></div>
+        <div id="gym-muscle-filter" class="gym-filter-bar" role="group" aria-label="Lọc bài tập theo nhóm cơ">
+          <button type="button" class="goal-chip active" data-muscle-filter="all">Tất cả</button>
+          <button type="button" class="goal-chip" data-muscle-filter="legs">Đùi &amp; Mông</button>
+          <button type="button" class="goal-chip" data-muscle-filter="calves">Bắp chân</button>
+          <button type="button" class="goal-chip" data-muscle-filter="core">Cơ bụng lõi</button>
+          <button type="button" class="goal-chip" data-muscle-filter="upper">Thân trên</button>
+        </div>
         <div id="gym-note" class="callout ok"></div>
 
         <section id="gym-stage" class="gym-stage" aria-label="Mô phỏng động tác 3D xoay 360 độ và bản đồ nhóm cơ">
@@ -204,6 +217,15 @@
           <div id="gym-stage-cue" class="gym-stage-cue"></div>
         </section>
 
+        <section id="gym-set-logger" class="gym-set-logger" aria-label="Bảng ghi hiệp và mức tạ theo cân nặng">
+          <div class="gym-logger-head">
+            <span id="gym-load-hint" class="metric-label">Mức tạ gợi ý theo cân nặng</span>
+            <span id="gym-volume-badge" class="badge badge-volt">Tổng: 0 kg</span>
+          </div>
+          <div id="gym-set-rows" class="gym-set-rows"></div>
+          <div class="mini-help-note">Bấm ✓ xong hiệp → tự chạy đồng hồ nghỉ bên dưới (theo kiểu Hevy / Strong).</div>
+        </section>
+
         <div class="gym-timer-bar">
           <span class="metric-label">Nghỉ hiệp:</span>
           <strong id="gym-timer-val" class="gym-timer-val">00:00</strong>
@@ -214,6 +236,14 @@
           <button id="btn-gym-timer-stop" type="button" class="chip-btn danger" hidden>Dừng</button>
         </div>
         <ul id="gym-exercises" class="checklist gym-exercises"></ul>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>KHOA HỌC THỂ HÌNH (ACSM · NSCA · GOOGLE SCHOLAR)</h2>
+          <span id="gym-protein-badge" class="badge badge-info">Đạm ~105g/ngày</span>
+        </div>
+        <div id="gym-science-box" class="gym-science-grid"></div>
       </article>
     </section>
 
@@ -234,7 +264,8 @@
         <div class="card-head">
           <h2>CALO &amp; TỐC ĐỘ</h2>
           <div class="hist-tools">
-            <button id="btn-reopen-onboard" class="chip-btn" type="button" title="Mở lại bảng khai báo đầu vào">Khai báo</button>
+            <button id="btn-body-checkin" class="chip-btn active" type="button" title="Lưu mốc cân nặng & chiều cao định kỳ 1 hoặc 3 tháng">Cân lại (1–3 tháng)</button>
+            <button id="btn-reopen-onboard" class="chip-btn" type="button" title="Mở lại bảng Google & khai báo đầu vào">Khai báo</button>
             <span id="calc-met-badge" class="badge">-- MET</span>
           </div>
         </div>
@@ -250,6 +281,14 @@
         </div>
         <div class="form-grid">
           <label class="field"><span>Cấp độ (tự đổi giáo án)</span><select id="inp-level"></select></label>
+          <label class="field"><span>Chu kỳ nhắc cân lại</span>
+            <select id="inp-recheck-months">
+              <option value="1">1 tháng / lần</option>
+              <option value="3">3 tháng / lần</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-grid">
           <label class="field"><span>Mục tiêu</span>
             <select id="inp-goal">
               <option value="health">Khỏe</option>
@@ -258,7 +297,12 @@
               <option value="endurance">Sức bền</option>
             </select>
           </label>
+          <div class="kpi-box" style="justify-content:center">
+            <span class="metric-label">ĐẠM PHỤC HỒI (MORTON 2018)</span>
+            <strong id="val-protein-target" class="accent-volt">-- g/ngày</strong>
+          </div>
         </div>
+        <div id="body-log-box" class="body-log-box"></div>
 
         <div id="calc-results" class="kpi-grid"></div>
         <div id="rec-speed-note" class="callout"></div>
@@ -316,7 +360,7 @@
           <dl id="glossary-list" class="glossary-list"></dl>
         </details>
         <details class="refs-details">
-          <summary>Nguồn khoa học (19 công trình Google Scholar) &amp; 15 repo GitHub</summary>
+          <summary>Nguồn khoa học (22 công trình Google Scholar · ACSM · NSCA) &amp; 18 repo GitHub</summary>
           <ol id="refs-list" class="refs-list"></ol>
           <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
           <ul id="oss-list" class="refs-list"></ul>
@@ -459,11 +503,11 @@
 
     <!-- Bottom 5-Tab Nav -->
     <nav class="tabbar" aria-label="Chuyển tab">
-      <button id="tab-run" class="tab-btn active" type="button" aria-selected="true"><span class="tab-dot"></span>Chạy</button>
-      <button id="tab-gym" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Gym 3D</button>
-      <button id="tab-plan" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Giáo án</button>
-      <button id="tab-analytics" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Phân tích</button>
-      <button id="tab-history" class="tab-btn" type="button" aria-selected="false"><span class="tab-dot"></span>Xếp hạng</button>
+      <button id="tab-run" class="tab-btn active" type="button" aria-selected="true"><span class="tab-ico" aria-hidden="true">🏃</span>Chạy</button>
+      <button id="tab-gym" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏋️</span>Gym 3D</button>
+      <button id="tab-plan" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">📋</span>Giáo án</button>
+      <button id="tab-analytics" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">📊</span>Phân tích</button>
+      <button id="tab-history" class="tab-btn" type="button" aria-selected="false"><span class="tab-ico" aria-hidden="true">🏆</span>Xếp hạng</button>
     </nav>
   </div>
 
@@ -517,11 +561,16 @@
     </form>
   </dialog>
 
-  <!-- First-Run Onboarding Dialog (Height, Weight, Age, City, Difficulty) -->
+  <!-- First-Run Onboarding Dialog (Step 1: Google Sign-In, Step 2: Body Stats & 1-3 Month Recheck) -->
   <dialog id="dlg-onboarding" class="app-dialog dlg-onboard" closedby="any" aria-labelledby="dlg-ob-title">
     <form method="dialog">
       <h2 id="dlg-ob-title">Chào mừng đến Moe Run!</h2>
-      <p style="margin-bottom:8px">Khai báo nhanh để app tự tính BMI, vùng tốc độ &amp; chọn giáo án Chạy + Gym phù hợp nhất.</p>
+      <div class="ob-step-box">
+        <div class="metric-label" style="margin-bottom:5px">BƯỚC 1 · ĐĂNG NHẬP GOOGLE (LƯU &amp; ĐỒNG BỘ HỒ SƠ)</div>
+        <button id="btn-ob-google" class="cta-btn cta-primary" type="button" style="width:100%;min-height:40px;font-size:13px">Đăng nhập bằng Google</button>
+        <div id="ob-google-status" class="mini-help-note" style="margin-top:5px">Dùng tài khoản Google để lưu chiều cao, cân nặng &amp; lịch sử chạy/Gym giữa máy tính và điện thoại.</div>
+      </div>
+      <div class="metric-label" style="margin:8px 0 5px">BƯỚC 2 · CHỈ SỐ CƠ THỂ (CÂN LẠI SAU 1–3 THÁNG)</div>
       <div class="form-grid" style="margin-bottom:7px">
         <label class="field"><span>Tên hiển thị</span><input id="ob-name" type="text" maxlength="48" placeholder="VD: Ngân Moe"></label>
         <label class="field"><span>Thành phố</span>
@@ -536,25 +585,33 @@
         <label class="field"><span>Nặng (kg)</span><input id="ob-weight" type="number" min="30" max="200" step="0.5" value="65"></label>
         <label class="field"><span>Tuổi</span><input id="ob-age" type="number" min="12" max="90" value="26"></label>
       </div>
-      <div class="form-grid form-grid-3" style="margin-bottom:8px">
+      <div class="form-grid form-grid-3" style="margin-bottom:7px">
         <label class="field"><span>Giới</span>
           <select id="ob-sex"><option value="male">Nam</option><option value="female">Nữ</option></select>
         </label>
         <label class="field"><span>Độ khó</span>
           <select id="ob-level"></select>
         </label>
+        <label class="field"><span>Nhắc cân lại</span>
+          <select id="ob-recheck">
+            <option value="1">1 tháng</option>
+            <option value="3">3 tháng</option>
+          </select>
+        </label>
+      </div>
+      <div style="margin-bottom:8px">
         <label class="field"><span>Mục tiêu</span>
           <select id="ob-goal">
-            <option value="health">Khỏe</option>
-            <option value="fatloss">Giảm mỡ</option>
-            <option value="speed">Tăng tốc</option>
-            <option value="endurance">Sức bền</option>
+            <option value="health">Khỏe mạnh bền vững</option>
+            <option value="fatloss">Giảm mỡ giữ cơ</option>
+            <option value="speed">Tăng tốc chạy bộ</option>
+            <option value="endurance">Tăng sức bền đường dài</option>
           </select>
         </label>
       </div>
       <div id="ob-preview" class="callout ok" style="margin-bottom:10px"></div>
       <div class="dialog-actions">
-        <button value="skip" class="chip-btn" type="submit">Bỏ qua</button>
+        <button value="skip" class="chip-btn" type="submit">Dùng tạm Offline</button>
         <button id="btn-ob-save" value="save" class="cta-btn cta-primary" type="submit">Lưu &amp; Bắt đầu</button>
       </div>
     </form>
@@ -620,6 +677,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=22"></script>
+  <script type="module" src="./app.js?v=23"></script>
 </body>
 </html>

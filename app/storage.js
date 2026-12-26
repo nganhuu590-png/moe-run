@@ -2,6 +2,7 @@
 // Automatically migrates & deletes legacy `nt_run_*` keys.
 import {
   DEFAULT_PROFILE,
+  calculateBMI,
   calculateCalories,
   calculateRunTSS,
   calculateVDOT,
@@ -121,13 +122,41 @@ export function loadProfile() {
 }
 
 export function saveProfile(profile) {
-  const clean = { ...DEFAULT_PROFILE, ...profile };
+  const clean = {
+    ...DEFAULT_PROFILE,
+    ...profile,
+    recheckMonths: Number(profile?.recheckMonths) === 3 ? 3 : 1,
+    bodyLog: Array.isArray(profile?.bodyLog) ? profile.bodyLog.slice(-24) : [],
+  };
   try {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
   } catch {
     // Ignore
   }
   return clean;
+}
+
+export function recordBodyCheckIn(currentProfile, { heightCm, weightKg, recheckMonths, nowMs = Date.now() } = {}) {
+  const base = { ...DEFAULT_PROFILE, ...(currentProfile || {}) };
+  const h = Math.max(120, Math.min(225, Number(heightCm) || base.heightCm || 170));
+  const w = Math.max(30, Math.min(200, Math.round((Number(weightKg) || base.weightKg || 65) * 10) / 10));
+  const months = Number(recheckMonths) === 3 ? 3 : (Number(base.recheckMonths) === 3 ? 3 : 1);
+  const { bmi } = calculateBMI(w, h);
+  const d = new Date(nowMs);
+  const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const prevLog = Array.isArray(base.bodyLog) ? [...base.bodyLog] : [];
+  const entry = { date: dateKey, ts: nowMs, heightCm: h, weightKg: w, bmi };
+  const existIdx = prevLog.findIndex((x) => x && x.date === dateKey);
+  if (existIdx >= 0) prevLog[existIdx] = entry;
+  else prevLog.push(entry);
+  return saveProfile({
+    ...base,
+    heightCm: h,
+    weightKg: w,
+    recheckMonths: months,
+    bodyMeasuredAt: nowMs,
+    bodyLog: prevLog.slice(-24),
+  });
 }
 
 export function loadPlanProgress() {
@@ -316,18 +345,19 @@ export function markOnboarded() {
 }
 
 export function loadGymProgress() {
-  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {}, sessionsCount: 0 };
+  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
   try {
     const raw = localStorage.getItem(GYM_KEY);
-    if (!raw) return { programId: 'foundation', completed: {}, sessionsCount: 0 };
+    if (!raw) return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
     const p = JSON.parse(raw);
     return {
       programId: ['foundation', 'hybrid', 'power'].includes(p?.programId) ? p.programId : 'foundation',
       completed: p?.completed && typeof p.completed === 'object' ? p.completed : {},
       sessionsCount: Math.max(0, Math.floor(Number(p?.sessionsCount) || 0)),
+      setLogs: p?.setLogs && typeof p.setLogs === 'object' ? p.setLogs : {},
     };
   } catch {
-    return { programId: 'foundation', completed: {}, sessionsCount: 0 };
+    return { programId: 'foundation', completed: {}, sessionsCount: 0, setLogs: {} };
   }
 }
 
@@ -336,6 +366,7 @@ export function saveGymProgress(state) {
     programId: ['foundation', 'hybrid', 'power'].includes(state?.programId) ? state.programId : 'foundation',
     completed: state?.completed && typeof state.completed === 'object' ? state.completed : {},
     sessionsCount: Math.max(0, Math.floor(Number(state?.sessionsCount) || 0)),
+    setLogs: state?.setLogs && typeof state.setLogs === 'object' ? state.setLogs : {},
   };
   if (typeof localStorage !== 'undefined') {
     try {

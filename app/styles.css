@@ -1950,6 +1950,194 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   overflow-y: auto;
 }
 
+.tab-ico {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.recheck-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(255, 138, 0, 0.16);
+  border: 1px solid var(--warn);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.goal-explain-box {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border-left: 2.5px solid var(--volt);
+  border-radius: 0 7px 7px 0;
+  padding: 5px 8px;
+  line-height: 1.35;
+}
+
+.gym-filter-bar {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.gym-filter-bar::-webkit-scrollbar { display: none; }
+
+.gym-set-logger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.gym-logger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gym-set-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.set-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 1fr 38px;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.set-row.done {
+  border-color: var(--volt);
+  background: rgba(198, 255, 0, 0.08);
+}
+
+.set-row-num {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.set-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.set-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  padding: 1px 3px;
+}
+
+.set-done-btn {
+  min-height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.set-done-btn.checked {
+  background: var(--volt);
+  border-color: var(--volt);
+  color: #090a0d;
+}
+
+.gym-science-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.sci-pillar {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sci-pillar-title {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.sci-pillar strong {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--volt);
+}
+
+.sci-pillar p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.sci-pillar cite {
+  font-style: normal;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--info);
+}
+
+.body-log-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 9px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.ob-step-box {
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
 /* Desktop & Tablet Responsive Layout (v22) */
 @media (min-width: 900px) {
   .app-shell {

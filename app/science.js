@@ -19,6 +19,9 @@ export const DEFAULT_PROFILE = {
   calcDistanceKm: 5,
   calcSpeedKmh: 9.5,
   thresholdSpeedKmh: 11.5,
+  recheckMonths: 1, // 1 | 3
+  bodyMeasuredAt: null,
+  bodyLog: [], // [{ date, heightCm, weightKg, bmi }]
 };
 
 // --- 1. BMI & BMR (WHO & Mifflin-St Jeor 1990) ---
@@ -444,12 +447,12 @@ export function recommendSpeedForProfile({ weightKg, heightCm, levelId, goal = '
 
 // --- 6. Run Goals & Live Pacer ---
 export const RUN_GOALS = [
-  { id: 'free', label: 'Tự do', type: 'none', target: 0 },
-  { id: '3k', label: '3K', type: 'distance', target: 3000 },
-  { id: '5k', label: '5K', type: 'distance', target: 5000 },
-  { id: '10k', label: '10K', type: 'distance', target: 10000 },
-  { id: '21k', label: '21K', type: 'distance', target: 21097 },
-  { id: '30m', label: '30p', type: 'time', target: 1800_000 },
+  { id: 'free', label: 'Tự do', type: 'none', target: 0, desc: 'Chạy tự do không giới hạn quãng đường hay thời gian — bấm kết thúc khi bạn muốn.' },
+  { id: '3k', label: '3 km', type: 'distance', target: 3000, desc: 'Mục tiêu 3 km (~18–25 phút): hợp người mới xây thói quen hoặc khởi động nhẹ.' },
+  { id: '5k', label: '5 km', type: 'distance', target: 5000, desc: 'Mục tiêu 5 km (~25–40 phút): cự ly chuẩn rèn tim mạch & đốt mỡ hiệu quả.' },
+  { id: '10k', label: '10 km', type: 'distance', target: 10000, desc: 'Mục tiêu 10 km (~50–75 phút): nâng cao sức bền nền & đốt năng lượng sâu.' },
+  { id: '21k', label: '21 km', type: 'distance', target: 21097, desc: 'Bán Marathon 21.1 km: cự ly đường dài, nên mang theo nước & gel năng lượng.' },
+  { id: '30m', label: '30 phút', type: 'time', target: 1800_000, desc: 'Chạy theo thời gian 30 phút (không ép km): giữ nhịp thở êm, nói chuyện được.' },
 ];
 
 export function evaluateRunGoal({
@@ -573,7 +576,10 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'Balsalobre-Fernández, C. et al.', year: '2016', title: 'Effects of Strength Training on Running Economy in Highly Trained Runners: A Systematic Review With Meta-Analysis.', venue: 'J Strength Cond Res 30(8):2361–2368' },
   { authors: 'Blagrove, R. C., Howatson, G. & Hayes, P. R.', year: '2018', title: 'Effects of Strength Training on the Physiological Determinants of Middle- and Long-Distance Running Performance.', venue: 'Sports Med 48(5):1117–1149' },
   { authors: 'Lauersen, J. B. et al.', year: '2014', title: 'The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis.', venue: 'Br J Sports Med 48(11):871–877' },
-  { authors: 'Schoenfeld, B. J., Ogborn, D. & Krieger, J. W.', year: '2017', title: 'Dose-response relationship between weekly resistance training volume and increases in muscle mass (10+ sets/week).', venue: 'J Sports Sci 35(11):1073–1082' },
+  { authors: 'Schoenfeld, B. J., Ogborn, D. & Krieger, J. W.', year: '2017', title: 'Dose-response relationship between weekly resistance training volume and increases in muscle mass (10+ sets/week).', venue: 'J Sports Sci 35(11):1073–1082 · DOI: 10.1080/02640414.2016.1210197' },
+  { authors: 'ACSM Position Stand', year: '2009', title: 'Progression Models in Resistance Training for Healthy Adults (6–12 reps, progressive overload).', venue: 'Med Sci Sports Exerc 41(3):687–708 · DOI: 10.1249/MSS.0b013e3181915670' },
+  { authors: 'Morton, R. W., Phillips, S. M. et al.', year: '2018', title: 'Protein supplementation on resistance training-induced gains in muscle mass and strength (breakpoint ~1.62 g/kg/day).', venue: 'Br J Sports Med 52(6):376–384 · DOI: 10.1136/bjsports-2017-097608' },
+  { authors: 'Grgic, J., Schoenfeld, B. J. et al.', year: '2018', title: 'Effects of Rest Interval Duration in Resistance Training on Measures of Muscular Strength: A Systematic Review.', venue: 'Sports Med 48(1):137–151 · DOI: 10.1007/s40279-017-0788-x' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
@@ -824,36 +830,39 @@ export const GITHUB_OPEN_SOURCE_REFS = [
   { repo: 'founden-bot/muscle-map', feature: 'Sơ đồ giải phẫu cơ thể vector chia nhóm cơ chính/phụ' },
   { repo: 'HichamELBSI/react-native-body-highlighter', feature: 'Hệ màu tô sáng cơ chính (#ff2a3c) và cơ phụ (#c6ff00)' },
   { repo: 'DuarteSantos8/openGym', feature: 'Giao diện tập Gym kèm mô phỏng động tác & bộ đếm nghỉ hiệp' },
+  { repo: 'alexpcosta/opengym', feature: 'Nhật ký tập Gym PWA, quản lý hiệp/tạ & bản đồ nhiệt cơ' },
+  { repo: 'skulptapp/skulpt', feature: 'Theo dõi hiệp tập offline-first, bộ đếm nghỉ tự động & 1RM' },
+  { repo: 'InlitX/GymMane', feature: 'Bảng ghi hiệp tạ chuẩn Hevy/Strong kèm sơ đồ nhóm cơ' },
 ];
 
 // --- 12. Structured Interval Coach (inspired by RunnerUp) ---
 export const INTERVAL_WORKOUTS = [
   {
     id: 'hiit_1m',
-    label: 'HIIT 5×1p',
+    label: 'Biến tốc 5×1p',
     rounds: 5,
     mode: 'time',
     workTarget: 60_000,
     restTarget: 60_000,
-    desc: '5 vòng · 1p tăng tốc / 1p hồi phục',
+    desc: 'HIIT (biến tốc cường độ cao): lặp 5 vòng gồm 1 phút chạy nhanh + 1 phút đi bộ/chạy rất nhẹ để tăng sức bền tim phổi (tổng 9 phút).',
   },
   {
     id: 'int_400',
-    label: '400m×6',
+    label: '400m×6 vòng',
     rounds: 6,
     mode: 'distance',
     workTarget: 400,
     restTarget: 200,
-    desc: '6 vòng · 400m nhanh / 200m đi bộ',
+    desc: 'Chạy 400 mét nhanh rồi đi bộ 200 mét thả lỏng, lặp lại 6 vòng để rèn tốc độ và guồng chân đều (tổng 3.4 km).',
   },
   {
     id: 'rw_3_1',
-    label: 'Chạy 3/Đi 1',
+    label: 'Chạy 3p/Đi 1p',
     rounds: 5,
     mode: 'time',
     workTarget: 180_000,
     restTarget: 60_000,
-    desc: '5 vòng · 3p chạy / 1p đi bộ',
+    desc: 'Dành cho người mới: chạy nhẹ 3 phút xen kẽ đi bộ 1 phút, lặp 5 vòng giúp tim & khớp gối thích nghi êm (tổng 19 phút).',
   },
 ];
 
@@ -1496,4 +1505,100 @@ export function recommendGymProgram(profile = {}) {
   if (bmi >= 25 || lv.rank <= 2) return GYM_PROGRAMS[0];
   if (lv.rank >= 5) return GYM_PROGRAMS[2];
   return GYM_PROGRAMS[1];
+}
+
+// --- 20. Evidence-Based Hypertrophy Pillars (Google Scholar / ACSM / NSCA / BJSM) ---
+export const GYM_SCIENCE_PILLARS = [
+  {
+    title: 'Khối lượng tuần',
+    value: '≥10 hiệp / nhóm cơ',
+    detail: 'Chia ≥2 buổi/tuần giúp tổng hợp cơ tối ưu (không dồn 1 buổi).',
+    source: 'Schoenfeld et al. 2017 · J Sports Sci',
+  },
+  {
+    title: 'Số lần & Tải tạ',
+    value: '6–12 lần · 60–80% sức tối đa',
+    detail: 'Tăng dần tạ hoặc số lần mỗi 1–2 tuần (progressive overload).',
+    source: 'ACSM Position Stand 2009 / NSCA',
+  },
+  {
+    title: 'Nghỉ giữa hiệp',
+    value: '60–120 giây',
+    detail: 'Bài phức hợp nặng (Squat/Deadlift) nghỉ ≥90–120s giữ chất lượng lực.',
+    source: 'Grgic et al. 2018 · Sports Med',
+  },
+  {
+    title: 'Đạm phục hồi',
+    value: '1.6 g / kg cân nặng / ngày',
+    detail: 'Ngưỡng tối ưu tăng cơ nạc & giữ cơ khi kết hợp chạy bộ.',
+    source: 'Morton et al. 2018 · Br J Sports Med',
+  },
+];
+
+export function calculateNutritionAndStrengthTargets(profile = {}, nowMs = Date.now()) {
+  const w = Math.max(30, Math.min(200, Number(profile?.weightKg) || 65));
+  const recheckMonths = Number(profile?.recheckMonths) === 3 ? 3 : 1;
+  const cycleDays = recheckMonths * 30;
+  const measuredAt = Number(profile?.bodyMeasuredAt) || null;
+  const daysSinceCheck = measuredAt ? Math.max(0, Math.floor((nowMs - measuredAt) / 86400_000)) : null;
+  const recheckDue = daysSinceCheck !== null && daysSinceCheck >= cycleDays;
+  const daysRemaining = daysSinceCheck !== null ? Math.max(0, cycleDays - daysSinceCheck) : cycleDays;
+
+  return {
+    weightKg: w,
+    proteinMinG: Math.round(w * 1.4),
+    proteinOptG: Math.round(w * 1.62),
+    recheckMonths,
+    cycleDays,
+    daysSinceCheck,
+    recheckDue,
+    daysRemaining,
+    nextCheckLabel: recheckDue
+      ? `Đã quá ${recheckMonths} tháng — nên cân đo lại!`
+      : daysSinceCheck !== null
+        ? `Còn ${daysRemaining} ngày tới kỳ cân lại (${recheckMonths} tháng)`
+        : `Chu kỳ nhắc cân lại: ${recheckMonths} tháng/lần`,
+  };
+}
+
+export function computeSuggestedGymLoad(exercise = {}, profile = {}) {
+  const w = Math.max(30, Math.min(200, Number(profile?.weightKg) || 65));
+  const sexMult = profile?.sex === 'female' ? 0.72 : 1.0;
+  const lv = RUNNING_LEVELS.find((l) => l.id === profile?.levelId) || RUNNING_LEVELS[1];
+  const lvFactor = [0.75, 0.9, 1.05, 1.2, 1.35, 1.5][Math.min(5, Math.max(0, (lv.rank || 2) - 1))];
+
+  const bwRatioMap = {
+    goblet_squat: 0.16,
+    back_squat: 0.55,
+    rdl: 0.45,
+    split_squat: 0.22,
+    barbell_row: 0.35,
+    deadlift: 0.72,
+    single_leg_rdl: 0.18,
+    calf_raise: lv.rank >= 3 ? 0.22 : 0,
+  };
+  const ratio = bwRatioMap[exercise?.animKey] ?? 0;
+
+  const setsMatch = String(exercise?.setsReps || '3×10').match(/(\d+)\s*[×x]\s*(\d+)/i);
+  const sets = setsMatch ? Math.max(1, Math.min(6, Number(setsMatch[1]))) : 3;
+  const reps = setsMatch ? Math.max(1, Math.min(60, Number(setsMatch[2]))) : 10;
+
+  if (ratio <= 0) {
+    return {
+      mode: 'bodyweight',
+      weightKg: 0,
+      sets,
+      reps,
+      label: `Trọng lượng cơ thể (${w} kg)`,
+    };
+  }
+  const rawKg = w * ratio * sexMult * lvFactor;
+  const roundedKg = Math.max(2, Math.round(rawKg / 2) * 2);
+  return {
+    mode: 'weighted',
+    weightKg: roundedKg,
+    sets,
+    reps,
+    label: `Gợi ý ~${roundedKg} kg (theo mức ${w} kg · ${lv.shortDiff})`,
+  };
 }

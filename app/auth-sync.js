@@ -7,6 +7,14 @@ export const ACCOUNT_KEY = 'moe_run_account_v1';
 export const FIREBASE_CFG_KEY = 'moe_run_firebase_cfg_v1';
 export const SYNC_STATE_KEY = 'moe_run_sync_state_v1';
 
+// Built-in Firebase Web App config for project `nganmoerun` (public client keys only).
+export const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBoKm6N8aQQFRE0Z_Ox0UVG1asQdxtTFbU',
+  authDomain: 'nganmoerun.firebaseapp.com',
+  projectId: 'nganmoerun',
+  appId: '1:476646623493:web:32a1c0eb1cfaac57974f6c',
+};
+
 const FIREBASE_SDK_BASE = 'https://www.gstatic.com/firebasejs/11.0.2';
 const FIRESTORE_API_BASE = 'https://firestore.googleapis.com/v1/projects';
 
@@ -72,7 +80,7 @@ export function getSessionIdToken() {
 
 export function loadFirebaseConfig() {
   const raw = safeGet(FIREBASE_CFG_KEY);
-  if (!raw) return null;
+  if (!raw) return { ...DEFAULT_FIREBASE_CONFIG };
   try {
     const c = JSON.parse(raw);
     if (c && c.apiKey && c.authDomain && c.projectId) {
@@ -80,11 +88,12 @@ export function loadFirebaseConfig() {
         apiKey: String(c.apiKey).trim(),
         authDomain: String(c.authDomain).trim(),
         projectId: String(c.projectId).trim(),
+        appId: c.appId ? String(c.appId).trim() : DEFAULT_FIREBASE_CONFIG.appId,
       };
     }
-    return null;
+    return { ...DEFAULT_FIREBASE_CONFIG };
   } catch {
-    return null;
+    return { ...DEFAULT_FIREBASE_CONFIG };
   }
 }
 
