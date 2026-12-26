@@ -425,6 +425,13 @@ function pointAlongRoute(route, distM) {
   return { lat: route.segs[0].lat1, lng: route.segs[0].lng1 };
 }
 
+export function hasNativeAndroidGps() {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.MoeNativeGps && typeof window.MoeNativeGps.startTracking === 'function')
+  );
+}
+
 export class RunTracker {
   constructor(options = {}) {
     this.onUpdate = options.onUpdate || (() => {});
@@ -461,7 +468,63 @@ export class RunTracker {
     this.visibilityHandler = null;
 
     this.demoRoute = buildInterpolatedRoute(DEMO_ROUTE_TRAN_PHU);
+    this.nativeTrackingActive = false;
+    this.bindNativeGpsHooks();
     this.resetData();
+  }
+
+  bindNativeGpsHooks() {
+    if (!hasNativeAndroidGps()) return;
+    window.__MOE_NATIVE_GPS_PUSH = (rawJson) => {
+      this.ingestNativeFixJson(rawJson);
+    };
+    window.__MOE_NATIVE_GPS_WAKE = () => {
+      this.drainNativeGpsBuffer();
+      if (this.state === 'running') {
+        this.onWakeFromBackground();
+      }
+    };
+  }
+
+  ingestNativeFixJson(raw) {
+    if (!raw) return false;
+    let parsed;
+    try {
+      parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch {
+      return false;
+    }
+    const items = Array.isArray(parsed) ? parsed : [parsed];
+    let count = 0;
+    for (const f of items) {
+      if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lng)) continue;
+      this.handleRawPosition({
+        coords: {
+          latitude: f.lat,
+          longitude: f.lng,
+          accuracy: Number.isFinite(f.acc) ? f.acc : 10,
+          speed: Number.isFinite(f.spd) ? f.spd : null,
+          altitude: Number.isFinite(f.ele) ? f.ele : null,
+        },
+        timestamp: Number.isFinite(f.ts) ? f.ts : this.wallClockFn(),
+      });
+      count++;
+    }
+    return count > 0;
+  }
+
+  drainNativeGpsBuffer() {
+    if (!hasNativeAndroidGps() || typeof window.MoeNativeGps.drainBuffer !== 'function') return 0;
+    try {
+      const raw = window.MoeNativeGps.drainBuffer();
+      if (!raw || raw === '[]') return 0;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr) || arr.length === 0) return 0;
+      this.ingestNativeFixJson(arr);
+      return arr.length;
+    } catch {
+      return 0;
+    }
   }
 
   setProfile(profile) {
@@ -569,7 +632,18 @@ export class RunTracker {
   }
 
   startPassiveWatch() {
-    if (this.demoMode || typeof navigator === 'undefined' || !navigator.geolocation) return;
+    if (this.demoMode) return;
+    if (hasNativeAndroidGps()) {
+      this.bindNativeGpsHooks();
+      try {
+        window.MoeNativeGps.startTracking();
+        this.nativeTrackingActive = true;
+        return;
+      } catch {
+        this.nativeTrackingActive = false;
+      }
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
       this.gpsError = 'Cần mở qua HTTPS (hoặc localhost) để bật GPS thực — hãy bật DEMO để thử';
       this.onStatus({ type: 'gps_error', message: this.gpsError });
@@ -599,6 +673,11 @@ export class RunTracker {
     this.updateElapsed();
     this.resumeGraceUntilMono = this.nowFn() + 12_000;
     if (!this.demoMode) {
+      if (hasNativeAndroidGps()) {
+        this.drainNativeGpsBuffer();
+        this.emit();
+        return true;
+      }
       this.acquireWakeLock();
       this.restartGpsWatch(true);
       if (typeof navigator !== 'undefined' && navigator.geolocation?.getCurrentPosition) {
@@ -616,6 +695,10 @@ export class RunTracker {
   }
 
   stopGpsWatch() {
+    if (this.nativeTrackingActive && hasNativeAndroidGps()) {
+      this.nativeTrackingActive = false;
+      try { window.MoeNativeGps.stopTracking?.(); } catch { /* ignore */ }
+    }
     if (this.watchId !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(this.watchId);
       this.watchId = null;
@@ -994,6 +1077,10 @@ export class RunTracker {
     this.recovered = false;
     this.stopClockLoop();
     this.stopDemoLoop();
+    if (!this.demoMode && this.nativeTrackingActive && hasNativeAndroidGps()) {
+      this.nativeTrackingActive = false;
+      try { window.MoeNativeGps.stopTracking?.(); } catch { /* ignore */ }
+    }
     this.releaseWakeLock();
     this.currentSpeedKmh = 0;
     this.emit();

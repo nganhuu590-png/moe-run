@@ -15,6 +15,7 @@ import {
   formatSpeed,
   formatPace,
   RunTracker,
+  hasNativeAndroidGps,
   DEMO_ROUTE_TRAN_PHU,
   DEMO_ROUTE_PHAM_VAN_DONG,
   DEMO_ROUTE_NGUYEN_TAT_THANH,
@@ -260,7 +261,7 @@ test('6 levels each have concise built-in plan, 3 golden rules, 8 refs, BMI cap'
     assert.ok(Array.isArray(lv.plan) && lv.plan.length >= 4, `Level ${lv.id} missing concise plan`);
   }
   assert.equal(RUNNING_METHODS.length, 3);
-  assert.equal(SCIENTIFIC_REFERENCES.length, 27);
+  assert.equal(SCIENTIFIC_REFERENCES.length, 28);
   assert.ok(recommendSpeedForProfile({ weightKg: 98, heightCm: 170, levelId: 'intermediate_10k', goal: 'fatloss' }).easyKmh <= 7.0);
 });
 
@@ -293,7 +294,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v26'), 'Expected SW cache moe-run-offline-v26');
+  assert.ok(swText.includes('moe-run-offline-v27'), 'Expected SW cache moe-run-offline-v27');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -533,7 +534,7 @@ test('GpsKalmanFilter smooths urban zig-zag noise and resets after long gap', ()
 });
 
 test('Interval Coach (time & distance), phase callbacks & crash recovery work offline', () => {
-  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 18);
+  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 20);
   assert.equal(INTERVAL_WORKOUTS.length, 3);
 
   const wWork = evaluateIntervalProgress('hiit_1m', 30_000, 0);
@@ -1118,7 +1119,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v26'), 'Expected v26 badge in index.html');
+  assert.ok(html.includes('v27'), 'Expected v27 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1304,4 +1305,70 @@ test('v26 Google Auth fixes (SW bypass, COOP, In-App WebView detection, same-ori
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missing, [], `Missing DOM IDs after v26 slim-down: ${missing.join(', ')}`);
+});
+
+test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeGps offline satellite bridge', () => {
+  // 1. Mock native Android bridge (window.MoeNativeGps)
+  const calls = [];
+  const buffered = [
+    { lat: 12.2388, lng: 109.1967, acc: 5, spd: 3.1, ele: 4.0, ts: 1700010000000 },
+    { lat: 12.2397, lng: 109.1967, acc: 5, spd: 3.2, ele: 4.2, ts: 1700010030000 },
+    { lat: 12.2406, lng: 109.1967, acc: 5, spd: 3.3, ele: 4.4, ts: 1700010060000 },
+  ];
+  const prevWin = globalThis.window;
+  globalThis.window = {
+    MoeNativeGps: {
+      isAvailable: () => true,
+      startTracking: () => calls.push('startTracking'),
+      stopTracking: () => calls.push('stopTracking'),
+      drainBuffer: () => {
+        calls.push('drainBuffer');
+        return JSON.stringify(buffered);
+      },
+    },
+  };
+  try {
+    assert.equal(hasNativeAndroidGps(), true);
+    let wall = 1700010000000;
+    let mono = 0;
+    const t = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+    t.start();
+    assert.ok(calls.includes('startTracking'));
+    // Live fix push + buffered drain simulate screen-off offline satellite GPS
+    t.ingestNativeFixJson(JSON.stringify({ lat: 12.2388, lng: 109.1967, acc: 5, spd: 3.0, ele: 4.0, ts: wall }));
+    mono += 60_000; wall += 60_000;
+    const drained = t.drainNativeGpsBuffer();
+    assert.equal(drained, 3);
+    assert.ok(t.distanceM >= 180 && t.distanceM <= 220, `Expected ~200m native distance, got ${t.distanceM}`);
+    t.stop();
+    assert.ok(calls.includes('stopTracking'));
+    t.destroy();
+  } finally {
+    globalThis.window = prevWin;
+  }
+
+  // 2. Native Android Kotlin/Gradle/Manifest files exist & contain critical offline GPS markers
+  const root = path.resolve('D:/appchaybo/duanaaa');
+  for (const rel of [
+    'android/settings.gradle.kts',
+    'android/build.gradle.kts',
+    'android/gradle.properties',
+    'android/app/build.gradle.kts',
+    'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt',
+    'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt',
+    '.github/workflows/build-android-apk.yml',
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
+  }
+  const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 27'));
+  const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
+  const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  assert.ok(fgs.includes('LocationManager.GPS_PROVIDER') && fgs.includes('Locale.US') && fgs.includes('PARTIAL_WAKE_LOCK'));
+  const mainKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
+  assert.ok(mainKt.includes('WebViewAssetLoader') && mainKt.includes('"MoeNativeGps"'));
+  const wf = fs.readFileSync(path.join(root, '.github/workflows/build-android-apk.yml'), 'utf8');
+  assert.ok(wf.includes('node --test') && wf.includes('assembleRelease') && wf.includes('upload-artifact') && wf.includes('action-gh-release'));
 });

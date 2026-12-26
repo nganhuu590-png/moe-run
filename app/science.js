@@ -585,6 +585,7 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'Behm, D. G. et al.', year: '2016', title: 'Acute effects of muscle stretching on physical performance, range of motion, and injury incidence.', venue: 'Appl Physiol Nutr Metab 41(1):1–11 · DOI: 10.1139/apnm-2015-0235' },
   { authors: 'Jäger, R., Kerksick, C. M. et al. (ISSN)', year: '2017', title: 'International Society of Sports Nutrition Position Stand: protein and exercise.', venue: 'J Int Soc Sports Nutr 14:20 · DOI: 10.1186/s12970-017-0177-8' },
   { authors: 'Brzycki, M.', year: '1993', title: 'Strength Testing—Predicting a One-Rep Max from Reps-to-Fatigue.', venue: 'J Phys Educ Recreat Dance 64(1):88–90 · DOI: 10.1080/07303084.1993.10606684' },
+  { authors: 'Paziewski, J., Sieradzki, R. & Baryla, R.', year: '2019', title: 'Signal characterization and assessment of code GNSS positioning with low-power consumption smartphones.', venue: 'GPS Solutions 23:98 · DOI: 10.1007/s10291-019-0892-5' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
@@ -838,6 +839,8 @@ export const GITHUB_OPEN_SOURCE_REFS = [
   { repo: 'alexpcosta/opengym', feature: 'Nhật ký tập Gym PWA, quản lý hiệp/tạ & bản đồ nhiệt cơ' },
   { repo: 'skulptapp/skulpt', feature: 'Theo dõi hiệp tập offline-first, bộ đếm nghỉ tự động & 1RM' },
   { repo: 'InlitX/GymMane', feature: 'Bảng ghi hiệp tạ chuẩn Hevy/Strong kèm sơ đồ nhóm cơ' },
+  { repo: 'jannis3005/FitoTrack', feature: 'App chạy bộ Android mã nguồn mở 100% offline có bản đồ tích hợp' },
+  { repo: 'capacitor-community/background-geolocation', feature: 'Mô hình dịch vụ nền GPS Android giữ kết nối vệ tinh khi khóa màn hình' },
 ];
 
 // --- 12. Structured Interval Coach (inspired by RunnerUp) ---

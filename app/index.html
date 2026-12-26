@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=26">
+  <link rel="stylesheet" href="./styles.css?v=27">
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +32,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v26</span>
+            <span id="version-badge" class="badge badge-volt">v27</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
@@ -382,7 +382,7 @@
           </details>
 
           <details class="refs-details">
-            <summary>Nguồn khoa học (27 công trình Google Scholar DOI) &amp; 18 repo GitHub</summary>
+            <summary>Nguồn khoa học (28 công trình Google Scholar DOI) &amp; 20 repo GitHub</summary>
             <ol id="refs-list" class="refs-list"></ol>
             <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
             <ul id="oss-list" class="refs-list"></ul>
@@ -575,12 +575,12 @@
 
   <dialog id="dlg-install" class="app-dialog" closedby="any" aria-labelledby="dlg-install-title">
     <form method="dialog">
-      <h2 id="dlg-install-title">Cài offline &amp; GPS nền trên iPhone</h2>
-      <p>Tắt Wi-Fi/4G, bật GPS vẫn hiện vị trí và đo quãng đường trên bản đồ TP. Nha Trang &amp; TP. Buôn Ma Thuột đã lưu sẵn.</p>
+      <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
+      <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li>Mở link <strong>HTTPS</strong> bằng <strong>Safari</strong> (GitHub Pages / Netlify Drop từ thư mục <code>app/</code>) → <em>Chia sẻ → Thêm vào MH chính</em>.</li>
-        <li>Trên iPhone: <em>Cài đặt → Quyền riêng tư → Dịch vụ định vị → Safari</em> → chọn <em>Khi dùng ứng dụng</em> và bật <strong>Vị trí chính xác</strong>.</li>
-        <li>Khi chạy bỏ túi, bấm nút <strong>🔒 Khóa đen OLED</strong> thay vì bấm nút nguồn tắt cứng — màn hình đen tuyền tiết kiệm pin mà GPS &amp; đồng hồ vẫn chạy liên tục.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v27-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
+        <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -703,6 +703,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=27"></script>
 </body>
 </html>

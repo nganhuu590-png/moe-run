@@ -1,5 +1,6 @@
 import {
   RunTracker,
+  hasNativeAndroidGps,
   CadenceMetronome,
   BackgroundKeepAlive,
   formatDistance,
@@ -2640,6 +2641,11 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
 }
 
 async function registerSw() {
+  if (hasNativeAndroidGps()) {
+    el.offlineBadge.textContent = 'App Offline ✓';
+    el.offlineBadge.className = 'badge badge-ok';
+    return;
+  }
   if (!('serviceWorker' in navigator)) {
     el.offlineBadge.textContent = 'SW off';
     return;
@@ -2679,6 +2685,7 @@ applyMetronomeUi();
 applyGoalSetupUi();
 populateStaticPlanControls();
 loadOfflineCity(currentCityId);
+navigator.storage?.persist?.().catch(() => {});
 registerSw();
 const recoveredRun = loadActiveRun();
 if (recoveredRun) {
