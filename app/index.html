@@ -234,14 +234,44 @@
         <ul id="plan-days" class="checklist"></ul>
       </article>
 
-      <!-- Complementary Gym Strength Program & Rest Timer -->
+      <!-- Complementary Gym Strength Program, 3D Stage, Anatomy Map & Rest Timer -->
       <article class="glass-card gym-card">
         <div class="card-head">
           <h2>GYM BỔ TRỢ CHẠY BỘ</h2>
-          <span id="gym-pct-badge" class="badge badge-volt">0%</span>
+          <div class="hist-tools">
+            <button id="btn-gym-log-session" type="button" class="chip-btn active" title="Ghi nhận hoàn thành 1 buổi Gym để cộng điểm thể hình">+1 Buổi Gym</button>
+            <span id="gym-pct-badge" class="badge badge-volt">0%</span>
+          </div>
         </div>
         <div id="gym-program-bar" class="gym-prog-bar" role="group" aria-label="Chọn giáo án Gym bổ trợ"></div>
         <div id="gym-note" class="callout ok"></div>
+
+        <section id="gym-stage" class="gym-stage" aria-label="Mô phỏng động tác 3D và bản đồ nhóm cơ">
+          <div class="gym-stage-head">
+            <div class="gym-stage-info">
+              <strong id="gym-stage-title">Bodyweight / Goblet Squat</strong>
+              <span id="gym-stage-tempo" class="badge badge-info">Tempo 2-1-1</span>
+            </div>
+            <div class="gym-stage-controls">
+              <button id="btn-gym-play" type="button" class="chip-btn active" aria-pressed="true" title="Tạm dừng / Phát">⏸</button>
+              <button id="btn-gym-speed" type="button" class="chip-btn" title="Đổi tốc độ mô phỏng">1x</button>
+              <button id="btn-gym-angle" type="button" class="chip-btn" title="Đổi góc quay 3D">3/4</button>
+            </div>
+          </div>
+          <div class="gym-stage-grid">
+            <canvas id="gym-canvas" class="gym-canvas" aria-label="Hoạt họa 3D hướng dẫn động tác Gym"></canvas>
+            <div class="gym-muscle-panel">
+              <div id="gym-muscle-map" class="gym-muscle-map"></div>
+              <div class="gym-muscle-legend">
+                <span><i class="dot-primary"></i>Chính</span>
+                <span><i class="dot-secondary"></i>Phụ</span>
+              </div>
+              <div id="gym-muscle-tags" class="gym-muscle-tags"></div>
+            </div>
+          </div>
+          <div id="gym-stage-cue" class="gym-stage-cue"></div>
+        </section>
+
         <div class="gym-timer-bar">
           <span class="metric-label">Nghỉ hiệp:</span>
           <strong id="gym-timer-val" class="gym-timer-val">00:00</strong>
@@ -278,7 +308,7 @@
         <div class="card-head"><h2>3 LUẬT VÀNG</h2></div>
         <div id="methods-list" class="methods-list"></div>
         <details class="refs-details">
-          <summary>Nguồn khoa học (19 công trình Google Scholar) &amp; 12 repo GitHub</summary>
+          <summary>Nguồn khoa học (19 công trình Google Scholar) &amp; 15 repo GitHub</summary>
           <ol id="refs-list" class="refs-list"></ol>
           <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
           <ul id="oss-list" class="refs-list"></ul>
@@ -357,6 +387,7 @@
           <span id="rank-next-text" class="rank-next-text">Lên 🐔 Dậu · Gà: còn 20.0 km &amp; 2.0 giờ</span>
           <span id="sync-status-badge" class="badge badge-muted">Chưa đăng nhập</span>
         </div>
+        <div id="rank-physique-pills" class="rank-physique-pills"></div>
         <div class="rank-bars">
           <div class="rank-bar-row">
             <span id="rank-km-label">Km 0%</span>
@@ -367,7 +398,7 @@
             <progress id="rank-hr-progress" class="goal-progress rank-hr-bar" max="100" value="0" aria-label="Tiến độ thời gian thăng hạng"></progress>
           </div>
         </div>
-        <details class="gear-details">
+        <details class="rank-details">
           <summary>Bảng 12 Con Giáp (🐭 Chuột → 🐉 RỒNG)</summary>
           <div id="zodiac-table" class="mini-table zodiac-table"></div>
         </details>
@@ -398,26 +429,6 @@
         <div id="pr-efforts" class="efforts-strip" aria-label="Thành tích tốt nhất"></div>
         <div id="hist-import-note" class="callout ok" hidden></div>
       </div>
-      <div class="glass-card gear-card">
-        <div class="card-head">
-          <h2>GIÀY CHẠY BỘ</h2>
-          <span id="gear-active-badge" class="badge badge-ok">0%</span>
-        </div>
-        <div class="gear-row">
-          <strong id="gear-active-name">Giày chạy chính</strong>
-          <span id="gear-active-km" class="gear-km">0.0 / 600 km</span>
-        </div>
-        <progress id="gear-progress" class="goal-progress" max="100" value="0" aria-label="Độ mòn giày chạy bộ"></progress>
-        <details class="gear-details">
-          <summary>Quản lý / Thêm giày</summary>
-          <ul id="gear-list" class="gear-list"></ul>
-          <div class="gear-add-row">
-            <input id="inp-shoe-name" type="text" maxlength="48" placeholder="Tên đôi giày mới..." aria-label="Tên đôi giày mới">
-            <input id="inp-shoe-max" type="number" min="100" max="3000" step="50" value="600" aria-label="Tuổi thọ km tối đa">
-            <button id="btn-add-shoe" class="chip-btn active" type="button">Thêm</button>
-          </div>
-        </details>
-      </div>
       <ul id="history-list" class="history-list"></ul>
       <div id="history-empty" class="glass-card empty-state">
         Chưa có buổi chạy nào. Bấm <strong>BẮT ĐẦU</strong> (hoặc bật <strong>DEMO</strong>).
@@ -438,8 +449,7 @@
     <form method="dialog">
       <h2 id="dlg-stop-title">Kết thúc &amp; lưu?</h2>
       <p id="dlg-stop-summary">0.00 km · 00:00:00</p>
-      <div class="form-grid" style="margin-bottom:12px">
-        <label class="field"><span>Giày chạy</span><select id="inp-stop-shoe"></select></label>
+      <div style="margin-bottom:12px">
         <label class="field"><span>Cảm nhận (RPE)</span>
           <select id="inp-stop-rpe">
             <option value="3">3 · Nhẹ</option>
@@ -544,15 +554,20 @@
       </div>
       <div id="acc-local-form" class="acc-local-form">
         <div class="metric-label" style="margin-bottom:4px">HOẶC TẠO HỒ SƠ NHANH (OFFLINE)</div>
-        <div class="gear-add-row">
+        <div class="inline-form-row">
           <input id="inp-acc-name" type="text" maxlength="48" placeholder="Tên runner..." aria-label="Tên hiển thị">
           <input id="inp-acc-email" type="email" maxlength="80" placeholder="Email (tuỳ chọn)" aria-label="Email tài khoản">
           <button id="btn-local-login" class="chip-btn active" type="button">Lưu</button>
         </div>
       </div>
       <div class="lb-head">
-        <span class="metric-label">BẢNG XẾP HẠNG (KM &amp; GIỜ)</span>
+        <span class="metric-label">BẢNG XẾP HẠNG THỂ HÌNH</span>
         <span id="lb-source-badge" class="badge badge-muted">Trên máy</span>
+      </div>
+      <div id="lb-sort-bar" class="lb-sort-bar" role="group" aria-label="Lọc bảng xếp hạng">
+        <button type="button" class="diff-chip active" data-lb-sort="physique">Thể hình</button>
+        <button type="button" class="diff-chip" data-lb-sort="km">Chạy km</button>
+        <button type="button" class="diff-chip" data-lb-sort="gym">Gym</button>
       </div>
       <ul id="leaderboard-list" class="lb-list"></ul>
       <details class="refs-details" style="margin-top:8px">

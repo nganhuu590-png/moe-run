@@ -194,7 +194,8 @@ export async function signInWithGoogleFirebase(cfg = loadFirebaseConfig()) {
   });
 }
 
-export function buildCloudPayload({ account, profile, plan, shoes, runs = [], rankInfo }) {
+export function buildCloudPayload({ account, profile, plan, gymState, runs = [], rankInfo, physiqueInfo }) {
+  const info = physiqueInfo || rankInfo || {};
   const safeRuns = (Array.isArray(runs) ? runs : []).slice(0, 120).map((r) => ({
     id: r.id,
     routeName: r.routeName || '',
@@ -203,23 +204,30 @@ export function buildCloudPayload({ account, profile, plan, shoes, runs = [], ra
     distanceM: r.distanceM || 0,
     avgSpeedKmh: r.avgSpeedKmh || 0,
     caloriesGross: r.caloriesGross || 0,
-    shoeName: r.shoeName || '',
     rpe: r.rpe || 0,
   }));
+  const physiqueScore = info.physiqueScore ?? info.score ?? 0;
   return {
     uid: account.uid,
     displayName: account.displayName,
-    totalKm: rankInfo?.totalKm || 0,
-    totalHours: rankInfo?.totalHours || 0,
-    score: rankInfo?.score || 0,
-    rankTier: rankInfo?.rank?.tier || 1,
-    rankName: rankInfo?.rank?.name || 'Tý · Chuột',
-    rankEmoji: rankInfo?.rank?.emoji || '🐭',
+    totalKm: info.totalKm || 0,
+    totalHours: info.totalHours || 0,
+    gymDoneCount: info.gymCompletedExercises || 0,
+    gymSessions: info.gymSessions || 0,
+    bmi: info.bmi || 0,
+    physiqueTag: info.physiqueTag || '',
+    physiqueScore,
+    cardioScore: info.cardioScore || 0,
+    gymScore: info.gymScore || 0,
+    score: physiqueScore,
+    rankTier: info.rank?.tier || 1,
+    rankName: info.rank?.name || 'Tý · Chuột',
+    rankEmoji: info.rank?.emoji || '🐭',
     levelId: profile?.levelId || 'beginner_5k',
     updatedAt: new Date().toISOString(),
     profileJson: JSON.stringify(profile || {}),
     planJson: JSON.stringify(plan || {}),
-    shoesJson: JSON.stringify(shoes || []),
+    gymJson: JSON.stringify(gymState || {}),
     historyJson: JSON.stringify(safeRuns),
   };
 }
@@ -250,9 +258,10 @@ export async function syncAccountToCloud({
   account = loadAccount(),
   profile,
   plan,
-  shoes,
+  gymState,
   runs = [],
   rankInfo,
+  physiqueInfo,
   cfg = loadFirebaseConfig(),
   idToken = sessionIdToken,
   fetchFn = globalThis.fetch,
@@ -269,7 +278,7 @@ export async function syncAccountToCloud({
     return { ok: false, status: 'no_fetch', pendingCount: state.pendingCount };
   }
 
-  const payload = buildCloudPayload({ account, profile, plan, shoes, runs, rankInfo });
+  const payload = buildCloudPayload({ account, profile, plan, gymState, runs, rankInfo, physiqueInfo });
   const headers = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${idToken}`,
@@ -280,7 +289,11 @@ export async function syncAccountToCloud({
     displayName: payload.displayName,
     totalKm: payload.totalKm,
     totalHours: payload.totalHours,
-    score: payload.score,
+    gymDoneCount: payload.gymDoneCount,
+    gymSessions: payload.gymSessions,
+    bmi: payload.bmi,
+    physiqueTag: payload.physiqueTag,
+    score: payload.physiqueScore,
     rankTier: payload.rankTier,
     rankName: payload.rankName,
     rankEmoji: payload.rankEmoji,

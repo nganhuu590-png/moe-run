@@ -792,7 +792,6 @@ export const GITHUB_OPEN_SOURCE_REFS = [
   { repo: 'robiningelbrecht/statistics-for-strava', feature: 'Chỉ số Eddington (E), chuỗi ngày (Streak) & Best Efforts' },
   { repo: 'jonasoreland/runnerup', feature: 'Huấn luyện biến tốc (Interval Coach) kèm giọng đọc & rung' },
   { repo: 'OpenTracksApp/OpenTracks', feature: 'Riêng tư 100% offline, không theo dõi, lọc GPS Kalman 2D' },
-  { repo: 'endurain-project/endurain', feature: 'Quản lý giày chạy bộ (km sử dụng & cảnh báo độ mòn)' },
   { repo: 'Spettacolo83/RunningBeat', feature: 'Máy đếm nhịp bước chân (Cadence Metronome) Web Audio' },
   { repo: 'farazzaidi97/ghost-runner', feature: 'Đua Ghost ảo trực tiếp trên bản đồ & chênh lệch mét/giây' },
   { repo: 'LetsLearntocodeforfun/Apollo-Running', feature: 'Tính nóng ẩm, bù nước, carb & số gói gel theo buổi chạy' },
@@ -800,6 +799,10 @@ export const GITHUB_OPEN_SOURCE_REFS = [
   { repo: 'SedlarDavid/gpxr', feature: 'Xử lý độ cao GPX <ele> & xuất định dạng Garmin TCX / CSV' },
   { repo: 'wger-project/wger', feature: 'Cấu trúc giáo án Gym, theo dõi hiệp/lần & chế độ tập (Gym Mode)' },
   { repo: 'yuhonas/free-exercise-db', feature: 'Danh mục bài tập sức mạnh, nhóm cơ chính/phụ & hướng dẫn form' },
+  { repo: 'd4nieldev/MuscleMap', feature: 'Bản đồ cơ giải phẫu tương tác mặt trước/sau & theo dõi nhóm cơ tập' },
+  { repo: 'founden-bot/muscle-map', feature: 'Sơ đồ giải phẫu cơ thể vector chia nhóm cơ chính/phụ' },
+  { repo: 'HichamELBSI/react-native-body-highlighter', feature: 'Hệ màu tô sáng cơ chính (#ff2a3c) và cơ phụ (#c6ff00)' },
+  { repo: 'DuarteSantos8/openGym', feature: 'Giao diện tập Gym kèm mô phỏng động tác & bộ đếm nghỉ hiệp' },
 ];
 
 // --- 12. Structured Interval Coach (inspired by RunnerUp) ---
@@ -1339,6 +1342,55 @@ export function computeZodiacRank(runs = []) {
 }
 
 // --- 19. Complementary Gym Programs for Runners (Blagrove 2018, Balsalobre-Fernández 2016, Lauersen 2014, Schoenfeld 2017) ---
+export function computePhysiqueProfile({ runs = [], gymState = {}, profile = {} } = {}) {
+  const zodiac = computeZodiacRank(runs);
+  let gymCompletedExercises = 0;
+  const completedMap = gymState?.completed && typeof gymState.completed === 'object' ? gymState.completed : {};
+  for (const progMap of Object.values(completedMap)) {
+    if (!progMap || typeof progMap !== 'object') continue;
+    for (const done of Object.values(progMap)) {
+      if (done === true) gymCompletedExercises++;
+    }
+  }
+  const gymSessions = Math.max(0, Math.floor(Number(gymState?.sessionsCount) || 0));
+  const bmiInfo = calculateBMI(profile.weightKg, profile.heightCm);
+  const cardioScore = Math.round(zodiac.totalKm * 10 + zodiac.totalHours * 50);
+  const gymScore = gymCompletedExercises * 35 + gymSessions * 120;
+  const bmiBonus =
+    bmiInfo.bmi >= 18.5 && bmiInfo.bmi < 23
+      ? 100
+      : bmiInfo.bmi >= 17.5 && bmiInfo.bmi < 25
+        ? 50
+        : 0;
+  const physiqueScore = cardioScore + gymScore + bmiBonus;
+
+  let physiqueTag = 'Đang siết mỡ';
+  if (bmiInfo.bmi < 18.5) {
+    physiqueTag = 'Tăng cơ';
+  } else if (bmiInfo.bmi < 23) {
+    physiqueTag =
+      (gymSessions >= 2 || gymCompletedExercises >= 4) && zodiac.totalKm >= 5
+        ? 'Thể hình cân đối'
+        : 'Chuẩn Athletic';
+  } else if (bmiInfo.bmi < 25) {
+    physiqueTag = 'Săn chắc';
+  }
+
+  return {
+    ...zodiac,
+    cardioScore,
+    gymScore,
+    bmiBonus,
+    physiqueScore,
+    score: physiqueScore,
+    gymCompletedExercises,
+    gymSessions,
+    bmi: bmiInfo.bmi,
+    bmiCategory: bmiInfo.category,
+    physiqueTag,
+  };
+}
+
 export const GYM_PROGRAMS = [
   {
     id: 'foundation',
@@ -1347,11 +1399,11 @@ export const GYM_PROGRAMS = [
     freq: '2 buổi/tuần · Nghỉ 45–60s',
     note: 'Giảm rủi ro chấn thương thể thao tới ~2/3 (Lauersen et al., 2014). Hợp Cấp 1–2 hoặc BMI ≥ 25.',
     exercises: [
-      { id: 'g1', name: 'Bodyweight / Goblet Squat', muscle: 'Đùi trước & mông', setsReps: '3×12', restSec: 60, cue: 'Hạ hông ngang gối, giữ lưng trung tính, gối thẳng mũi chân.' },
-      { id: 'g2', name: 'Glute Bridge / Hip Thrust', muscle: 'Mông & đùi sau', setsReps: '3×15', restSec: 60, cue: 'Siết mông đỉnh động tác, không ưỡn thắt lưng.' },
-      { id: 'g3', name: 'Single-Leg Calf Raise', muscle: 'Bắp chân & gân Achilles', setsReps: '3×12/chân', restSec: 45, cue: 'Lên nhanh 1s, hạ chậm 3s tăng độ bền gân.' },
-      { id: 'g4', name: 'Dead Bug + Front Plank', muscle: 'Core & ổn định chậu', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát sàn, thở đều.' },
-      { id: 'g5', name: 'Incline Push-Up / Dumbbell Row', muscle: 'Thân trên & tư thế chạy', setsReps: '3×12', restSec: 60, cue: 'Giữ vai hạ thấp, mở ngực giúp hít thở sâu.' },
+      { id: 'g1', animKey: 'goblet_squat', name: 'Bodyweight / Goblet Squat', muscle: 'Đùi trước & mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['core', 'hamstrings'], tempo: '2-1-1', setsReps: '3×12', restSec: 60, cue: 'Hạ hông ngang gối, giữ lưng trung tính, gối thẳng mũi chân.' },
+      { id: 'g2', animKey: 'glute_bridge', name: 'Glute Bridge / Hip Thrust', muscle: 'Mông & đùi sau', primaryMuscles: ['glutes', 'hamstrings'], secondaryMuscles: ['core'], tempo: '2-1-2', setsReps: '3×15', restSec: 60, cue: 'Siết mông đỉnh động tác, không ưỡn thắt lưng.' },
+      { id: 'g3', animKey: 'calf_raise', name: 'Single-Leg Calf Raise', muscle: 'Bắp chân & gân Achilles', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12/chân', restSec: 45, cue: 'Lên nhanh 1s, hạ chậm 3s tăng độ bền gân.' },
+      { id: 'g4', animKey: 'dead_bug', name: 'Dead Bug + Front Plank', muscle: 'Core & ổn định chậu', primaryMuscles: ['core'], secondaryMuscles: ['shoulders'], tempo: '2-1-2', setsReps: '3×40s', restSec: 45, cue: 'Ép lưng dưới sát sàn, thở đều.' },
+      { id: 'g5', animKey: 'push_up', name: 'Incline Push-Up / Dumbbell Row', muscle: 'Thân trên & tư thế chạy', primaryMuscles: ['chest', 'back'], secondaryMuscles: ['shoulders', 'arms', 'core'], tempo: '2-0-1', setsReps: '3×12', restSec: 60, cue: 'Giữ vai hạ thấp, mở ngực giúp hít thở sâu.' },
     ],
   },
   {
@@ -1361,12 +1413,12 @@ export const GYM_PROGRAMS = [
     freq: '2–3 buổi/tuần · Nghỉ 60–90s',
     note: 'Cân bằng tăng cơ (hướng tới ≥10 hiệp/nhóm cơ/tuần — Schoenfeld 2017) & sức bền. Hợp Cấp 3–4.',
     exercises: [
-      { id: 'h1', name: 'Back Squat / Goblet Squat (70–80% 1RM)', muscle: 'Đùi trước & mông', setsReps: '4×8', restSec: 90, cue: 'Gồng bụng (brace), kiểm soát pha hạ 2s.' },
-      { id: 'h2', name: 'Romanian Deadlift (RDL)', muscle: 'Đùi sau & mông', setsReps: '3×8', restSec: 90, cue: 'Đẩy hông ra sau, thanh tạ sát ống đồng, lưng thẳng.' },
-      { id: 'h3', name: 'Bulgarian Split Squat', muscle: 'Cân bằng đơn chân', setsReps: '3×8/chân', restSec: 90, cue: 'Mô phỏng pha tiếp đất 1 chân khi chạy bộ.' },
-      { id: 'h4', name: 'Weighted Calf Raise (Đứng/Ngồi)', muscle: 'Soleus / Gastroc', setsReps: '3×12', restSec: 60, cue: 'Soleus chịu tới 6–8× trọng lượng cơ thể khi chạy.' },
-      { id: 'h5', name: 'Pull-Up / Barbell Row + Push-Up/Bench', muscle: 'Thân trên', setsReps: '3×10', restSec: 90, cue: 'Tăng lực đánh tay & giữ dáng thẳng cuối buổi chạy dài.' },
-      { id: 'h6', name: 'Side Plank / Pallof Press', muscle: 'Core chống xoay', setsReps: '3×45s/bên', restSec: 45, cue: 'Chống sụp hông (hip drop) bảo vệ khớp gối.' },
+      { id: 'h1', animKey: 'back_squat', name: 'Back Squat / Goblet Squat (70–80% 1RM)', muscle: 'Đùi trước & mông', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core', 'back'], tempo: '2-1-1', setsReps: '4×8', restSec: 90, cue: 'Gồng bụng (brace), kiểm soát pha hạ 2s.' },
+      { id: 'h2', animKey: 'rdl', name: 'Romanian Deadlift (RDL)', muscle: 'Đùi sau & mông', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['back', 'core'], tempo: '3-1-1', setsReps: '3×8', restSec: 90, cue: 'Đẩy hông ra sau, thanh tạ sát ống đồng, lưng thẳng.' },
+      { id: 'h3', animKey: 'split_squat', name: 'Bulgarian Split Squat', muscle: 'Cân bằng đơn chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×8/chân', restSec: 90, cue: 'Mô phỏng pha tiếp đất 1 chân khi chạy bộ.' },
+      { id: 'h4', animKey: 'calf_raise', name: 'Weighted Calf Raise (Đứng/Ngồi)', muscle: 'Soleus / Gastroc', primaryMuscles: ['calves'], secondaryMuscles: ['core'], tempo: '1-1-3', setsReps: '3×12', restSec: 60, cue: 'Soleus chịu tới 6–8× trọng lượng cơ thể khi chạy.' },
+      { id: 'h5', animKey: 'barbell_row', name: 'Pull-Up / Barbell Row + Push-Up/Bench', muscle: 'Thân trên', primaryMuscles: ['back', 'chest'], secondaryMuscles: ['arms', 'shoulders', 'core'], tempo: '2-0-1', setsReps: '3×10', restSec: 90, cue: 'Tăng lực đánh tay & giữ dáng thẳng cuối buổi chạy dài.' },
+      { id: 'h6', animKey: 'side_plank', name: 'Side Plank / Pallof Press', muscle: 'Core chống xoay', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'glutes'], tempo: 'Giữ tĩnh', setsReps: '3×45s/bên', restSec: 45, cue: 'Chống sụp hông (hip drop) bảo vệ khớp gối.' },
     ],
   },
   {
@@ -1376,12 +1428,12 @@ export const GYM_PROGRAMS = [
     freq: '2 buổi/tuần · Nghỉ 90–120s',
     note: 'Cải thiện 2–8% Running Economy (Blagrove 2018; Balsalobre-Fernández 2016). Hợp Cấp 5–6.',
     exercises: [
-      { id: 'p1', name: 'Trap-Bar Deadlift / Back Squat (80–85% 1RM)', muscle: 'Lực đạp cực đại', setsReps: '4×5', restSec: 120, cue: 'Hạ có kiểm soát, đạp lên dứt khoát (RFD).' },
-      { id: 'p2', name: 'Single-Leg RDL (Tạ đơn)', muscle: 'Đùi sau & cổ chân', setsReps: '3×6/chân', restSec: 90, cue: 'Giữ hông cân bằng, không xoay xương chậu.' },
-      { id: 'p3', name: 'Pogo Jumps (Bật lò xo cổ chân)', muscle: 'Độ cứng gân đàn hồi', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân thật nhanh (<0.2s), gối gần thẳng.' },
-      { id: 'p4', name: 'Box Jump / Countermovement Jump', muscle: 'Công suất bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật tối đa, tiếp đất êm, bước xuống không nhảy xuống.' },
-      { id: 'p5', name: 'Weighted Split Squat / Step-Up', muscle: 'Đẩy lực 1 chân', setsReps: '3×6/chân', restSec: 90, cue: 'Đạp mạnh bằng gót chân trước, giữ thân thẳng.' },
-      { id: 'p6', name: 'Hanging Leg Raise / Ab Wheel', muscle: 'Core nâng cao', setsReps: '3×10', restSec: 60, cue: 'Kiểm soát chậm, không lấy đà.' },
+      { id: 'p1', animKey: 'deadlift', name: 'Trap-Bar Deadlift / Back Squat (80–85% 1RM)', muscle: 'Lực đạp cực đại', primaryMuscles: ['glutes', 'hamstrings', 'quads'], secondaryMuscles: ['back', 'core'], tempo: '2-0-1', setsReps: '4×5', restSec: 120, cue: 'Hạ có kiểm soát, đạp lên dứt khoát (RFD).' },
+      { id: 'p2', animKey: 'single_leg_rdl', name: 'Single-Leg RDL (Tạ đơn)', muscle: 'Đùi sau & cổ chân', primaryMuscles: ['hamstrings', 'glutes'], secondaryMuscles: ['core', 'calves'], tempo: '3-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Giữ hông cân bằng, không xoay xương chậu.' },
+      { id: 'p3', animKey: 'pogo_jump', name: 'Pogo Jumps (Bật lò xo cổ chân)', muscle: 'Độ cứng gân đàn hồi', primaryMuscles: ['calves'], secondaryMuscles: ['quads', 'core'], tempo: 'Bộc phát', setsReps: '3×15', restSec: 90, cue: 'Tiếp đất mũi chân thật nhanh (<0.2s), gối gần thẳng.' },
+      { id: 'p4', animKey: 'box_jump', name: 'Box Jump / Countermovement Jump', muscle: 'Công suất bộc phát', primaryMuscles: ['quads', 'glutes', 'calves'], secondaryMuscles: ['hamstrings', 'core'], tempo: 'Bộc phát', setsReps: '3×5', restSec: 120, cue: 'Bật tối đa, tiếp đất êm, bước xuống không nhảy xuống.' },
+      { id: 'p5', animKey: 'split_squat', name: 'Weighted Split Squat / Step-Up', muscle: 'Đẩy lực 1 chân', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hamstrings', 'core'], tempo: '2-1-1', setsReps: '3×6/chân', restSec: 90, cue: 'Đạp mạnh bằng gót chân trước, giữ thân thẳng.' },
+      { id: 'p6', animKey: 'leg_raise', name: 'Hanging Leg Raise / Ab Wheel', muscle: 'Core nâng cao', primaryMuscles: ['core'], secondaryMuscles: ['shoulders', 'arms', 'back'], tempo: '2-1-2', setsReps: '3×10', restSec: 60, cue: 'Kiểm soát chậm, không lấy đà.' },
     ],
   },
 ];

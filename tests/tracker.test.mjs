@@ -35,6 +35,7 @@ import {
   INTERVAL_WORKOUTS,
   ZODIAC_RANKS,
   computeZodiacRank,
+  computePhysiqueProfile,
   GYM_PROGRAMS,
   recommendGymProgram,
   evaluateIntervalProgress,
@@ -68,12 +69,14 @@ import {
   markOnboarded,
   loadGymProgress,
   saveGymProgress,
-  loadShoes,
-  addShoe,
-  setActiveShoe,
-  deleteShoe,
-  computeShoeUsage,
+  migrateLegacyStorage,
 } from '../app/storage.js';
+import {
+  MUSCLE_LABELS,
+  EXERCISE_ANIMS,
+  renderMuscleBodyMapSvg,
+  GymExercisePlayer,
+} from '../app/gym-visual.js';
 import { renderRunCardCanvas, drawActivityHeatmap } from '../app/charts.js';
 import {
   signInLocalAccount,
@@ -269,7 +272,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v19'), 'Expected SW cache moe-run-offline-v19');
+  assert.ok(swText.includes('moe-run-offline-v20'), 'Expected SW cache moe-run-offline-v20');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -509,7 +512,7 @@ test('GpsKalmanFilter smooths urban zig-zag noise and resets after long gap', ()
 });
 
 test('Interval Coach (time & distance), phase callbacks & crash recovery work offline', () => {
-  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 12);
+  assert.equal(GITHUB_OPEN_SOURCE_REFS.length, 15);
   assert.equal(INTERVAL_WORKOUTS.length, 3);
 
   const wWork = evaluateIntervalProgress('hiit_1m', 30_000, 0);
@@ -592,48 +595,25 @@ test('Activity heatmap (16 weeks), Streaks, Eddington Number & canvas renderer w
   assert.ok(calls.length > 100);
 });
 
-test('Shoe tracker CRUD, wear alerts, JSON backup round-trip & HTML/JS ID integrity', () => {
-  const store = new Map();
+test('v20 Shoe tracker removed cleanly, legacy key purged & HTML/JS ID integrity', () => {
+  const store = new Map([['moe_run_shoes_v1', '[{"id":"old"}]']]);
   globalThis.localStorage = {
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, String(v)),
     removeItem: (k) => store.delete(k),
   };
-  const initial = loadShoes();
-  assert.equal(initial.length, 1);
-  assert.equal(initial[0].active, true);
-
-  const afterAdd = addShoe({ name: 'Nike Pegasus 41', maxKm: 500, initialKm: 390 });
-  assert.equal(afterAdd.length, 2);
-  const peg = afterAdd.find((s) => s.name === 'Nike Pegasus 41');
-  assert.equal(peg.active, true);
-
-  const usageWarn = computeShoeUsage(afterAdd, [{ shoeId: peg.id, distanceM: 20_000 }]);
-  assert.equal(usageWarn.find((s) => s.id === peg.id).status, 'warn'); // 410/500 = 82%
-
-  const usageRep = computeShoeUsage(afterAdd, [{ shoeId: peg.id, distanceM: 120_000 }]);
-  assert.equal(usageRep.find((s) => s.id === peg.id).status, 'replace'); // 510/500 = 102%
-
-  const usageOk = computeShoeUsage(afterAdd, []);
-  assert.equal(usageOk.find((s) => s.id === initial[0].id).status, 'ok');
-
-  // Backup round-trip includes shoes
-  const backup = buildBackupJson();
-  store.clear();
-  const imp = importRunsFromText(backup, 'backup.json');
-  assert.ok(Array.isArray(imp.restoredShoes) && imp.restoredShoes.length === 2);
-
-  setActiveShoe(initial[0].id);
-  assert.equal(loadShoes().find((s) => s.active).id, initial[0].id);
-  deleteShoe(peg.id);
-  assert.equal(loadShoes().length, 1);
-  // Cannot delete last remaining shoe
-  deleteShoe(initial[0].id);
-  assert.equal(loadShoes().length, 1);
+  migrateLegacyStorage();
+  assert.equal(store.has('moe_run_shoes_v1'), false, 'Legacy shoe key must be purged');
+  const backup = JSON.parse(buildBackupJson());
+  assert.equal(Object.prototype.hasOwnProperty.call(backup, 'shoes'), false, 'Backup must not include shoes');
   delete globalThis.localStorage;
 
-  // Verify every $('...') DOM reference in app.js exists in index.html
+  // Verify no shoe UI remains in index.html
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(!html.includes('GIÀY CHẠY BỘ'), 'Shoe card must be removed from index.html');
+  assert.ok(!html.includes('inp-stop-shoe'), 'Shoe select must be removed from stop dialog');
+
+  // Verify every $('...') DOM reference in app.js exists in index.html
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const refIds = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]);
@@ -719,8 +699,8 @@ test('v11 Minetti GAP, elevation hysteresis, Heat/Fueling, Ghost, Best Efforts, 
   assert.ok(buildGpxString(parsed).includes('<ele>12.5</ele>'));
   const tcx = buildTcxString(parsed);
   assert.ok(tcx.includes('<TrainingCenterDatabase') && tcx.includes('<AltitudeMeters>12.5</AltitudeMeters>'));
-  const csv = buildHistoryCsv([{ ...parsed, shoeName: 'Pegasus "41"', rpe: 7 }]);
-  assert.ok(csv.startsWith('\uFEFF') && csv.includes('"Hill, NT"') && csv.includes('"Pegasus ""41"""'));
+  const csv = buildHistoryCsv([{ ...parsed, rpe: 7 }]);
+  assert.ok(csv.startsWith('\uFEFF') && csv.includes('"Hill, NT"') && !csv.includes(',Giay,'));
 
   // 7. CadenceMetronome safe clamping & no-op start in Node
   const metro = new CadenceMetronome({ bpm: 250 });
@@ -966,11 +946,11 @@ test('v18 Difficulty levels, 12-Zodiac Rank (Dragon max) & offline-first cloud s
   };
   const syncRes = await syncAccountToCloud({
     account: { ...localAcc, provider: 'google' },
-    profile: { levelId: 'competitive_fm' },
+    profile: { levelId: 'competitive_fm', weightKg: 65, heightCm: 172 },
     plan: {},
-    shoes: [],
+    gymState: { programId: 'power', completed: { power: { p1: true } }, sessionsCount: 2 },
     runs: [],
-    rankInfo: dragon,
+    physiqueInfo: { ...dragon, physiqueScore: 5500, cardioScore: 5200, gymScore: 275, bmi: 22.0, physiqueTag: 'Chuẩn Athletic', gymCompletedExercises: 1, gymSessions: 2 },
     fetchFn: fakeFetch,
   });
   assert.equal(syncRes.ok, true);
@@ -1006,10 +986,74 @@ test('v19 Gym programs, BMI-aware recommendation, Onboarding & Gym storage', () 
   assert.equal(isOnboarded(), false);
   markOnboarded();
   assert.equal(isOnboarded(), true);
-  saveGymProgress({ programId: 'hybrid', completed: { hybrid: { h1: true } } });
+  saveGymProgress({ programId: 'hybrid', completed: { hybrid: { h1: true } }, sessionsCount: 3 });
   const gp = loadGymProgress();
   assert.equal(gp.programId, 'hybrid');
   assert.equal(gp.completed.hybrid.h1, true);
+  assert.equal(gp.sessionsCount, 3);
   assert.ok(fs.existsSync(path.resolve('D:/appchaybo/duanaaa/firebase.json')));
   delete globalThis.localStorage;
+});
+
+test('v20 Physique leaderboard score, 3D Gym animations & dual-view anatomical muscle map', () => {
+  // 1. Physique score combines cardio + gym + BMI bonus
+  const ph = computePhysiqueProfile({
+    runs: [{ distanceM: 10_000, durationMs: 3600_000, avgSpeedKmh: 10 }],
+    gymState: { completed: { foundation: { g1: true, g2: true, g3: true, g4: true } }, sessionsCount: 2 },
+    profile: { weightKg: 65, heightCm: 172 }, // BMI 22.0 -> bonus 100
+  });
+  assert.equal(ph.cardioScore, 150); // 10*10 + 1*50
+  assert.equal(ph.gymCompletedExercises, 4);
+  assert.equal(ph.gymSessions, 2);
+  assert.equal(ph.gymScore, 4 * 35 + 2 * 120); // 380
+  assert.equal(ph.bmiBonus, 100);
+  assert.equal(ph.physiqueScore, 630);
+  assert.equal(ph.physiqueTag, 'Thể hình cân đối');
+
+  // 2. Every exercise across all 3 Gym programs maps to a valid 3D animation & anatomy keys
+  let exCount = 0;
+  for (const p of GYM_PROGRAMS) {
+    for (const ex of p.exercises) {
+      exCount++;
+      assert.ok(EXERCISE_ANIMS[ex.animKey], `Missing animation for ${ex.id}: ${ex.animKey}`);
+      assert.ok(Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length >= 1, `Missing primaryMuscles for ${ex.id}`);
+      for (const m of [...ex.primaryMuscles, ...(ex.secondaryMuscles || [])]) {
+        assert.ok(MUSCLE_LABELS[m], `Unknown muscle key ${m} in ${ex.id}`);
+      }
+      assert.ok(ex.tempo, `Missing tempo for ${ex.id}`);
+    }
+  }
+  assert.equal(exCount, 17);
+
+  // 3. Dual-view SVG anatomy map highlights primary crimson & secondary volt
+  const svg = renderMuscleBodyMapSvg(['quads', 'glutes'], ['core']);
+  assert.ok(svg.includes('TRƯỚC') && svg.includes('SAU'));
+  assert.ok(svg.includes('muscle-primary') && svg.includes('muscle-secondary'));
+
+  // 4. GymExercisePlayer renders every animation key & camera angle cleanly on mock canvas
+  let drawCount = 0;
+  const mockCtx = {
+    setTransform() {},
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    arc() {}, ellipse() {}, closePath() {}, setLineDash() {},
+    fill() { drawCount++; },
+    stroke() { drawCount++; },
+    fillRect() { drawCount++; },
+    fillText() { drawCount++; },
+  };
+  const mockCanvas = { width: 0, height: 0, clientWidth: 200, clientHeight: 196, getBoundingClientRect: () => ({ width: 200, height: 196 }), getContext: () => mockCtx };
+  const player = new GymExercisePlayer(mockCanvas, { theme: 'dark' });
+  for (const key of Object.keys(EXERCISE_ANIMS)) {
+    player.setExercise({ animKey: key, primaryMuscles: ['quads'], secondaryMuscles: ['core'] });
+    player.renderFrame(0.4);
+    player.renderFrame(1.6);
+  }
+  player.cycleAngle();
+  player.renderFrame(0.8);
+  player.cycleAngle();
+  player.renderFrame(0.8);
+  player.destroy();
+  assert.ok(drawCount > 500, `Expected substantial 3D draw calls, got ${drawCount}`);
 });

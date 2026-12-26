@@ -1,23 +1,20 @@
-# PROMPT: Moe Run v19 — Khai báo Chiều cao/Cân nặng lần đầu + Giáo án GYM bổ trợ (Google Scholar & GitHub) + Firebase Hosting
+# Yêu cầu Moe Run `v20` — Bảng Xếp Hạng Thể Hình, Bỏ Giày Chạy Bộ & Sân Khấu 3D Gym + Bản Đồ Cơ
 
-## 1. Mục tiêu
-Bổ sung 3 nâng cấp lớn cho **Moe Run**: (1) **Hộp thoại khai báo Chiều cao / Cân nặng ngay lần đầu mở app** (`#dlg-onboarding`) tự tính **BMI + Tốc độ + Giáo án Gym phù hợp**; (2) **Giáo án GYM bổ trợ chạy bộ** chuẩn **Google Scholar** (3 chương trình, **Rest Timer `45–120s`**, checklist lưu offline); (3) **Sẵn sàng Web trên Google (`firebase.json`)** để chạy **Firebase Hosting + Đăng nhập Google thật**.
-
-## 2. Ràng buộc bất biến
-- **100% trên ổ `D:`**, 0 `node_modules`, chạy offline 100%, giữ toàn bộ 2 bản đồ Nha Trang & Buôn Ma Thuột (`24.981` đường & hẻm).
-- Nâng `sw.js` lên `moe-run-offline-v19`, đóng gói lại `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/`.
-
-## 3. Ưu tiên tránh xung đột
-- Giữ nguyên toàn bộ test cũ (`RUNNING_LEVELS = 6`, `ZODIAC_RANKS = 12`), không làm phiền lại ở các lần mở sau (`moe_run_onboarded_v1`), không tự mở onboarding nếu đang khôi phục buổi chạy dở (`recoveredRun`).
-
-## 4. Chức năng cốt lõi
-- **Gym bổ trợ (`science.js`, Tab Giáo án):** 3 chương trình (`foundation`, `hybrid`, `power`) + `recommendGymProgram(profile)` dựa trên Blagrove (2018), Balsalobre-Fernández (2016), Lauersen (2014), Schoenfeld (2017) & tham khảo `wger-project/wger`, `yuhonas/free-exercise-db`.
-- **Nguồn khoa học & GitHub:** mở rộng lên **19 công trình Google Scholar** và **12 repo GitHub**.
-- **Onboarding lần đầu (`#dlg-onboarding`) + Rest Timer (`45s/60s/90s/120s`):** tính trực tiếp BMI/Easy/Tempo/Gym, bíp & rung khi hết giờ nghỉ giữa hiệp.
-- **Sẵn sàng Google Firebase (`firebase.json`):** `public: "app"`, header cache tối ưu cho `sw.js` và `.json.gz`.
-
-## 5. Tiêu chí nghiệm thu
-- `node --check` sạch 100%, `node --test` pass 100% (`23/23` test).
-- `moe-run-app.zip` chuẩn POSIX `/` (`BACKSLASH_COUNT=0`, `index.html` ở root).
-- Trình duyệt `390×844`: `#dlg-onboarding` tự mở lần đầu, cập nhật BMI trực tiếp, Tab Giáo án hiện thẻ Gym + Rest Timer + 19 nguồn Scholar + 12 repo GitHub, `0` lỗi console/network.
-- Cập nhật `HANDOFF.md` & `REPORT.md`, commit git local, gửi tóm tắt về Zalo Bot.
+## Mục tiêu
+1. **Bỏ hoàn toàn tính năng Giày chạy bộ (`GIÀY CHẠY BỘ`)** và các thành phần thừa:
+   - Xóa sạch HTML, CSS, JS, hàm CRUD giày, dropdown chọn giày khi kết thúc chạy, cột `Giay` trong CSV, và field `shoes`/`shoeName` trong JSON backup & cloud sync.
+   - Tự động xóa khóa cũ `moe_run_shoes_v1` trong `localStorage` qua `migrateLegacyStorage()`.
+2. **Nâng cấp Bảng Xếp Hạng thành Bảng Xếp Hạng Thể Hình (`Physique Leaderboard`)**:
+   - Kết hợp Chạy bộ (km + giờ + Rank 12 Con Giáp 🐭 Chuột → 🐉 RỒNG) + Gym (số bài hoàn thành + số buổi Gym đã log) + điểm thưởng BMI châu Á.
+   - Minh bạch công thức: `physiqueScore = cardioScore + gymScore + bmiBonus`.
+   - Hiển thị 3 bộ lọc xếp hạng trong hộp thoại Tài khoản: `Thể hình` | `Chạy km` | `Gym`.
+   - Bổ sung nút `+1 Buổi Gym` ngay trên thẻ Gym để ghi nhận buổi tập.
+3. **Thay hướng dẫn Gym bằng Sân khấu 3D Biomechanical Animator + Bản đồ cơ giải phẫu Mặt Trước/Sau (`app/gym-visual.js`)**:
+   - Học hỏi kiến trúc trực quan từ các dự án open-source trên GitHub (`d4nieldev/MuscleMap`, `founden-bot/muscle-map`, `HichamELBSI/react-native-body-highlighter`, `DuarteSantos8/openGym`, `wger-project/wger`, `yuhonas/free-exercise-db`).
+   - 100% offline, 0 `node_modules`, 0 phụ thuộc CDN.
+   - Canvas 2D 3D-shaded athletic mannequin có nền sàn phối cảnh 3D, depth-sorting (Painter's algorithm), thiết bị 3D (thanh đòn, bánh tạ, tạ đơn, Plyo Box, thảm), xoay 3 góc camera (`3/4`, `Ngang`, `Trước`), tốc độ (`0.75x`, `1x`, `1.25x`), tạm dừng/phát, nhãn pha hít thở.
+   - Bản đồ cơ SVG Mặt Trước & Mặt Sau tô sáng cơ chính (`#ff2a3c`) và cơ phụ (`#c6ff00`).
+4. **Quy tắc bắt buộc**:
+   - Lưu 100% trên ổ `D:`, 0 `node_modules`.
+   - Nâng `CACHE_NAME` trong `app/sw.js` lên `moe-run-offline-v20` và precache `./gym-visual.js`.
+   - Chạy `node --check` & `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs`, đóng gói `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/`, kiểm tra thực tế trên trình duyệt `390×844`, cập nhật `HANDOFF.md` & `REPORT.md`, commit git và gửi Zalo.

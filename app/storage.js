@@ -19,23 +19,13 @@ export const VOICE_KEY = 'moe_run_voice_v1';
 export const AUTOPAUSE_KEY = 'moe_run_autopause_v1';
 export const GOAL_KEY = 'moe_run_goal_v1';
 export const INTERVAL_KEY = 'moe_run_interval_v1';
-export const SHOES_KEY = 'moe_run_shoes_v1';
 export const METRONOME_KEY = 'moe_run_metronome_v1';
 export const KEEPALIVE_KEY = 'moe_run_keepalive_v1';
 export const CITY_KEY = 'moe_run_city_v1';
 export const ONBOARDED_KEY = 'moe_run_onboarded_v1';
 export const GYM_KEY = 'moe_run_gym_v1';
 
-export const DEFAULT_SHOE = {
-  id: 'shoe_default',
-  name: 'Giày chạy chính',
-  brand: 'Daily Trainer',
-  maxKm: 600,
-  initialKm: 0,
-  active: true,
-};
-
-const LEGACY_KEYS = ['nt_run_history_v1', 'nt_run_theme_v1'];
+const LEGACY_KEYS = ['nt_run_history_v1', 'nt_run_theme_v1', 'moe_run_shoes_v1'];
 const MAX_RUNS = 120;
 
 export function migrateLegacyStorage() {
@@ -326,17 +316,18 @@ export function markOnboarded() {
 }
 
 export function loadGymProgress() {
-  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {} };
+  if (typeof localStorage === 'undefined') return { programId: 'foundation', completed: {}, sessionsCount: 0 };
   try {
     const raw = localStorage.getItem(GYM_KEY);
-    if (!raw) return { programId: 'foundation', completed: {} };
+    if (!raw) return { programId: 'foundation', completed: {}, sessionsCount: 0 };
     const p = JSON.parse(raw);
     return {
       programId: ['foundation', 'hybrid', 'power'].includes(p?.programId) ? p.programId : 'foundation',
       completed: p?.completed && typeof p.completed === 'object' ? p.completed : {},
+      sessionsCount: Math.max(0, Math.floor(Number(p?.sessionsCount) || 0)),
     };
   } catch {
-    return { programId: 'foundation', completed: {} };
+    return { programId: 'foundation', completed: {}, sessionsCount: 0 };
   }
 }
 
@@ -344,6 +335,7 @@ export function saveGymProgress(state) {
   const clean = {
     programId: ['foundation', 'hybrid', 'power'].includes(state?.programId) ? state.programId : 'foundation',
     completed: state?.completed && typeof state.completed === 'object' ? state.completed : {},
+    sessionsCount: Math.max(0, Math.floor(Number(state?.sessionsCount) || 0)),
   };
   if (typeof localStorage !== 'undefined') {
     try {
@@ -355,100 +347,15 @@ export function saveGymProgress(state) {
   return clean;
 }
 
-export function loadShoes() {
-  if (typeof localStorage === 'undefined') return [{ ...DEFAULT_SHOE }];
-  try {
-    const raw = localStorage.getItem(SHOES_KEY);
-    if (!raw) return [{ ...DEFAULT_SHOE }];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) return [{ ...DEFAULT_SHOE }];
-    const list = parsed.filter((s) => s && typeof s === 'object' && s.id && s.name);
-    if (list.length === 0) return [{ ...DEFAULT_SHOE }];
-    if (!list.some((s) => s.active)) list[0].active = true;
-    return list;
-  } catch {
-    return [{ ...DEFAULT_SHOE }];
-  }
-}
-
-export function saveShoes(list) {
-  const clean = Array.isArray(list) && list.length > 0 ? list : [{ ...DEFAULT_SHOE }];
-  if (!clean.some((s) => s.active)) clean[0] = { ...clean[0], active: true };
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(SHOES_KEY, JSON.stringify(clean));
-    } catch {
-      // Ignore
-    }
-  }
-  return clean;
-}
-
-export function addShoe({ name, brand = '', maxKm = 600, initialKm = 0 } = {}) {
-  const cleanName = String(name || '').trim().slice(0, 48);
-  if (!cleanName) return loadShoes();
-  const existing = loadShoes().map((s) => ({ ...s, active: false }));
-  const newShoe = {
-    id: `shoe_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-    name: cleanName,
-    brand: String(brand || '').trim().slice(0, 32),
-    maxKm: Math.max(100, Math.min(3000, Number(maxKm) || 600)),
-    initialKm: Math.max(0, Math.min(3000, Number(initialKm) || 0)),
-    active: true,
-  };
-  return saveShoes([newShoe, ...existing]);
-}
-
-export function setActiveShoe(id) {
-  const list = loadShoes();
-  if (!list.some((s) => s.id === id)) return list;
-  return saveShoes(list.map((s) => ({ ...s, active: s.id === id })));
-}
-
-export function deleteShoe(id) {
-  const list = loadShoes();
-  if (list.length <= 1) return list;
-  const next = list.filter((s) => s.id !== id);
-  if (!next.some((s) => s.active)) next[0] = { ...next[0], active: true };
-  return saveShoes(next);
-}
-
-export function computeShoeUsage(shoes = [], runs = []) {
-  const distByShoe = new Map();
-  let runCountByShoe = new Map();
-  for (const r of Array.isArray(runs) ? runs : []) {
-    if (!r?.shoeId) continue;
-    const km = Math.max(0, (Number(r.distanceM) || 0) / 1000);
-    distByShoe.set(r.shoeId, (distByShoe.get(r.shoeId) || 0) + km);
-    runCountByShoe.set(r.shoeId, (runCountByShoe.get(r.shoeId) || 0) + 1);
-  }
-  return (Array.isArray(shoes) ? shoes : []).map((s) => {
-    const maxKm = Math.max(100, Number(s.maxKm) || 600);
-    const usedKm = Math.round(((Number(s.initialKm) || 0) + (distByShoe.get(s.id) || 0)) * 100) / 100;
-    const pct = Math.min(999, Math.round((usedKm / maxKm) * 100));
-    const status = pct >= 100 ? 'replace' : pct >= 80 ? 'warn' : 'ok';
-    return {
-      ...s,
-      maxKm,
-      usedKm,
-      remainingKm: Math.max(0, Math.round((maxKm - usedKm) * 10) / 10),
-      runCount: runCountByShoe.get(s.id) || 0,
-      pct,
-      status,
-    };
-  });
-}
-
 export function buildBackupJson() {
   return JSON.stringify(
     {
       app: 'moe-run',
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       profile: loadProfile(),
       plan: loadPlanProgress(),
       gym: loadGymProgress(),
-      shoes: loadShoes(),
       history: loadHistory(),
     },
     null,
@@ -591,7 +498,7 @@ export function importRunsFromText(text, filename = '', profile = DEFAULT_PROFIL
   let importedRuns = [];
   let restoredProfile = null;
   let restoredPlan = null;
-  let restoredShoes = null;
+  let restoredGym = null;
 
   if (raw.startsWith('<') || filename.toLowerCase().endsWith('.gpx')) {
     const run = parseGpxToRun(raw, filename, profile);
@@ -610,11 +517,8 @@ export function importRunsFromText(text, filename = '', profile = DEFAULT_PROFIL
         restoredPlan = { planId: parsed.plan.planId || 'plan_5k', completed: parsed.plan.completed || {} };
         savePlanProgress(restoredPlan);
       }
-      if (Array.isArray(parsed.shoes) && parsed.shoes.length > 0) {
-        restoredShoes = saveShoes(parsed.shoes);
-      }
       if (parsed.gym && typeof parsed.gym === 'object') {
-        saveGymProgress(parsed.gym);
+        restoredGym = saveGymProgress(parsed.gym);
       }
     } else {
       throw new Error('Định dạng JSON không hợp lệ');
@@ -634,7 +538,7 @@ export function importRunsFromText(text, filename = '', profile = DEFAULT_PROFIL
     .slice(0, MAX_RUNS);
   saveHistoryList(merged);
 
-  return { added, total: merged.length, restoredProfile, restoredPlan, restoredShoes };
+  return { added, total: merged.length, restoredProfile, restoredPlan, restoredGym };
 }
 
 // Interpolate waypoints with per-point speeds so heatmap & comparison look realistic
@@ -876,7 +780,7 @@ function csvCell(val) {
 }
 
 export function buildHistoryCsv(runs = []) {
-  const header = 'Ngay,CungDuong,QuangDuong_km,ThoiGian_s,TocDoTB_kmh,PaceTB_s,Calo_kcal,rTSS,LeoDoc_m,Giay,RPE';
+  const header = 'Ngay,CungDuong,QuangDuong_km,ThoiGian_s,TocDoTB_kmh,PaceTB_s,Calo_kcal,rTSS,LeoDoc_m,RPE';
   const rows = (Array.isArray(runs) ? runs : []).map((r) => [
     new Date(r.startedAt || Date.now()).toISOString(),
     r.routeName || 'TP. Nha Trang',
@@ -887,7 +791,6 @@ export function buildHistoryCsv(runs = []) {
     Math.round(Number(r.caloriesGross) || 0),
     Math.round(Number(r.rTSS) || 0),
     Math.round(Number(r.elevationGainM) || 0),
-    r.shoeName || '',
     r.rpe || '',
   ].map(csvCell).join(','));
   return '\uFEFF' + [header, ...rows].join('\r\n');
