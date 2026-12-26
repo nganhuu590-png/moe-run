@@ -275,7 +275,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v21'), 'Expected SW cache moe-run-offline-v21');
+  assert.ok(swText.includes('moe-run-offline-v22'), 'Expected SW cache moe-run-offline-v22');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1093,4 +1093,29 @@ test('v21 Physique Super Tiers (10 ranks) & Vietnamese Abbreviation Glossary', (
   for (const g of ABBREVIATION_GLOSSARY) {
     assert.ok(g.term && g.meaning && g.meaning.length >= 10);
   }
+});
+
+test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super rank table', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
+    assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
+  }
+  assert.ok(html.includes('v22'), 'Expected v22 badge in index.html');
+  assert.ok(html.includes('class="rank-details" open'), '10-tier table must be open by default');
+  assert.ok(html.includes('class="refs-details" open'), 'Abbreviation glossary must be open by default');
+
+  const mockCtx = {
+    setTransform() {}, createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }),
+    save() {}, restore() {}, beginPath() {}, moveTo() {}, lineTo() {}, arc() {}, ellipse() {}, closePath() {}, setLineDash() {},
+    fill() {}, stroke() {}, fillRect() {}, fillText() {},
+  };
+  const mockCanvas = { width: 0, height: 0, clientWidth: 320, clientHeight: 280, getBoundingClientRect: () => ({ width: 320, height: 280 }), getContext: () => mockCtx };
+  const player = new GymExercisePlayer(mockCanvas, { theme: 'dark' });
+  player.rotateBy(0.8, 0.12);
+  assert.equal(player.getState().angle, 'custom');
+  assert.equal(player.getState().angleLabel, '360°');
+  player.renderFrame(0.5);
+  player.setAngle('side');
+  assert.equal(player.getState().angleLabel, 'Ngang');
+  player.destroy();
 });

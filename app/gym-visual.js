@@ -693,12 +693,69 @@ export class GymExercisePlayer {
     this.playing = true;
     this.speed = 1;
     this.angle = 'three_quarter';
+    this.customYaw = null;
+    this.customPitch = null;
+    this.dragging = false;
+    this.dragStartX = 0;
+    this.dragStartY = 0;
+    this.dragBaseYaw = 0;
+    this.dragBasePitch = 0;
     this.rafId = 0;
     this.lastTs = 0;
     this.elapsed = 0;
     this.width = 340;
-    this.height = 200;
+    this.height = 225;
     this.onStateChange = opts.onStateChange || (() => {});
+    this._bindDragEvents();
+  }
+
+  _bindDragEvents() {
+    const c = this.canvas;
+    if (!c || typeof c.addEventListener !== 'function') return;
+    this._onPointerDown = (e) => {
+      if (e.button && e.button !== 0) return;
+      const cur = this._getCameraAngles();
+      this.dragging = true;
+      this.dragStartX = e.clientX;
+      this.dragStartY = e.clientY;
+      this.dragBaseYaw = cur.yaw;
+      this.dragBasePitch = cur.pitch;
+      try { c.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
+    };
+    this._onPointerMove = (e) => {
+      if (!this.dragging) return;
+      const dx = e.clientX - this.dragStartX;
+      const dy = e.clientY - this.dragStartY;
+      this.customYaw = this.dragBaseYaw + dx * 0.012;
+      this.customPitch = Math.max(-0.35, Math.min(0.75, this.dragBasePitch + dy * 0.008));
+      this.angle = 'custom';
+      this.renderFrame(this.elapsed);
+      this.onStateChange(this.getState());
+    };
+    this._onPointerUp = () => {
+      this.dragging = false;
+    };
+    c.addEventListener('pointerdown', this._onPointerDown);
+    c.addEventListener('pointermove', this._onPointerMove);
+    c.addEventListener('pointerup', this._onPointerUp);
+    c.addEventListener('pointercancel', this._onPointerUp);
+    c.addEventListener('pointerleave', this._onPointerUp);
+  }
+
+  rotateBy(deltaYaw = 0, deltaPitch = 0) {
+    const cur = this._getCameraAngles();
+    this.customYaw = cur.yaw + (Number(deltaYaw) || 0);
+    this.customPitch = Math.max(-0.35, Math.min(0.75, cur.pitch + (Number(deltaPitch) || 0)));
+    this.angle = 'custom';
+    this.renderFrame(this.elapsed);
+    this.onStateChange(this.getState());
+  }
+
+  _getCameraAngles() {
+    if (this.angle === 'custom' && Number.isFinite(this.customYaw)) {
+      return { yaw: this.customYaw, pitch: Number.isFinite(this.customPitch) ? this.customPitch : 0.16, label: '360°' };
+    }
+    return ANGLE_PRESETS[this.angle] || ANGLE_PRESETS.three_quarter;
   }
 
   setTheme(theme) {
@@ -738,6 +795,8 @@ export class GymExercisePlayer {
   setAngle(mode) {
     if (ANGLE_PRESETS[mode]) {
       this.angle = mode;
+      this.customYaw = null;
+      this.customPitch = null;
       this.renderFrame(this.elapsed);
       this.onStateChange(this.getState());
     }
@@ -745,7 +804,9 @@ export class GymExercisePlayer {
 
   cycleAngle() {
     const idx = ANGLE_ORDER.indexOf(this.angle);
-    this.angle = ANGLE_ORDER[(idx + 1) % ANGLE_ORDER.length];
+    this.angle = idx === -1 ? 'three_quarter' : ANGLE_ORDER[(idx + 1) % ANGLE_ORDER.length];
+    this.customYaw = null;
+    this.customPitch = null;
     this.renderFrame(this.elapsed);
     this.onStateChange(this.getState());
     return this.angle;
@@ -756,7 +817,7 @@ export class GymExercisePlayer {
       playing: this.playing,
       speed: this.speed,
       angle: this.angle,
-      angleLabel: ANGLE_PRESETS[this.angle]?.label || '3/4',
+      angleLabel: this.angle === 'custom' ? '360°' : (ANGLE_PRESETS[this.angle]?.label || '3/4'),
     };
   }
 
@@ -810,10 +871,18 @@ export class GymExercisePlayer {
   destroy() {
     this.playing = false;
     this._cancelRaf();
+    const c = this.canvas;
+    if (c && typeof c.removeEventListener === 'function' && this._onPointerDown) {
+      c.removeEventListener('pointerdown', this._onPointerDown);
+      c.removeEventListener('pointermove', this._onPointerMove);
+      c.removeEventListener('pointerup', this._onPointerUp);
+      c.removeEventListener('pointercancel', this._onPointerUp);
+      c.removeEventListener('pointerleave', this._onPointerUp);
+    }
   }
 
   _project(pt, centerY = 0.86) {
-    const preset = ANGLE_PRESETS[this.angle] || ANGLE_PRESETS.three_quarter;
+    const preset = this._getCameraAngles();
     const cy = Math.cos(preset.yaw);
     const sy = Math.sin(preset.yaw);
     const cp = Math.cos(preset.pitch);
@@ -845,14 +914,15 @@ export class GymExercisePlayer {
   _segmentColor(muscleKey, primSet, secSet) {
     const isLight = this.theme === 'light';
     if (muscleKey && primSet.has(muscleKey)) {
-      return { base: '#ff2a3c', hi: '#ff7b88', lo: '#9e1120', glow: true };
+      return { base: '#e52538', hi: '#ff707e', lo: '#7f111d', rim: 'rgba(255,140,152,0.55)', glow: true };
     }
     if (muscleKey && secSet.has(muscleKey)) {
-      return { base: '#b7f000', hi: '#e6ff80', lo: '#5f8200', glow: false };
+      return { base: '#d4821a', hi: '#ffd080', lo: '#6d3e08', rim: 'rgba(255,214,138,0.35)', glow: false };
     }
+    // Studio titanium / graphite athletic body
     return isLight
-      ? { base: '#475569', hi: '#94a3b8', lo: '#1e293b', glow: false }
-      : { base: '#3d475c', hi: '#7888a8', lo: '#171c26', glow: false };
+      ? { base: '#475569', hi: '#94a3b8', lo: '#1e293b', rim: 'rgba(255,255,255,0.28)', glow: false }
+      : { base: '#3e4a5e', hi: '#7a8ca8', lo: '#1a202c', rim: 'rgba(226,232,240,0.24)', glow: false };
   }
 
   _drawCapsule(a, b, rA, rB, colors) {
@@ -1131,23 +1201,12 @@ export class GymExercisePlayer {
       });
     };
 
-    // Torso base polygon with athletic taper
+    // Torso: studio graphite athletic shell + subtle targeted muscle overlay (chest / back / core)
     const torsoZ = (P.lSh.z + P.rSh.z + P.lHip.z + P.rHip.z) * 0.25;
     drawables.push({
       z: torsoZ,
       draw: () => {
-        const torsoMuscle = prim.has('chest')
-          ? 'chest'
-          : prim.has('back')
-            ? 'back'
-            : prim.has('core')
-              ? 'core'
-              : sec.has('core')
-                ? 'core'
-                : sec.has('back')
-                  ? 'back'
-                  : null;
-        const cols = this._segmentColor(torsoMuscle, prim, sec);
+        const shellCols = this._segmentColor(null, prim, sec);
         const cxTop = (P.lSh.x + P.rSh.x) * 0.5;
         const cyTop = (P.lSh.y + P.rSh.y) * 0.5;
         const cxBot = (P.lHip.x + P.rHip.x) * 0.5;
@@ -1157,48 +1216,75 @@ export class GymExercisePlayer {
         const tx = -(cyTop - cyBot) / torsoLen;
         const ty = (cxTop - cxBot) / torsoLen;
         const shScale = (P.lSh.s + P.rSh.s) * 0.5;
-        const halfShSpan = Math.max(0.115 * shScale, Math.hypot(P.rSh.x - P.lSh.x, P.rSh.y - P.lSh.y) * 0.5);
-        const halfHipSpan = Math.max(0.088 * shScale, Math.hypot(P.rHip.x - P.lHip.x, P.rHip.y - P.lHip.y) * 0.5);
+        const halfShSpan = Math.max(0.12 * shScale, Math.hypot(P.rSh.x - P.lSh.x, P.rSh.y - P.lSh.y) * 0.5);
+        const halfHipSpan = Math.max(0.09 * shScale, Math.hypot(P.rHip.x - P.lHip.x, P.rHip.y - P.lHip.y) * 0.5);
 
         const tl = { x: cxTop - tx * halfShSpan, y: cyTop - ty * halfShSpan };
         const tr = { x: cxTop + tx * halfShSpan, y: cyTop + ty * halfShSpan };
         const bl = { x: cxBot - tx * halfHipSpan, y: cyBot - ty * halfHipSpan };
         const br = { x: cxBot + tx * halfHipSpan, y: cyBot + ty * halfHipSpan };
+        const spAng = Math.atan2(ty, tx);
 
         const grad = ctx.createLinearGradient
           ? ctx.createLinearGradient(tl.x, tl.y, br.x, br.y)
           : null;
         if (grad && grad.addColorStop) {
-          grad.addColorStop(0, cols.hi);
-          grad.addColorStop(0.55, cols.base);
-          grad.addColorStop(1, cols.lo);
+          grad.addColorStop(0, shellCols.hi);
+          grad.addColorStop(0.5, shellCols.base);
+          grad.addColorStop(1, shellCols.lo);
         }
         ctx.save();
-        if (cols.glow && 'shadowColor' in ctx) {
-          ctx.shadowColor = 'rgba(255,42,60,0.42)';
-          ctx.shadowBlur = 9;
-        }
         ctx.beginPath();
         ctx.moveTo(tl.x, tl.y);
         ctx.lineTo(tr.x, tr.y);
         ctx.lineTo(br.x, br.y);
         ctx.lineTo(bl.x, bl.y);
         ctx.closePath();
-        ctx.fillStyle = grad || cols.base;
+        ctx.fillStyle = grad || shellCols.base;
         ctx.fill();
-        ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.10)';
-        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = shellCols.rim || 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Rounded shoulder bar cap & pelvis/glutes sculpt
+        // Sculpted athletic upper chest / back overlay band
+        const upperM = prim.has('chest') ? 'chest' : prim.has('back') ? 'back' : sec.has('chest') ? 'chest' : sec.has('back') ? 'back' : null;
+        if (upperM) {
+          const uc = this._segmentColor(upperM, prim, sec);
+          const ux = cxTop + (cxBot - cxTop) * 0.25;
+          const uy = cyTop + (cyBot - cyTop) * 0.25;
+          if (uc.glow && 'shadowColor' in ctx) { ctx.shadowColor = 'rgba(255,42,60,0.5)'; ctx.shadowBlur = 8; }
+          ctx.beginPath();
+          ctx.ellipse(ux, uy, halfShSpan * 0.72, Math.max(5, 0.09 * shScale), spAng, 0, Math.PI * 2);
+          ctx.fillStyle = uc.base;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        // Targeted core / abs patch (crisp & proportional, never turning whole torso yellow)
+        if (prim.has('core') || sec.has('core')) {
+          const cc = this._segmentColor('core', prim, sec);
+          const mx = cxTop + (cxBot - cxTop) * 0.62;
+          const my = cyTop + (cyBot - cyTop) * 0.62;
+          if (cc.glow && 'shadowColor' in ctx) { ctx.shadowColor = 'rgba(255,42,60,0.5)'; ctx.shadowBlur = 7; }
+          ctx.beginPath();
+          ctx.ellipse(mx, my, halfHipSpan * 0.66, Math.max(5, 0.12 * shScale), spAng, 0, Math.PI * 2);
+          ctx.fillStyle = cc.base;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        // Rounded shoulder trapezius bridge
         ctx.beginPath();
-        ctx.ellipse(cxTop, cyTop, halfShSpan * 0.92, Math.max(4, 0.055 * shScale), Math.atan2(ty, tx), 0, Math.PI * 2);
-        ctx.fillStyle = cols.base;
+        ctx.ellipse(cxTop, cyTop, halfShSpan * 0.90, Math.max(4, 0.052 * shScale), spAng, 0, Math.PI * 2);
+        ctx.fillStyle = shellCols.base;
         ctx.fill();
 
-        const gColors = this._segmentColor('glutes', prim, sec);
+        // Dark athletic compression shorts / pelvis + glutes highlight
+        const isGlute = prim.has('glutes') || sec.has('glutes');
+        const gColors = isGlute ? this._segmentColor('glutes', prim, sec) : { base: '#1a202c', glow: false };
+        if (gColors.glow && 'shadowColor' in ctx) { ctx.shadowColor = 'rgba(255,42,60,0.55)'; ctx.shadowBlur = 9; }
         ctx.beginPath();
-        ctx.ellipse(cxBot, cyBot, halfHipSpan * 1.02, Math.max(5, 0.08 * shScale), Math.atan2(ty, tx), 0, Math.PI * 2);
+        ctx.ellipse(cxBot, cyBot, halfHipSpan * 1.04, Math.max(6, 0.088 * shScale), spAng, 0, Math.PI * 2);
         ctx.fillStyle = gColors.base;
         ctx.fill();
         ctx.restore();
@@ -1221,26 +1307,38 @@ export class GymExercisePlayer {
     addLimb('lElb', 'lWr', 0.045, 0.032, 'arms');
     addLimb('rElb', 'rWr', 0.045, 0.032, 'arms');
 
-    // Neck & sculpted 3D Head
-    addLimb('neck', 'head', 0.046, 0.042, null);
+    // Neck & sculpted 3D anatomical head (with facing visor contour for clear orientation)
+    addLimb('neck', 'head', 0.048, 0.042, null);
     drawables.push({
       z: P.head.z,
       draw: () => {
-        const r = Math.max(8, 0.115 * P.head.s);
+        const r = Math.max(8, 0.112 * P.head.s);
         const hg = ctx.createRadialGradient
-          ? ctx.createRadialGradient(P.head.x - r * 0.3, P.head.y - r * 0.3, r * 0.1, P.head.x, P.head.y, r)
+          ? ctx.createRadialGradient(P.head.x - r * 0.3, P.head.y - r * 0.35, r * 0.1, P.head.x, P.head.y, r)
           : null;
         if (hg && hg.addColorStop) {
-          hg.addColorStop(0, isLight ? '#cbd5e1' : '#94a3b8');
-          hg.addColorStop(1, isLight ? '#334155' : '#1b2230');
+          hg.addColorStop(0, isLight ? '#cbd5e1' : '#8b9ab2');
+          hg.addColorStop(0.65, isLight ? '#475569' : '#3a4659');
+          hg.addColorStop(1, isLight ? '#1e293b' : '#181f2b');
         }
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(P.head.x, P.head.y, r, 0, Math.PI * 2);
+        ctx.ellipse(P.head.x, P.head.y, r * 0.90, r * 1.06, 0, 0, Math.PI * 2);
         ctx.fillStyle = hg || '#64748b';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = 0.9;
         ctx.stroke();
+
+        // Subtle forward visor stripe shows which direction the athlete is facing
+        const fDir = this._project([j.head[0], j.head[1] + 0.01, j.head[2] + 0.11], centerY);
+        ctx.strokeStyle = 'rgba(198,255,0,0.68)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(fDir.x - r * 0.30, fDir.y);
+        ctx.lineTo(fDir.x + r * 0.30, fDir.y);
+        ctx.stroke();
+        ctx.restore();
       },
     });
 
@@ -1282,9 +1380,12 @@ export class GymExercisePlayer {
     const phaseLabel = pose.phaseDown ? anim.downLabel : anim.upLabel;
     ctx.fillStyle = pose.phaseDown ? '#c6ff00' : '#ff5563';
     ctx.fillText(phaseLabel, 9, 15);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isLight ? 'rgba(15,23,42,0.45)' : 'rgba(148,163,184,0.62)';
+    ctx.fillText('Kéo để xoay 360°', 9, h - 8);
     ctx.textAlign = 'right';
     ctx.fillStyle = isLight ? 'rgba(15,23,42,0.58)' : 'rgba(203,213,225,0.72)';
-    ctx.fillText(`${ANGLE_PRESETS[this.angle]?.label || '3/4'} · ${this.speed}x`, w - 9, h - 8);
+    ctx.fillText(`${this.getState().angleLabel} · ${this.speed}x`, w - 9, h - 8);
     ctx.restore();
   }
 }

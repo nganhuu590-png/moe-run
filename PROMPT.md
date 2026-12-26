@@ -1,16 +1,8 @@
-# Yêu cầu Moe Run `v21` — Xếp Hạng Thể Hình Siêu Cấp, Giải Thích Toàn Bộ Viết Tắt & Đăng Thẳng Lên Web
+# Yêu cầu Moe Run `v22` — 5 Tab Rõ Ràng · Gym 3D Studio Xoay 360° · Xếp Hạng Siêu Cấp Mở Sẵn · Chuẩn Máy Tính & Điện Thoại
 
 ## Mục tiêu
-1. **Đổi bảng xếp hạng sang 10 Bậc Thể Hình Siêu Cấp (`PHYSIQUE_TIERS`)**: từ `🥉 Nhập Môn` → `💪 Sơ Cấp` → `🔥 Trung Cấp` → `⚡ Khá Cứng` → `🛡️ Cao Cấp` → `🦅 Tinh Anh` → `🦁 Mãnh Thú` → `🔱 Chiến Thần` → `👑 Siêu Cấp` → `🐉 Siêu Cấp Thần Thoại`, tính theo Điểm Thể Hình (Chạy bộ + Gym + BMI) kèm dòng giải thích công thức rõ ràng ngay trên thẻ Rank.
-2. **Việt hóa & giải thích ngắn gọn mọi ký hiệu viết tắt**: giải thích dễ hiểu `PACE`, `BMI`, `MET`, `VDOT`, `HIIT`, `SPM`, `CTL`, `ATL`, `TSB`, `ACWR`, `Eddington (E)`, `PR`, `TSS`, `RPE`, `GAP`, `Tempo`, `1RM`, `GPX / TCX / CSV`, và các nhãn tiếng Anh trong giao án / Gym / bảng phân tích.
-3. **Tự động đăng thẳng bản `v21` lên Web Live (Netlify Drop)** sau khi kiểm thử; cập nhật `AGENTS.md` để từ nay mọi bản nâng cấp đều đẩy thẳng lên web luôn.
-
-## Ràng buộc bất biến
-- 100% ổ `D:`, `0 node_modules`, nâng `CACHE_NAME` lên `moe-run-offline-v21`, 100% offline.
-- Tương thích ngược toàn bộ bài test cũ (`ZODIAC_RANKS`, `compareRunSegments`, `predictRaceTimes`, `v13` offline integrity).
-
-## Tiêu chí nghiệm thu
-- `node --check` sạch, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` **100% pass**.
-- `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/` (`BACKSLASH_COUNT=0`).
-- Kiểm tra thực tế `390×844` trên `http://127.0.0.1:8080/` (`0` lỗi console/network) + đăng thẳng lên Netlify Drop lấy link HTTPS live.
-- Cập nhật `HANDOFF.md`, `REPORT.md`, commit git & báo Zalo kèm link web.
+1. **Giao diện 5 Tab rõ ràng** (hiện ngay, không chôn sâu): **`Chạy` · `Gym 3D` · `Giáo án` · `Phân tích` · `Xếp hạng`**.
+2. **Nâng cấp Gym 3D Studio (`app/gym-visual.js`)**: thân người xám titan thể thao có ánh sáng 3 điểm studio, đầu giải phẫu có hướng nhìn, cơ bắp tự nhiên với phát sáng cơ chính/phụ tinh tế, **kéo xoay 360° trực tiếp bằng chuột/ngón tay**.
+3. **Việt hóa toàn bộ 17 bài Gym** (tiếng Việt dễ hiểu trước + tên quốc tế trong ngoặc), mở sẵn bảng **10 Bậc Thể Hình Siêu Cấp**, **Bảng Xếp Hạng trực tiếp** ở Tab `Xếp hạng`, và **Giải thích ký hiệu viết tắt** ở Tab `Giáo án`.
+4. **Responsive thật sự cho Máy tính & Điện thoại (`@media (min-width: 900px)`)**: mở rộng `.app-shell` lên `1120px`, Tab `Chạy` 2 cột (Bản đồ trái / Chỉ số phải), Tab `Gym 3D` sân khấu lớn + danh sách 2 cột, badge `v22` rõ trên topbar, tự cập nhật khi Service Worker có bản mới.
+5. **Đăng thẳng lên Google Firebase Hosting (`https://nganmoerun.web.app`)** và kiểm chứng trực tiếp ở cả `1280×800` lẫn `390×844`.

@@ -157,10 +157,12 @@ const el = {
   blackoutUnlockFill: $('blackout-unlock-fill'),
   // Tabs
   viewRun: $('view-run'),
+  viewGym: $('view-gym'),
   viewPlan: $('view-plan'),
   viewAnalytics: $('view-analytics'),
   viewHistory: $('view-history'),
   tabRun: $('tab-run'),
+  tabGym: $('tab-gym'),
   tabPlan: $('tab-plan'),
   tabAnalytics: $('tab-analytics'),
   tabHistory: $('tab-history'),
@@ -248,6 +250,9 @@ const el = {
   rankTierLabel: $('rank-tier-label'),
   rankTierProgress: $('rank-tier-progress'),
   physiqueTierTable: $('physique-tier-table'),
+  inlineLbBadge: $('inline-lb-badge'),
+  inlineLbSortBar: $('inline-lb-sort-bar'),
+  inlineLeaderboardList: $('inline-leaderboard-list'),
   histTotalKm: $('hist-total-km'),
   histTotalKcal: $('hist-total-kcal'),
   histCount: $('hist-count'),
@@ -742,6 +747,7 @@ function showTab(tab) {
   currentTab = tab;
   const mapTabs = [
     ['run', el.viewRun, el.tabRun],
+    ['gym', el.viewGym, el.tabGym],
     ['plan', el.viewPlan, el.tabPlan],
     ['analytics', el.viewAnalytics, el.tabAnalytics],
     ['history', el.viewHistory, el.tabHistory],
@@ -756,10 +762,13 @@ function showTab(tab) {
   if (tab === 'run') {
     gymPlayer?.stop();
     map.resize();
-  } else if (tab === 'plan') {
-    renderPlanView();
+  } else if (tab === 'gym') {
+    renderGymView();
     gymPlayer?.resize();
     gymPlayer?.start();
+  } else if (tab === 'plan') {
+    gymPlayer?.stop();
+    renderPlanView();
   } else if (tab === 'analytics') {
     gymPlayer?.stop();
     renderAnalytics();
@@ -973,7 +982,7 @@ function renderGymStage(ex) {
   }
   if (gymPlayer) {
     gymPlayer.setExercise(ex);
-    if (currentTab === 'plan') {
+    if (currentTab === 'gym') {
       gymPlayer.resize();
       gymPlayer.start();
     }
@@ -1305,11 +1314,35 @@ function renderRankAndAccount(list = loadHistory()) {
         return `<div class="${cls}"><span>${t.emoji}</span><strong>${t.tier}. ${t.name} <small style="opacity:.68;font-weight:600">· ${t.title}</small></strong><span>${t.minScore.toLocaleString('vi-VN')}đ</span></div>`;
       }).join('');
   }
+
+  // Keep inline leaderboard on Rank tab fresh with local profile even before opening dialog
+  const localEntry = {
+    uid: acc?.uid || 'me',
+    displayName: acc?.displayName || 'Bạn (Trên máy)',
+    totalKm: physiqueInfo.totalKm,
+    totalHours: physiqueInfo.totalHours,
+    gymDoneCount: physiqueInfo.gymCompletedExercises,
+    gymSessions: physiqueInfo.gymSessions,
+    bmi: physiqueInfo.bmi,
+    physiqueTag: physiqueInfo.physiqueTag,
+    score: physiqueInfo.physiqueScore,
+    rankTier: curTier.tier,
+    rankName: curTier.name,
+    rankEmoji: curTier.emoji,
+  };
+  lastLbLocalUid = localEntry.uid;
+  if (!lastLbItems.length) {
+    lastLbItems = [localEntry];
+  } else {
+    const idx = lastLbItems.findIndex((x) => x.uid === localEntry.uid);
+    if (idx >= 0) lastLbItems[idx] = { ...lastLbItems[idx], ...localEntry };
+    else lastLbItems.unshift(localEntry);
+  }
+  renderLeaderboardRows();
   return physiqueInfo;
 }
 
 function renderLeaderboardRows() {
-  if (!el.leaderboardList) return;
   const sorted = [...lastLbItems];
   if (lbSortMode === 'km') {
     sorted.sort((a, b) => (Number(b.totalKm) || 0) - (Number(a.totalKm) || 0));
@@ -1323,30 +1356,34 @@ function renderLeaderboardRows() {
     sorted.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
   }
 
-  if (el.lbSortBar) {
-    for (const btn of el.lbSortBar.querySelectorAll('[data-lb-sort]')) {
+  for (const bar of [el.lbSortBar, el.inlineLbSortBar]) {
+    if (!bar) continue;
+    for (const btn of bar.querySelectorAll('[data-lb-sort]')) {
       btn.classList.toggle('active', btn.getAttribute('data-lb-sort') === lbSortMode);
     }
   }
 
-  el.leaderboardList.innerHTML = '';
-  sorted.forEach((item, idx) => {
-    const li = document.createElement('li');
-    li.className = item.uid === lastLbLocalUid ? 'lb-row me' : 'lb-row';
-    const left = document.createElement('span');
-    const tagTxt = item.physiqueTag ? ` · ${item.physiqueTag}` : '';
-    left.textContent = `#${idx + 1} ${item.rankEmoji || '🐭'} ${item.displayName || 'Runner'}${tagTxt}`;
-    const right = document.createElement('span');
-    if (lbSortMode === 'km') {
-      right.textContent = `${Number(item.totalKm || 0).toFixed(1)}km · ${Number(item.totalHours || 0).toFixed(1)}h`;
-    } else if (lbSortMode === 'gym') {
-      right.textContent = `${Number(item.gymSessions || 0)}b · ${Number(item.gymDoneCount || 0)} bài`;
-    } else {
-      right.textContent = `${Number(item.score || 0)}đ · BMI ${Number(item.bmi || 0).toFixed(1)}`;
-    }
-    li.append(left, right);
-    el.leaderboardList.append(li);
-  });
+  for (const targetList of [el.leaderboardList, el.inlineLeaderboardList]) {
+    if (!targetList) continue;
+    targetList.innerHTML = '';
+    sorted.forEach((item, idx) => {
+      const li = document.createElement('li');
+      li.className = item.uid === lastLbLocalUid ? 'lb-row me' : 'lb-row';
+      const left = document.createElement('span');
+      const tagTxt = item.physiqueTag ? ` · ${item.physiqueTag}` : '';
+      left.textContent = `#${idx + 1} ${item.rankEmoji || '🥉'} ${item.displayName || 'Runner'}${tagTxt}`;
+      const right = document.createElement('span');
+      if (lbSortMode === 'km') {
+        right.textContent = `${Number(item.totalKm || 0).toFixed(1)}km · ${Number(item.totalHours || 0).toFixed(1)}h`;
+      } else if (lbSortMode === 'gym') {
+        right.textContent = `${Number(item.gymSessions || 0)}b · ${Number(item.gymDoneCount || 0)} bài`;
+      } else {
+        right.textContent = `${Number(item.score || 0)}đ · BMI ${Number(item.bmi || 0).toFixed(1)}`;
+      }
+      li.append(left, right);
+      targetList.append(li);
+    });
+  }
 }
 
 async function triggerAutoSync({ silent = true } = {}) {
@@ -1419,8 +1456,14 @@ async function openAccountDialog() {
   lastLbLocalUid = localEntry.uid;
   el.leaderboardList.innerHTML = '';
   const lb = await fetchLeaderboardFromCloud({ localEntry });
-  el.lbSourceBadge.textContent = lb.source === 'cloud' ? 'Cloud ✓' : 'Trên máy';
-  el.lbSourceBadge.className = lb.source === 'cloud' ? 'badge badge-ok' : 'badge badge-muted';
+  const srcText = lb.source === 'cloud' ? 'Cloud ✓' : 'Trên máy';
+  const srcCls = lb.source === 'cloud' ? 'badge badge-ok' : 'badge badge-muted';
+  el.lbSourceBadge.textContent = srcText;
+  el.lbSourceBadge.className = srcCls;
+  if (el.inlineLbBadge) {
+    el.inlineLbBadge.textContent = srcText;
+    el.inlineLbBadge.className = srcCls;
+  }
   lastLbItems = lb.items || [localEntry];
   renderLeaderboardRows();
 
@@ -1740,8 +1783,9 @@ el.btnGymAngle?.addEventListener('click', () => {
   syncGymStageControls();
 });
 
-if (el.lbSortBar) {
-  for (const btn of el.lbSortBar.querySelectorAll('[data-lb-sort]')) {
+for (const bar of [el.lbSortBar, el.inlineLbSortBar]) {
+  if (!bar) continue;
+  for (const btn of bar.querySelectorAll('[data-lb-sort]')) {
     btn.addEventListener('click', () => {
       lbSortMode = btn.getAttribute('data-lb-sort') || 'physique';
       renderLeaderboardRows();
@@ -1952,6 +1996,7 @@ el.btnCloseReview.addEventListener('click', () => {
 });
 
 el.tabRun.addEventListener('click', () => showTab('run'));
+el.tabGym?.addEventListener('click', () => showTab('gym'));
 el.tabPlan.addEventListener('click', () => showTab('plan'));
 el.tabAnalytics.addEventListener('click', () => showTab('analytics'));
 el.tabHistory.addEventListener('click', () => showTab('history'));
@@ -2024,7 +2069,7 @@ document.addEventListener('visibilitychange', () => {
     gymPlayer?.stop();
   } else if (document.visibilityState === 'visible') {
     if (tracker.state === 'running') tracker.onWakeFromBackground();
-    if (currentTab === 'plan') gymPlayer?.start();
+    if (currentTab === 'gym') gymPlayer?.start();
   }
 });
 
@@ -2263,7 +2308,16 @@ async function registerSw() {
     return;
   }
   try {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshed = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !refreshed) {
+        refreshed = true;
+        window.location.reload();
+      }
+    });
     const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    reg.update?.().catch(() => {});
     const markReady = () => {
       el.offlineBadge.textContent = 'Offline ✓';
       el.offlineBadge.className = 'badge badge-ok';

@@ -133,8 +133,14 @@ html, body {
 
 .status-row {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   margin-top: 3px;
+  flex-wrap: nowrap;
+}
+
+.status-row .badge {
+  font-size: 8.8px;
+  padding: 1.5px 4px;
 }
 
 .badge {
@@ -975,10 +981,10 @@ html, body {
   font-size: 13px;
 }
 
-/* Bottom 4-Tab Nav */
+/* Bottom 5-Tab Nav */
 .tabbar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   flex-shrink: 0;
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -987,21 +993,23 @@ html, body {
 }
 
 .tab-btn {
-  height: 48px;
+  height: 50px;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 11px;
+  font-size: 9.8px;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
   cursor: pointer;
+  white-space: nowrap;
+  padding: 0 2px;
 }
 
 .tab-btn.active { color: var(--accent); }
@@ -1753,10 +1761,16 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
 .gym-canvas {
   display: block;
   width: 100%;
-  height: 196px;
+  height: 225px;
   border-radius: 9px;
   border: 1px solid var(--border);
   background: #080a0f;
+  cursor: grab;
+  touch-action: none;
+}
+
+.gym-canvas:active {
+  cursor: grabbing;
 }
 
 .gym-muscle-panel {
@@ -1934,6 +1948,68 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   width: min(94vw, 390px);
   max-height: 90dvh;
   overflow-y: auto;
+}
+
+/* Desktop & Tablet Responsive Layout (v22) */
+@media (min-width: 900px) {
+  .app-shell {
+    max-width: 1120px;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.55);
+  }
+
+  .view-run.active {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 12px;
+    padding: 12px;
+    align-items: stretch;
+  }
+
+  .view-run .map-wrap {
+    min-height: 0;
+    height: 100%;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+  }
+
+  .view-run .telemetry {
+    border-top: none;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    justify-content: space-between;
+    padding: 14px;
+    overflow-y: auto;
+  }
+
+  .gym-canvas {
+    height: 310px;
+  }
+
+  .gym-muscle-svg {
+    max-height: 230px;
+  }
+
+  .gym-stage-grid {
+    grid-template-columns: 1.45fr 1fr;
+    gap: 12px;
+  }
+
+  .gym-exercises {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+
+  .glossary-list {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .tab-btn {
+    font-size: 11.5px;
+    height: 52px;
+  }
 }
 
 [hidden] { display: none !important; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moe-run-offline-v21';
+const CACHE_NAME = 'moe-run-offline-v22b';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -32,7 +32,14 @@ function fetchWithTimeout(req, ms = 2500) {
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_ASSETS.map((url) => {
+            const req = STATIC_CACHE_FIRST_RE.test(url) ? url : new Request(url, { cache: 'reload' });
+            return cache.add(req);
+          })
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
