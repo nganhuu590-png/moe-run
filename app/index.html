@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=41">
+  <link rel="stylesheet" href="./styles.css?v=42">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v41</span>
+            <span id="version-badge" class="badge badge-volt">v42</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -257,6 +257,11 @@
           <button type="button" class="goal-chip" data-muscle-filter="core">Bụng</button>
           <button type="button" class="goal-chip" data-muscle-filter="legs">Chân</button>
         </div>
+        <div id="gym-equip-filter" class="gym-filter-bar" role="group" aria-label="Lọc bài tập theo loại máy và tạ"></div>
+        <div class="gym-search-row">
+          <input id="inp-gym-search" type="search" class="map-search-input" placeholder="Tìm máy/bài (VD: leg press, cáp, smith, ngực, đùi sau)..." aria-label="Tìm bài tập Gym theo máy hoặc nhóm cơ">
+          <span id="gym-count-badge" class="badge badge-info">0 bài</span>
+        </div>
         <div id="gym-note" class="callout ok"></div>
 
         <section id="gym-stage" class="gym-stage" aria-label="Ảnh người thật hướng dẫn động tác Gym và bản đồ nhóm cơ">
@@ -275,8 +280,8 @@
           <div class="gym-stage-grid">
             <div class="gym-media-wrap">
               <div id="gym-photo-stage" class="gym-photo-stage" aria-label="Ảnh người thật hướng dẫn 2 tư thế động tác Gym">
-                <img id="gym-photo-0" class="gym-photo-img active" src="./assets/gym/bench_press_0.jpg" alt="Tư thế bắt đầu">
-                <img id="gym-photo-1" class="gym-photo-img" src="./assets/gym/bench_press_1.jpg" alt="Tư thế đỉnh động tác">
+                <img id="gym-photo-0" class="gym-photo-img active" src="./assets/gym/bench_press_0.jpg" alt="Tư thế bắt đầu" loading="lazy" decoding="async">
+                <img id="gym-photo-1" class="gym-photo-img" src="./assets/gym/bench_press_1.jpg" alt="Tư thế đỉnh động tác" loading="lazy" decoding="async">
                 <span id="gym-photo-phase" class="gym-photo-phase">TƯ THẾ 1/2 · BẮT ĐẦU</span>
                 <span id="gym-photo-credit" class="gym-photo-credit">Ảnh thật · free-exercise-db</span>
                 <div class="gym-frame-btns">
@@ -295,6 +300,8 @@
             </div>
           </div>
           <div id="gym-stage-cue" class="gym-stage-cue"></div>
+          <div id="gym-machine-setup" class="gym-machine-meta" hidden></div>
+          <div id="gym-machine-alt" class="gym-machine-meta alt" hidden></div>
         </section>
 
         <section id="gym-set-logger" class="gym-set-logger" aria-label="Bảng ghi hiệp và mức tạ theo cân nặng">
@@ -423,7 +430,9 @@
             <span id="plan-pct-badge" class="badge badge-ok">0%</span>
           </div>
         </div>
+        <div id="plan-track-bar" class="gym-prog-bar" role="group" aria-label="Chọn loại giáo án"></div>
         <div id="difficulty-bar" class="diff-bar" role="group" aria-label="Chọn độ khó giáo án"></div>
+        <div id="plan-sub-bar" class="gym-filter-bar" role="group" aria-label="Chọn chu kỳ hoặc lịch Gym" hidden></div>
         <div id="plan-req-box" class="callout ok"></div>
         <div class="progress-bar"><div id="plan-progress-fill"></div></div>
         <ul id="plan-days" class="checklist"></ul>
@@ -481,7 +490,7 @@
           </details>
 
           <details class="refs-details">
-            <summary>Nguồn khoa học (30 công trình Google Scholar DOI) &amp; 20 repo GitHub</summary>
+            <summary>Nguồn khoa học (34 công trình Google Scholar DOI) &amp; 20 repo GitHub</summary>
             <ol id="refs-list" class="refs-list"></ol>
             <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
             <ul id="oss-list" class="refs-list"></ul>
@@ -749,13 +758,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v41-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v42-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v41</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v42</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -1019,6 +1028,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=41"></script>
+  <script type="module" src="./app.js?v=42"></script>
 </body>
 </html>

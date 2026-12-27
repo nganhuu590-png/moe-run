@@ -588,6 +588,10 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'Paziewski, J., Sieradzki, R. & Baryla, R.', year: '2019', title: 'Signal characterization and assessment of code GNSS positioning with low-power consumption smartphones.', venue: 'GPS Solutions 23:98 · DOI: 10.1007/s10291-019-0892-5' },
   { authors: 'Newson, P. & Krumm, J.', year: '2009', title: 'Hidden Markov Map Matching Through Noise and Sparseness.', venue: 'Proc. ACM SIGSPATIAL 2009 · DOI: 10.1145/1653771.1653818' },
   { authors: 'Ranacher, P., Brunauer, R., Trutschnig, W., Van der Spek, S. & Reich, S.', year: '2016', title: 'Why GPS makes distances bigger than they are.', venue: 'Int J Geogr Inf Sci 30(2):316–333 · DOI: 10.1080/13658816.2015.1086924' },
+  { authors: 'Haugen, M. E. et al.', year: '2023', title: 'Effect of free-weight vs. machine-based strength training on maximal strength, hypertrophy and jump performance — a systematic review and meta-analysis.', venue: 'BMC Sports Sci Med Rehabil 15:103 · DOI: 10.1186/s13102-023-00713-4' },
+  { authors: 'Maeo, S. et al.', year: '2021', title: 'Greater Hamstrings Muscle Hypertrophy but Similar Damage Protection after Training at Long versus Short Muscle Lengths (Seated vs Lying Leg Curl).', venue: 'Med Sci Sports Exerc 53(4):825–837 · DOI: 10.1249/MSS.0000000000002523' },
+  { authors: 'Maeo, S. et al.', year: '2023', title: 'Triceps brachii hypertrophy is substantially greater after elbow extension training performed in the overhead versus neutral arm position.', venue: 'Eur J Sport Sci 23(7):1240–1250 · DOI: 10.1080/17461391.2022.2100279' },
+  { authors: 'Llanos-Lagos, C. et al.', year: '2024', title: 'Effect of Strength Training Programs in Middle- and Long-Distance Runners Economy at Different Running Speeds: A Systematic Review with Meta-Analysis.', venue: 'Sports Med 54(4):895–932 · DOI: 10.1007/s40279-023-01978-y' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---
@@ -1668,7 +1672,7 @@ export function calculateTdeeAndMacros(profile = {}) {
   return { bmr, tdee, targetKcal, goalLabel, proteinG, fatG, carbG, factor };
 }
 
-export function computeWeeklyMuscleVolume(gymState = {}, splits = GYM_PPL_SPLITS) {
+export function computeWeeklyMuscleVolume(gymState = {}, splits = GYM_PPL_SPLITS, extraExercises = []) {
   const counts = {
     chest: { label: 'Ngực', sets: 0 },
     back: { label: 'Lưng / Xô', sets: 0 },
@@ -1680,22 +1684,29 @@ export function computeWeeklyMuscleVolume(gymState = {}, splits = GYM_PPL_SPLITS
   };
   const setLogs = gymState?.setLogs && typeof gymState.setLogs === 'object' ? gymState.setLogs : {};
   const mapGroup = (m) => (m === 'quads' || m === 'hamstrings' || m === 'glutes' ? 'legs' : m);
+  const seenEx = new Set();
 
-  for (const sp of splits) {
-    for (const ex of sp.exercises || []) {
-      const logs = Array.isArray(setLogs[ex.id]) ? setLogs[ex.id] : [];
-      const doneSets = logs.filter((r) => r && r.done).length;
-      if (doneSets <= 0) continue;
-      const counted = new Set();
-      for (const m of ex.primaryMuscles || []) {
-        const g = mapGroup(m);
-        if (counts[g] && !counted.has(g)) {
-          counts[g].sets += doneSets;
-          counted.add(g);
-        }
+  const applyExercise = (ex) => {
+    if (!ex || !ex.id || seenEx.has(ex.id)) return;
+    seenEx.add(ex.id);
+    const logs = Array.isArray(setLogs[ex.id]) ? setLogs[ex.id] : [];
+    const doneSets = logs.filter((r) => r && r.done).length;
+    if (doneSets <= 0) return;
+    const counted = new Set();
+    for (const m of ex.primaryMuscles || []) {
+      const g = mapGroup(m);
+      if (counts[g] && !counted.has(g)) {
+        counts[g].sets += doneSets;
+        counted.add(g);
       }
     }
+  };
+
+  for (const sp of splits) {
+    for (const ex of sp.exercises || []) applyExercise(ex);
   }
+  for (const ex of Array.isArray(extraExercises) ? extraExercises : []) applyExercise(ex);
+
   return Object.entries(counts).map(([key, v]) => ({
     key,
     label: v.label,
@@ -1820,7 +1831,7 @@ export function computeSuggestedGymLoad(exercise = {}, profile = {}) {
     bicep_curl: 0.18,
     pull_up: 0,
   };
-  const ratio = bwRatioMap[exercise?.animKey] ?? 0;
+  const ratio = typeof exercise?.bwRatio === 'number' ? exercise.bwRatio : (bwRatioMap[exercise?.animKey] ?? 0);
 
   const setsMatch = String(exercise?.setsReps || '3×10').match(/(\d+)\s*[×x]\s*(\d+)/i);
   const sets = setsMatch ? Math.max(1, Math.min(6, Number(setsMatch[1]))) : 3;

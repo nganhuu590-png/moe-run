@@ -829,6 +829,8 @@ html, body {
   background: var(--surface-2);
   font-size: 12px;
   font-weight: 700;
+  content-visibility: auto;
+  contain-intrinsic-size: 56px;
 }
 
 .check-item input {
@@ -1683,6 +1685,7 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
 .gym-item {
   align-items: flex-start;
   flex-direction: row;
+  contain-intrinsic-size: 68px;
 }
 
 .gym-item-body {
@@ -2095,6 +2098,57 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
 }
 
 .gym-filter-bar::-webkit-scrollbar { display: none; }
+
+.gym-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gym-search-row .map-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  font-size: 12px;
+}
+
+.gym-equip-badge {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.gym-machine-meta {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.65);
+  border-left: 2.5px solid #38bdf8;
+  border-radius: 0 6px 6px 0;
+  padding: 4px 7px;
+  line-height: 1.32;
+  margin-top: 3px;
+}
+
+.gym-machine-meta.alt {
+  border-left-color: var(--volt);
+  color: #e2e8f0;
+}
+
+.plan-open-gym-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  min-height: 26px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
 
 .gym-set-logger {
   display: flex;

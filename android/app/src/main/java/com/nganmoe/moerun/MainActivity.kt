@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
         fun isAvailable(): Boolean = true
 
         @JavascriptInterface
-        fun getAppVersion(): String = "41.0"
+        fun getAppVersion(): String = "42.0"
 
         @JavascriptInterface
         fun getSatelliteCount(): Int = GpsForegroundService.usedSatellites
@@ -141,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                         connectTimeout = 8000
                         readTimeout = 8000
                         setRequestProperty("Accept", "application/vnd.github+json")
-                        setRequestProperty("User-Agent", "MoeRunAndroid/41.0")
+                        setRequestProperty("User-Agent", "MoeRunAndroid/42.0")
                     }
                     if (conn.responseCode == 200) {
                         val text = conn.inputStream.bufferedReader().use { it.readText() }
@@ -163,10 +163,10 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        val hasUpdate = apkVer > 41
+                        val hasUpdate = apkVer > 42
                         val out = JSONObject()
                             .put("ok", true)
-                            .put("currentVersion", 41)
+                            .put("currentVersion", 42)
                             .put("latestVersion", apkVer)
                             .put("hasUpdate", hasUpdate)
                             .put("name", apkName)

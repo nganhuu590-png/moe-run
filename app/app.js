@@ -299,7 +299,9 @@ const el = {
   planLevelTag: $('plan-level-tag'),
   btnAutoLevel: $('btn-auto-level'),
   planPctBadge: $('plan-pct-badge'),
+  planTrackBar: $('plan-track-bar'),
   difficultyBar: $('difficulty-bar'),
+  planSubBar: $('plan-sub-bar'),
   planReqBox: $('plan-req-box'),
   planProgressFill: $('plan-progress-fill'),
   planDays: $('plan-days'),
@@ -307,6 +309,9 @@ const el = {
   gymPctBadge: $('gym-pct-badge'),
   gymProgramBar: $('gym-program-bar'),
   gymMuscleFilter: $('gym-muscle-filter'),
+  gymEquipFilter: $('gym-equip-filter'),
+  inpGymSearch: $('inp-gym-search'),
+  gymCountBadge: $('gym-count-badge'),
   gymNote: $('gym-note'),
   gymSplitScience: $('gym-split-science'),
   gymStageTitle: $('gym-stage-title'),
@@ -324,6 +329,8 @@ const el = {
   gymMuscleMap: $('gym-muscle-map'),
   gymMuscleTags: $('gym-muscle-tags'),
   gymStageCue: $('gym-stage-cue'),
+  gymMachineSetup: $('gym-machine-setup'),
+  gymMachineAlt: $('gym-machine-alt'),
   gymLoadHint: $('gym-load-hint'),
   gym1rmBadge: $('gym-1rm-badge'),
   gymVolumeBadge: $('gym-volume-badge'),
@@ -528,6 +535,27 @@ let planState = loadPlanProgress();
 let gymState = loadGymProgress();
 let selectedGymExId = null;
 let gymMuscleFilterMode = 'all';
+let gymEquipFilterMode = 'all';
+let gymSearchQuery = '';
+let activeGymDisplayList = [];
+let planTrackMode = 'running';
+let planWeekIdx = 0;
+let planGymSubId = 'fullbody_3';
+let gymCatalogPromise = null;
+let gymCatalogCache = null;
+function ensureGymCatalog() {
+  if (gymCatalogCache) return Promise.resolve(gymCatalogCache);
+  if (!gymCatalogPromise) {
+    gymCatalogPromise = import('./gym-catalog.js').then((mod) => {
+      gymCatalogCache = mod;
+      return mod;
+    }).catch(() => {
+      gymCatalogPromise = null;
+      return null;
+    });
+  }
+  return gymCatalogPromise;
+}
 let gymPhotoPlaying = true;
 let gymPhotoFrame = 0;
 let gymPhotoSpeed = 1;
@@ -1717,9 +1745,15 @@ function showTab(tab) {
   } else if (tab === 'gym') {
     renderGymView();
     startGymPhotoLoop();
+    ensureGymCatalog().then((cat) => {
+      if (cat && currentTab === 'gym') renderGymView();
+    });
   } else if (tab === 'plan') {
     stopGymPlayback();
     renderPlanView();
+    ensureGymCatalog().then((cat) => {
+      if (cat && currentTab === 'plan') renderPlanView();
+    });
   } else if (tab === 'analytics') {
     stopGymPlayback();
     renderAnalytics();
@@ -1846,30 +1880,118 @@ function renderPlanView() {
     }
   }
 
-  // Difficulty-Split Weekly Plan (6 levels, 1 line per session)
-  el.planLevelTag.textContent = `CẤP ${lv.rank} · ${lv.difficulty.toUpperCase()}`;
-  if (el.difficultyBar) {
-    el.difficultyBar.innerHTML = '';
-    for (const item of RUNNING_LEVELS) {
+  // 3-Track Training Plan Selector (v42: Running 6-level · Concurrent Run+Gym · Gym Machines)
+  if (el.planTrackBar) {
+    const tracks = [
+      { id: 'running', label: '🏃 Chạy (6 cấp)' },
+      { id: 'concurrent', label: '🏋️ Chạy + Gym' },
+      { id: 'gym_machines', label: '⚙️ Gym theo máy' },
+    ];
+    el.planTrackBar.innerHTML = '';
+    for (const tr of tracks) {
       const chip = document.createElement('button');
       chip.type = 'button';
-      chip.className = item.id === lv.id ? 'diff-chip active' : 'diff-chip';
-      chip.textContent = item.shortDiff;
-      chip.title = `${item.name} — ${item.requirement}`;
+      chip.className = tr.id === planTrackMode ? 'diff-chip active' : 'diff-chip';
+      chip.textContent = tr.label;
       chip.addEventListener('click', () => {
-        el.inpLevel.value = item.id;
-        readProfileFromInputs();
+        planTrackMode = tr.id;
+        ensureGymCatalog().then(() => renderPlanView());
+        renderPlanView();
       });
-      el.difficultyBar.append(chip);
+      el.planTrackBar.append(chip);
     }
   }
-  if (el.planReqBox) {
-    const stars = '★'.repeat(lv.stars) + '☆'.repeat(Math.max(0, 6 - lv.stars));
-    el.planReqBox.textContent = `${stars} Độ khó ${lv.difficulty} · Yêu cầu: ${lv.requirement} · Khối lượng: ${lv.weeklyKm}`;
+
+  let planKey = lv.id;
+  let sessions = lv.plan || [];
+  let showDiffBar = true;
+
+  if (planTrackMode === 'running') {
+    el.planLevelTag.textContent = `CẤP ${lv.rank} · ${lv.difficulty.toUpperCase()}`;
+    const weeks = gymCatalogCache?.RUNNING_MESOCYCLE_WEEKS || [];
+    if (el.planSubBar) {
+      el.planSubBar.hidden = weeks.length === 0;
+      el.planSubBar.innerHTML = '';
+      weeks.forEach((wk, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = i === planWeekIdx ? 'goal-chip active' : 'goal-chip';
+        b.textContent = `${wk.label} (${wk.volPct}%)`;
+        b.addEventListener('click', () => {
+          planWeekIdx = i;
+          renderPlanView();
+        });
+        el.planSubBar.append(b);
+      });
+    }
+    const wkNote = weeks[planWeekIdx] ? ` · ${weeks[planWeekIdx].note}` : '';
+    if (el.planReqBox) {
+      const stars = '★'.repeat(lv.stars) + '☆'.repeat(Math.max(0, 6 - lv.stars));
+      el.planReqBox.textContent = `${stars} Độ khó ${lv.difficulty} · Yêu cầu: ${lv.requirement} · Khối lượng: ${lv.weeklyKm}${wkNote}`;
+    }
+  } else if (planTrackMode === 'concurrent') {
+    el.planLevelTag.textContent = `CHẠY + GYM · CẤP ${lv.rank}`;
+    if (el.planSubBar) el.planSubBar.hidden = true;
+    const conc = gymCatalogCache?.buildConcurrentWeeklyPlan(lv, profile.goal);
+    if (conc) {
+      planKey = conc.id;
+      sessions = conc.days;
+      if (el.planReqBox) el.planReqBox.textContent = `🔬 ${conc.scienceNote}`;
+    } else {
+      ensureGymCatalog().then(() => renderPlanView());
+      if (el.planReqBox) el.planReqBox.textContent = 'Đang nạp lịch Chạy + Gym kết hợp offline...';
+    }
+  } else {
+    showDiffBar = false;
+    const plans = gymCatalogCache?.GYM_MACHINE_PLANS || [];
+    const activeSub = plans.find((p) => p.id === planGymSubId) || plans[0];
+    if (el.planSubBar) {
+      el.planSubBar.hidden = plans.length === 0;
+      el.planSubBar.innerHTML = '';
+      for (const p of plans) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = p.id === activeSub?.id ? 'goal-chip active' : 'goal-chip';
+        b.textContent = p.short;
+        b.addEventListener('click', () => {
+          planGymSubId = p.id;
+          renderPlanView();
+        });
+        el.planSubBar.append(b);
+      }
+    }
+    if (activeSub) {
+      planKey = `gym_${activeSub.id}`;
+      sessions = activeSub.days;
+      el.planLevelTag.textContent = activeSub.short.toUpperCase();
+      if (el.planReqBox) el.planReqBox.textContent = `⚙️ ${activeSub.title} (${activeSub.freq}) · ${activeSub.scienceNote}`;
+    } else {
+      ensureGymCatalog().then(() => renderPlanView());
+      el.planLevelTag.textContent = 'GYM MÁY';
+      if (el.planReqBox) el.planReqBox.textContent = 'Đang nạp giáo án Gym theo máy offline...';
+    }
   }
-  if (!planState.completed[lv.id]) planState.completed[lv.id] = {};
-  const doneMap = planState.completed[lv.id];
-  const sessions = lv.plan || [];
+
+  if (el.difficultyBar) {
+    el.difficultyBar.hidden = !showDiffBar;
+    el.difficultyBar.innerHTML = '';
+    if (showDiffBar) {
+      for (const item of RUNNING_LEVELS) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = item.id === lv.id ? 'diff-chip active' : 'diff-chip';
+        chip.textContent = item.shortDiff;
+        chip.title = `${item.name} — ${item.requirement}`;
+        chip.addEventListener('click', () => {
+          el.inpLevel.value = item.id;
+          readProfileFromInputs();
+        });
+        el.difficultyBar.append(chip);
+      }
+    }
+  }
+  if (!planState.completed[planKey]) planState.completed[planKey] = {};
+  const doneMap = planState.completed[planKey];
   let doneCount = 0;
   el.planDays.innerHTML = '';
   for (const d of sessions) {
@@ -1881,7 +2003,7 @@ function renderPlanView() {
     cb.type = 'checkbox';
     cb.checked = isDone;
     cb.addEventListener('change', () => {
-      planState.completed[lv.id][d.id] = cb.checked;
+      planState.completed[planKey][d.id] = cb.checked;
       savePlanProgress(planState);
       renderPlanView();
     });
@@ -1893,9 +2015,26 @@ function renderPlanView() {
     const guide = getDetailedSessionGuide(d, profile.age);
     const sub = document.createElement('span');
     sub.className = 'plan-detail-sub';
-    sub.textContent = `Nhịp tim ${guide.zoneKey} (${guide.hrRange})`;
+    sub.textContent = d.gymSplitId ? 'Bấm Mở Gym để xem từng máy & ghi hiệp' : `Nhịp tim ${guide.zoneKey} (${guide.hrRange})`;
     bodyWrap.append(text, sub);
     li.append(cb, bodyWrap);
+    if (d.gymSplitId) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'chip-btn active plan-open-gym-btn';
+      openBtn.textContent = d.equipFilter ? 'Mở máy →' : 'Mở Gym →';
+      openBtn.addEventListener('click', async () => {
+        await ensureGymCatalog();
+        gymState = saveGymProgress({ ...gymState, programId: d.gymSplitId });
+        gymMuscleFilterMode = 'all';
+        gymEquipFilterMode = d.equipFilter || 'all';
+        gymSearchQuery = '';
+        if (el.inpGymSearch) el.inpGymSearch.value = '';
+        selectedGymExId = null;
+        showTab('gym');
+      });
+      li.append(openBtn);
+    }
     el.planDays.append(li);
   }
   const pct = sessions.length ? Math.round((doneCount / sessions.length) * 100) : 0;
@@ -2093,9 +2232,9 @@ function renderGymSetLogger(ex) {
       if (nextDone) {
         startGymRestTimer(ex.restSec || 60);
         if (gymAutoNextEnabled && rows.every((r) => r && r.done)) {
-          const prog = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0];
-          const curIdx = prog.exercises.findIndex((x) => x.id === ex.id);
-          const nextEx = curIdx >= 0 ? prog.exercises[curIdx + 1] : null;
+          const pool = activeGymDisplayList.length ? activeGymDisplayList : (GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0]).exercises;
+          const curIdx = pool.findIndex((x) => x.id === ex.id);
+          const nextEx = curIdx >= 0 ? pool[curIdx + 1] : null;
           if (nextEx) {
             selectedGymExId = nextEx.id;
             setTimeout(() => {
@@ -2137,6 +2276,23 @@ function renderGymStage(ex) {
     el.gymStageTempo.textContent = `${tempoTxt} · ${ex.setsReps}`;
   }
   if (el.gymStageCue) el.gymStageCue.textContent = `💡 Form chuẩn: ${ex.cue}`;
+  const eqMeta = gymCatalogCache?.getExerciseEquipmentMeta(ex);
+  if (el.gymMachineSetup) {
+    if (eqMeta?.machineSetup) {
+      el.gymMachineSetup.hidden = false;
+      el.gymMachineSetup.textContent = `${eqMeta.equipmentLabel} · Chỉnh máy: ${eqMeta.machineSetup}`;
+    } else {
+      el.gymMachineSetup.hidden = true;
+    }
+  }
+  if (el.gymMachineAlt) {
+    if (eqMeta?.altMachine) {
+      el.gymMachineAlt.hidden = false;
+      el.gymMachineAlt.textContent = `🔄 Đổi máy nếu đông: ${eqMeta.altMachine}`;
+    } else {
+      el.gymMachineAlt.hidden = true;
+    }
+  }
   if (el.gymMuscleMap) {
     el.gymMuscleMap.innerHTML = renderMuscleBodyMapSvg(ex.primaryMuscles || [], ex.secondaryMuscles || []);
   }
@@ -2167,9 +2323,24 @@ function renderGymStage(ex) {
 
 function renderGymView() {
   if (!el.gymExercises || !el.gymProgramBar) return;
-  const prog = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0];
+  const isMachinesMode = gymState.programId === 'machines';
+  const prog = isMachinesMode
+    ? {
+        id: 'machines',
+        short: 'Kho máy (48)',
+        name: 'Kho Máy Gym Đa Dạng (48 bài)',
+        freq: '6 nhóm thiết bị: Máy khối · Cáp · Smith · Tạ đòn · Tạ đơn · Xà',
+        splitWhy: 'Haugen et al. (2023) & Maeo (2021/2023): máy khối, cáp & tạ tự do tăng cơ tương đương khi đủ nỗ lực. Chọn máy sẵn có, an toàn gần thất bại & giữ lực căng đều.',
+        exercises: gymCatalogCache?.GYM_MACHINE_LIBRARY || GYM_PPL_SPLITS[0].exercises,
+      }
+    : (GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0]);
+
   el.gymProgramBar.innerHTML = '';
-  for (const p of GYM_PPL_SPLITS) {
+  const allTabs = [
+    ...GYM_PPL_SPLITS,
+    { id: 'machines', short: '🏋️ Kho máy (48)' },
+  ];
+  for (const p of allTabs) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = p.id === prog.id ? 'diff-chip active' : 'diff-chip';
@@ -2178,6 +2349,10 @@ function renderGymView() {
       gymState = saveGymProgress({ ...gymState, programId: p.id });
       selectedGymExId = null;
       gymMuscleFilterMode = 'all';
+      gymEquipFilterMode = 'all';
+      gymSearchQuery = '';
+      if (el.inpGymSearch) el.inpGymSearch.value = '';
+      if (p.id === 'machines') ensureGymCatalog().then(() => renderGymView());
       renderGymView();
     });
     el.gymProgramBar.append(btn);
@@ -2187,10 +2362,27 @@ function renderGymView() {
       btn.classList.toggle('active', btn.getAttribute('data-muscle-filter') === gymMuscleFilterMode);
     }
   }
+  if (el.gymEquipFilter) {
+    const eqFilters = gymCatalogCache?.EQUIPMENT_FILTERS || [];
+    el.gymEquipFilter.hidden = eqFilters.length === 0;
+    el.gymEquipFilter.innerHTML = '';
+    for (const eq of eqFilters) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = eq.id === gymEquipFilterMode ? 'goal-chip active' : 'goal-chip';
+      btn.textContent = eq.label;
+      btn.addEventListener('click', () => {
+        gymEquipFilterMode = eq.id;
+        selectedGymExId = null;
+        renderGymView();
+      });
+      el.gymEquipFilter.append(btn);
+    }
+  }
   const sessions = Math.max(0, Number(gymState.sessionsCount) || 0);
   el.gymNote.textContent = `${prog.name} (${prog.freq}) · Đã log ${sessions} buổi`;
   if (el.gymSplitScience) {
-    el.gymSplitScience.textContent = `🔬 Vì sao chia vậy? ${prog.splitWhy}`;
+    el.gymSplitScience.textContent = `🔬 Vì sao chọn lịch này? ${prog.splitWhy}`;
   }
   if (el.gymWarmupBox) {
     el.gymWarmupBox.innerHTML = `
@@ -2201,8 +2393,22 @@ function renderGymView() {
   }
   if (!gymState.completed[prog.id]) gymState.completed[prog.id] = {};
   const doneMap = gymState.completed[prog.id];
-  const filtered = prog.exercises.filter((x) => matchesMuscleFilter(x, gymMuscleFilterMode));
+  const filterOpts = { muscle: gymMuscleFilterMode, equipment: gymEquipFilterMode, query: gymSearchQuery };
+  let filtered = gymCatalogCache
+    ? gymCatalogCache.filterGymExercises(prog.exercises, filterOpts)
+    : prog.exercises.filter((x) => matchesMuscleFilter(x, gymMuscleFilterMode));
+  let fellBackToLibrary = false;
+  if (!isMachinesMode && filtered.length === 0 && gymCatalogCache && (gymEquipFilterMode !== 'all' || gymSearchQuery.trim())) {
+    filtered = gymCatalogCache.filterGymExercises(gymCatalogCache.GYM_MACHINE_LIBRARY, filterOpts);
+    fellBackToLibrary = filtered.length > 0;
+  }
   const listToShow = filtered.length > 0 ? filtered : prog.exercises;
+  activeGymDisplayList = listToShow;
+  if (el.gymCountBadge) {
+    el.gymCountBadge.textContent = fellBackToLibrary
+      ? `${listToShow.length} bài (Kho máy)`
+      : `${listToShow.length} bài`;
+  }
   const activeEx = listToShow.find((x) => x.id === selectedGymExId) || listToShow[0];
   selectedGymExId = activeEx?.id || null;
   renderGymStage(activeEx);
@@ -2214,7 +2420,9 @@ function renderGymView() {
   }
   el.gymExercises.innerHTML = '';
   for (const ex of listToShow) {
-    const checked = Boolean(doneMap[ex.id]);
+    const bucketId = fellBackToLibrary ? 'machines' : prog.id;
+    if (!gymState.completed[bucketId]) gymState.completed[bucketId] = {};
+    const checked = Boolean(gymState.completed[bucketId][ex.id]);
     const li = document.createElement('li');
     li.className = ex.id === selectedGymExId ? 'check-item gym-item selected' : 'check-item gym-item';
     const cb = document.createElement('input');
@@ -2222,7 +2430,7 @@ function renderGymView() {
     cb.checked = checked;
     cb.addEventListener('click', (e) => e.stopPropagation());
     cb.addEventListener('change', () => {
-      gymState.completed[prog.id][ex.id] = cb.checked;
+      gymState.completed[bucketId][ex.id] = cb.checked;
       gymState = saveGymProgress(gymState);
       markPendingSync();
       renderGymView();
@@ -2240,11 +2448,20 @@ function renderGymView() {
     main.append(nm, meta);
     const cue = document.createElement('div');
     cue.className = 'gym-item-cue';
-    cue.textContent = `${ex.muscle} — chạm để xem ảnh & ghi hiệp`;
+    const eqMeta = gymCatalogCache?.getExerciseEquipmentMeta(ex);
+    if (eqMeta?.equipmentLabel) {
+      const badge = document.createElement('span');
+      badge.className = 'gym-equip-badge';
+      badge.textContent = eqMeta.equipmentLabel;
+      cue.append(badge, document.createTextNode(`${ex.muscle}`));
+    } else {
+      cue.textContent = `${ex.muscle} — chạm để xem ảnh & ghi hiệp`;
+    }
     body.append(main, cue);
     const thumb = document.createElement('img');
     thumb.className = 'gym-item-thumb';
     thumb.loading = 'lazy';
+    thumb.decoding = 'async';
     thumb.src = getExercisePhotos(ex.animKey)[0];
     thumb.alt = ex.name;
     li.append(cb, thumb, body);
@@ -2402,7 +2619,7 @@ function renderAnalytics() {
   el.anVdotBadge.textContent = `VDOT ${ff.bestVdot}`;
 
   if (el.anMuscleVolume) {
-    const vols = computeWeeklyMuscleVolume(gymState, GYM_PPL_SPLITS);
+    const vols = computeWeeklyMuscleVolume(gymState, GYM_PPL_SPLITS, gymCatalogCache?.GYM_MACHINE_LIBRARY || []);
     el.anMuscleVolume.innerHTML = vols.map((v) => `
       <div class="vol-bar-row">
         <span>${v.label}</span>
@@ -2576,7 +2793,7 @@ function renderQuestsAndAchievements(runs, physiqueInfo) {
   // Sync native Android Home Screen Widget (#18)
   if (hasNativeAndroidGps() && typeof window.MoeNativeGps.updateWidget === 'function') {
     try {
-      const nextGym = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId)?.short || 'Gym PPL';
+      const nextGym = gymState.programId === 'machines' ? 'Kho máy (48)' : (GYM_PPL_SPLITS.find((p) => p.id === gymState.programId)?.short || 'Gym PPL');
       window.MoeNativeGps.updateWidget(
         `${qRes.weekKm.toFixed(1)} km`,
         `${physiqueInfo.tier.emoji} ${physiqueInfo.tier.name}`,
@@ -4077,6 +4294,16 @@ if (el.gymMuscleFilter) {
     });
   }
 }
+
+el.inpGymSearch?.addEventListener('input', () => {
+  gymSearchQuery = el.inpGymSearch.value || '';
+  selectedGymExId = null;
+  if (!gymCatalogCache) {
+    ensureGymCatalog().then(() => renderGymView());
+    return;
+  }
+  renderGymView();
+});
 
 el.btnObGoogle?.addEventListener('click', async () => {
   try {

@@ -327,7 +327,7 @@ test('6 levels each have concise built-in plan, 3 golden rules, 8 refs, BMI cap'
     assert.ok(Array.isArray(lv.plan) && lv.plan.length >= 4, `Level ${lv.id} missing concise plan`);
   }
   assert.equal(RUNNING_METHODS.length, 3);
-  assert.equal(SCIENTIFIC_REFERENCES.length, 30);
+  assert.equal(SCIENTIFIC_REFERENCES.length, 34);
   assert.ok(recommendSpeedForProfile({ weightKg: 98, heightCm: 170, levelId: 'intermediate_10k', goal: 'fatloss' }).easyKmh <= 7.0);
 });
 
@@ -360,7 +360,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v41'), 'Expected SW cache moe-run-offline-v41');
+  assert.ok(swText.includes('moe-run-offline-v42'), 'Expected SW cache moe-run-offline-v42');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1185,7 +1185,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v41'), 'Expected v41 badge in index.html');
+  assert.ok(html.includes('v42'), 'Expected v42 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1428,7 +1428,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 41'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 42'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2132,7 +2132,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "41.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "42.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2323,9 +2323,9 @@ test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT)
   assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
-  assert.ok(html.includes('MoeRun-v41-android.apk'));
+  assert.ok(html.includes('MoeRun-v42-android.apk'));
   assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
-  assert.ok(html.includes('30 công trình Google Scholar DOI'));
+  assert.ok(html.includes('34 công trình Google Scholar DOI'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV37 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
@@ -2492,7 +2492,7 @@ test('v41 Conflict-free audit, lightweight optimized Gym assets (< 2 MB), speakV
   assert.ok(appJs.includes('clearOverlays({ keepPlanned: Boolean(activeNavRoute) })'), 'startRunImmediate must keep activeNavRoute');
   assert.ok(appJs.includes('btnMoreTools') && appJs.includes('runExtraTools'), 'Expected collapsed extra tools toggle');
   assert.ok(html.includes('id="btn-more-tools"') && html.includes('id="run-extra-tools" class="run-tools-bar run-extra-tools" hidden'));
-  assert.ok(adminHtml.includes('?v=41') && adminHtml.includes('v41'));
+  assert.ok(adminHtml.includes('?v=42') && adminHtml.includes('v42'));
 
   // 4) Dead CSS rules removed
   assert.ok(!stylesCss.includes('.gym-canvas'), 'Dead .gym-canvas CSS must be removed');
@@ -2516,4 +2516,88 @@ test('v41 Conflict-free audit, lightweight optimized Gym assets (< 2 MB), speakV
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV41 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV41, [], `Missing DOM IDs after v41: ${missingV41.join(', ')}`);
+});
+
+test('v42 Multi-Machine Gym Catalog (48 exercises, 6 equipment types), 3-Track Hybrid Plans & Ultra-Lightweight Lazy Load', async () => {
+  const catalog = await import('../app/gym-catalog.js');
+  const {
+    EQUIPMENT_FILTERS,
+    GYM_MACHINE_LIBRARY,
+    filterGymExercises,
+    getExerciseEquipmentMeta,
+    RUNNING_MESOCYCLE_WEEKS,
+    buildConcurrentWeeklyPlan,
+    GYM_MACHINE_PLANS,
+  } = catalog;
+
+  // 1) 48 exercises across 6 equipment types, >=20 machine/cable/smith exercises
+  assert.equal(GYM_MACHINE_LIBRARY.length, 48);
+  assert.equal(EQUIPMENT_FILTERS.length, 7); // all + 6 types
+  const eqTypes = new Set(GYM_MACHINE_LIBRARY.map((x) => x.equipment));
+  for (const reqEq of ['machine', 'cable', 'smith', 'barbell', 'dumbbell', 'bodyweight']) {
+    assert.ok(eqTypes.has(reqEq), `Missing equipment type: ${reqEq}`);
+  }
+  const machineCableSmith = GYM_MACHINE_LIBRARY.filter((x) => ['machine', 'cable', 'smith'].includes(x.equipment));
+  assert.ok(machineCableSmith.length >= 25, `Expected >=25 machine/cable/smith exercises, got ${machineCableSmith.length}`);
+
+  // Every exercise maps to existing 50 real-human photos & has setup + alt machine + positive load when weighted
+  const uniqueIds = new Set();
+  for (const ex of GYM_MACHINE_LIBRARY) {
+    assert.ok(!uniqueIds.has(ex.id), `Duplicate gym exercise id: ${ex.id}`);
+    uniqueIds.add(ex.id);
+    const photos = getExercisePhotos(ex.animKey);
+    assert.equal(photos.length, 2);
+    for (const rel of photos) assert.ok(fs.existsSync(path.resolve(APP_DIR, rel)), `Missing photo ${rel}`);
+    const meta = getExerciseEquipmentMeta(ex);
+    assert.ok(meta.machineSetup.length >= 10, `Missing machineSetup on ${ex.id}`);
+    assert.ok(meta.altMachine.length >= 5, `Missing altMachine on ${ex.id}`);
+    if (ex.bwRatio > 0) {
+      const sug = computeSuggestedGymLoad(ex, { weightKg: 70, levelId: 'intermediate_10k', sex: 'male' });
+      assert.ok(sug.weightKg >= 2, `Expected weighted load for ${ex.id}`);
+    }
+  }
+
+  // 2) Diacritic-insensitive Vietnamese search & equipment filter
+  assert.ok(filterGymExercises(GYM_MACHINE_LIBRARY, { query: 'leg press' }).some((x) => x.id === 'mc_leg_press'));
+  assert.ok(filterGymExercises(GYM_MACHINE_LIBRARY, { query: 'cap', equipment: 'cable' }).length >= 8);
+  assert.ok(filterGymExercises(GYM_MACHINE_LIBRARY, { query: 'smith' }).length >= 2);
+  assert.ok(filterGymExercises(GYM_MACHINE_LIBRARY, { query: 'dui sau' }).some((x) => x.id === 'mc_seat_curl'));
+
+  // 3) 3-Track Hybrid Plans & volume aggregation including machine library exercises
+  assert.equal(RUNNING_MESOCYCLE_WEEKS.length, 4);
+  assert.equal(GYM_MACHINE_PLANS.length, 3);
+  for (const lv of RUNNING_LEVELS) {
+    const c = buildConcurrentWeeklyPlan(lv, 'health');
+    assert.ok(c.days.length >= 5 && c.days.some((d) => Boolean(d.gymSplitId)));
+  }
+  const vols = computeWeeklyMuscleVolume(
+    { setLogs: { mc_leg_press: [{ kg: 80, reps: 10, done: true }, { kg: 80, reps: 10, done: true }] } },
+    GYM_PPL_SPLITS,
+    GYM_MACHINE_LIBRARY
+  );
+  assert.ok(vols.find((v) => v.key === 'legs').sets >= 2);
+
+  // 4) Lazy-loaded, precached, zero extra image bloat & total app/ < 2.65 MB
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(swText.includes("'./gym-catalog.js'"), 'sw.js must precache ./gym-catalog.js');
+  assert.ok(appJs.includes("import('./gym-catalog.js')"), 'app.js must lazy-load gym-catalog.js');
+  assert.ok(!/from\s+['"]\.\/gym-catalog\.js['"]/.test(appJs), 'app.js must NOT statically import gym-catalog.js');
+  assert.equal(fs.readdirSync(path.join(APP_DIR, 'assets', 'gym')).filter((f) => f.endsWith('.jpg')).length, 50);
+  assert.ok(html.includes('id="gym-equip-filter"') && html.includes('id="inp-gym-search"'));
+  assert.ok(html.includes('id="plan-track-bar"') && html.includes('id="plan-sub-bar"'));
+  assert.ok(html.includes('loading="lazy" decoding="async"'));
+  assert.ok(html.includes('34 công trình Google Scholar DOI'));
+
+  const calcDirSize = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((sum, ent) => {
+    const p = path.join(d, ent.name);
+    return sum + (ent.isDirectory() ? calcDirSize(p) : fs.statSync(p).size);
+  }, 0);
+  const appBytes = calcDirSize(APP_DIR);
+  assert.ok(appBytes < 2_650_000, `Expected app/ < 2.65 MB, got ${appBytes} B`);
+
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV42 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV42, [], `Missing DOM IDs after v42: ${missingV42.join(', ')}`);
 });

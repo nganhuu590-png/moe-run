@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (45 checks)
+      - name: Run unit tests (46 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,26 +88,26 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v41-android.apk"
-          ls -lh MoeRun-v41-android.apk
+          cp "$APK_SRC" "MoeRun-v42-android.apk"
+          ls -lh MoeRun-v42-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v41-android-apk
-          path: MoeRun-v41-android.apk
+          name: MoeRun-v42-android-apk
+          path: MoeRun-v42-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v41)"
+          name: "Moe Run Android APK (Latest Offline v42)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
-            - **Gỡ sạch 5 xung đột & nhẹ hơn ~43% (`v41`)**: sửa lỗi thiếu `speakVi()` khi nhắc rẽ/phân đoạn, giữ nguyên tuyến dẫn đường khi bấm Bắt đầu, tự dọn overlay/phân đoạn khi đổi thành phố hoặc bật Máy chạy, đồng bộ khóa đăng nhập Google, nén 50 ảnh Gym còn ~1.2 MB & thu gọn thanh công cụ chạy
-            - **Strava Offline Segments `v40`** + **Phát lại 60fps `v40`** + **Mượt 60–120fps `v39`**
-            - **Tự vẽ cung bám phố A\* & dẫn đường giọng nói `v38`** + **Phòng Kiểm Chứng Trực Quan `v37`**
+            - **Kho Máy Gym 48 bài & Giáo án 3 nhánh (`v42`, tải lười siêu nhẹ)**: 6 nhóm thiết bị (Máy khối, Cáp, Smith, Tạ đòn, Tạ đơn, Xà/Thân), hướng dẫn chỉnh máy + máy thay thế, lọc & tìm kiếm tiếng Việt tức thì, 3 nhánh Giáo án (Chạy 4 tuần · Chạy+Gym · Gym theo máy 3/4/5 buổi) — **0 KB ảnh thêm**
+            - **34 công trình Google Scholar DOI**: bổ sung Haugen (2023), Maeo (2021 & 2023), Llanos-Lagos (2024)
+            - **Gỡ 5 xung đột & nén nhẹ (`v41`)** + **Strava Segments & Replay 60fps (`v40`)** + **Mượt 60–120fps (`v39`)**
             - **GNSS 1Hz thật + HMM Top-4 A\* + bộ đệm đĩa `gps_fix_buffer.jsonl` (14.400 điểm ~4 giờ)**
-          files: MoeRun-v41-android.apk
+          files: MoeRun-v42-android.apk
           make_latest: true

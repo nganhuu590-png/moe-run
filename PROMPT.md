@@ -1,19 +1,18 @@
-# Moe Run v41 — Gỡ sạch xung đột & Tối ưu dung lượng nhẹ
+# Moe Run v42 — Kho Máy Gym 48 Bài & Giáo Án Kết Hợp (Siêu Nhẹ, Mở Nhanh)
 
 ## Yêu cầu người dùng
-> `[Zalo-Gọn ≤4 ý, chính xác, không lặp code/log dài] Tui muốn phần mềm không có xung đột và nhẹ cài nào giữ giữ nào không cần bỏ`
+> giáo án ,và gym thêm vào lên google tìm hiểu gm thêm đủ bài vào do nhiều loại máy mà nâng cấp ưu tiên phải nhẹ dễ mở
 
-## Mục tiêu kỹ thuật v41
-1. **Diệt sạch 5 lỗi/xung đột runtime thực tế:**
-   - Định nghĩa hàm `speakVi(text, { cancel = true } = {})` (chống `ReferenceError` khi nhắc phân đoạn & dẫn đường rẽ trái/phải), gộp 3 đoạn `speechSynthesis` trùng lặp (`announceSplit`, `announceGoalMilestone`, `announceIntervalPhase`).
-   - Sửa `map.clearOverlays({ keepPlanned = false } = {})` và `startRunImmediate()` để không xóa mất tuyến dẫn đường (`activeNavRoute`) khi bấm Bắt đầu chạy; tự tắt `routePlanMode`, dừng replay & ẩn `reviewBanner`/`btnReplayRoute`.
-   - Sửa `loadOfflineCity()` khi đổi thành phố lúc `idle`: xóa tuyến dẫn đường/overlay cũ, đặt lại `liveSegmentState = null`, ẩn banner phân đoạn/replay và vẽ lại danh sách phân đoạn (`renderSegmentsCard()`).
-   - Loại trừ xung đột chế độ: bật Máy chạy (`btnTreadmill`) thì xóa dẫn đường/phân đoạn/replay; bấm vẽ kiểm chứng (`btnDrawProofMap`), so sánh (`btnCmpMap`), hoặc xem phân đoạn thì dừng replay & dọn `activeReviewRun`.
-   - Đồng bộ đăng nhập Google (`v29`): giữ `el.accLocalForm.hidden = true` cố định trong `openAccountDialog()`.
-2. **Giảm ~50% dung lượng gói web/APK (`~4.38 MB` → `~2.1–2.3 MB`):**
-   - Nén 50 ảnh Gym (`app/assets/gym/*.jpg`) từ `850×567` (~3.11 MB) xuống `480×320` sắc nét cho màn hình điện thoại (giữ định dạng JPEG hợp lệ `0xFF 0xD8`, mỗi ảnh `> 5000 B`).
-   - Xóa CSS chết `.acc-local-form*` và `.gym-canvas*` trong `app/styles.css`.
-3. **Tinh gọn thanh công cụ màn hình Chạy (`#run-tools-bar`):**
-   - Giữ nổi các nút cốt lõi: `📍 Bật GPS`, `🧭 Vẽ cung`, `🔬 Kiểm chứng`, `⚙️ Thêm`, `+1 bước` (khi bật máy chạy), `SOS`.
-   - Thu gọn công cụ phụ (`#sel-preset-route`, `#btn-treadmill`, `#btn-ble-hr`) vào `#run-extra-tools` (`hidden` mặc định, bật/tắt bằng `⚙️ Thêm`).
-4. **Nâng phiên bản đồng bộ `v41`:** `sw.js`, `index.html`, `admin.html`, Android `versionCode = 41` / `versionName = "41.0"`, workflow `45 checks`, thêm kiểm thử `v41`, đóng gói `moe-run-app.zip`, triển khai Firebase Hosting (`https://nganmoerun.web.app`), cập nhật `HANDOFF.md` & `REPORT.md`, commit/push `main`, kiểm tra live & báo Zalo.
+## Mục tiêu kỹ thuật v42
+1. **Kho Máy Gym 48 bài đầy đủ thiết bị (`app/gym-catalog.js`, tải lười `import()`):**
+   - Bao phủ **6 nhóm thiết bị**: `Máy khối`, `Máy cáp`, `Máy Smith`, `Tạ đòn`, `Tạ đơn`, `Xà/Thân`.
+   - Đủ 6 nhóm cơ: Ngực (8), Lưng & Xô (8), Vai (6), Tay trước/sau (7), Chân/Mông/Bắp chân (13), Bụng & Lưng dưới (6).
+   - Mỗi bài đều ghi rõ **hướng dẫn chỉnh máy (`machineSetup`)**, **máy thay thế khi đông (`altMachine`)**, nhịp độ, số hiệp/lần, gợi ý tạ theo cân nặng & tái sử dụng trọn 50 ảnh người thật hiện có (**0 KB ảnh thêm**).
+   - Bộ lọc nhanh theo **nhóm cơ + loại máy + ô tìm kiếm tiếng Việt không dấu/có dấu tức thì**.
+2. **Giáo án nâng cấp 3 nhánh (`#plan-track-bar`):**
+   - **`🏃 Chạy (6 cấp)`**: kèm **chu kỳ tăng tải 4 tuần** (Xây nền 85% → Tăng tải 95% → Đỉnh tải 105% → Giảm tải Deload -25%).
+   - **`🏋️ Chạy + Gym`**: lịch tập kết hợp (Concurrent Training) tách buổi Chân nặng khỏi ngày chạy nhanh/dài ≥24–48h, có nút **`Mở Gym →`** nhảy thẳng sang bài tập.
+   - **`⚙️ Gym theo máy`**: 3 lịch thân thiện phòng máy (**Toàn thân 3 buổi**, **Trên/Dưới 4 buổi**, **Đẩy/Kéo/Chân 5 buổi**) kèm nút **`Mở máy →`**.
+3. **4 công trình khoa học Google Scholar mới (`34` tổng cộng):** Haugen et al. (2023), Maeo et al. (2021), Maeo et al. (2023), Llanos-Lagos et al. (2024).
+4. **Siêu nhẹ & mở nhanh:** Module `gym-catalog.js` (~25 KB) chỉ tải khi mở tab Gym hoặc Giáo án (`import()` động, tab Chạy tốn 0 ms phân tích); ảnh Gym `loading="lazy" decoding="async"`; danh sách dài áp dụng `content-visibility: auto`.
+5. **Đồng bộ `v42`:** `sw.js`, `index.html`, `admin.html`, Android `versionCode = 42` / `versionName = "42.0"`, workflow `46 checks`, kiểm thử `46/46`, `moe-run-app.zip`, Firebase Hosting (`https://nganmoerun.web.app`), `HANDOFF.md` & `REPORT.md`, commit/push `main`, xác minh live & báo Zalo.
