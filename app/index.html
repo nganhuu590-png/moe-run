@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=40">
+  <link rel="stylesheet" href="./styles.css?v=41">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v40</span>
+            <span id="version-badge" class="badge badge-volt">v41</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -113,17 +113,20 @@
           <button type="button" class="chip-btn" data-demo-route="le_duan" data-city="bmt" hidden>Lê Duẩn</button>
         </div>
 
-        <div id="run-tools-bar" class="run-tools-bar" aria-label="Tiện ích chạy bộ nâng cao">
+        <div id="run-tools-bar" class="run-tools-bar" aria-label="Tiện ích chạy bộ cốt lõi">
+          <button id="btn-enable-gps" class="chip-btn active" type="button" title="Bật và xin quyền định vị GPS vệ tinh">📍 Bật GPS</button>
+          <button id="btn-route-plan" class="chip-btn" type="button" aria-pressed="false" title="Chạm bản đồ tự vẽ cung chạy bám phố thực A* &amp; dẫn đường giọng nói">🧭 Vẽ cung</button>
+          <button id="btn-open-proof" class="chip-btn" type="button" title="Tự chạy kiểm chứng GPS, A* &amp; công thức khoa học 100% offline">🔬 Kiểm chứng</button>
+          <button id="btn-more-tools" class="chip-btn" type="button" aria-expanded="false" aria-controls="run-extra-tools" title="Mở thêm cung gợi ý, máy chạy trong nhà và cảm biến nhịp tim">⚙️ Thêm</button>
+          <button id="btn-treadmill-step" class="chip-btn active" type="button" hidden title="Chạm mô phỏng 1 bước chân trên máy chạy">+1 bước</button>
+          <button id="btn-sos" class="chip-btn danger" type="button" title="Gửi tin nhắn SMS khẩn cấp kèm tọa độ GPS offline">SOS</button>
+        </div>
+        <div id="run-extra-tools" class="run-tools-bar run-extra-tools" hidden aria-label="Tiện ích chạy bộ bổ sung">
           <select id="sel-preset-route" class="tool-select" aria-label="Chọn cung đường gợi ý offline">
             <option value="">Cung gợi ý: Tắt</option>
           </select>
-          <button id="btn-enable-gps" class="chip-btn active" type="button" title="Bật và xin quyền định vị GPS vệ tinh">📍 Bật GPS</button>
           <button id="btn-treadmill" class="chip-btn" type="button" aria-pressed="false" title="Đo bước chân trong nhà không cần GPS">Máy chạy</button>
-          <button id="btn-treadmill-step" class="chip-btn active" type="button" hidden title="Chạm mô phỏng 1 bước chân trên máy chạy">+1 bước</button>
           <button id="btn-ble-hr" class="chip-btn" type="button" aria-pressed="false" title="Kết nối vòng/dây đeo nhịp tim Bluetooth LE (HR)">❤️ HR</button>
-          <button id="btn-route-plan" class="chip-btn" type="button" aria-pressed="false" title="Chạm bản đồ tự vẽ cung chạy bám phố thực A* &amp; dẫn đường giọng nói">🧭 Vẽ cung</button>
-          <button id="btn-open-proof" class="chip-btn" type="button" title="Tự chạy kiểm chứng GPS, A* &amp; công thức khoa học 100% offline">🔬 Kiểm chứng</button>
-          <button id="btn-sos" class="chip-btn danger" type="button" title="Gửi tin nhắn SMS khẩn cấp kèm tọa độ GPS offline">SOS</button>
         </div>
         <div id="ble-hr-status" class="mini-help-note hr-live-note" hidden></div>
 
@@ -746,13 +749,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v40-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v41-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v40</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v41</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -1016,6 +1019,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=40"></script>
+  <script type="module" src="./app.js?v=41"></script>
 </body>
 </html>

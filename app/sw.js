@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moe-run-offline-v40';
+const CACHE_NAME = 'moe-run-offline-v41';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

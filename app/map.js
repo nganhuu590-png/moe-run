@@ -467,12 +467,12 @@ export class OfflineVectorMap {
     this.requestRender();
   }
 
-  clearOverlays() {
+  clearOverlays({ keepPlanned = false } = {}) {
     this.reviewRoute = null;
     this.compareRoutes = null;
     this.lifetimeRoutes = null;
     this.proofOverlay = null;
-    this.plannedRoute = null;
+    if (!keepPlanned) this.plannedRoute = null;
     this._replay = null;
     this.requestRender();
   }

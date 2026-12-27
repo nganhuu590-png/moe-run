@@ -1605,23 +1605,6 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   font-size: 12.5px;
 }
 
-.acc-local-form {
-  margin-bottom: 10px;
-  padding: 8px;
-  border-radius: 9px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-
-.acc-local-form .inline-form-row {
-  flex-wrap: wrap;
-}
-
-#inp-acc-name, #inp-acc-email {
-  flex: 1 1 110px;
-  min-width: 0;
-}
-
 .lb-head {
   display: flex;
   align-items: center;
@@ -1894,21 +1877,6 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   border: 1px solid var(--border);
   background: #0b0e14;
   flex-shrink: 0;
-}
-
-.gym-canvas {
-  display: block;
-  width: 100%;
-  height: 225px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: #080a0f;
-  cursor: grab;
-  touch-action: none;
-}
-
-.gym-canvas:active {
-  cursor: grabbing;
 }
 
 .gym-muscle-panel {
@@ -2605,6 +2573,13 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+
+.run-extra-tools {
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
 }
 
 .tool-select {
@@ -3732,7 +3707,6 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
     overflow-y: auto;
   }
 
-  .gym-canvas,
   .gym-photo-stage {
     height: 320px;
   }

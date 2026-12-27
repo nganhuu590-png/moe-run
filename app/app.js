@@ -202,6 +202,8 @@ const el = {
   demoRouteBar: $('demo-route-bar'),
   selPresetRoute: $('sel-preset-route'),
   btnEnableGps: $('btn-enable-gps'),
+  btnMoreTools: $('btn-more-tools'),
+  runExtraTools: $('run-extra-tools'),
   btnTreadmill: $('btn-treadmill'),
   btnTreadmillStep: $('btn-treadmill-step'),
   btnBleHr: $('btn-ble-hr'),
@@ -592,6 +594,10 @@ function renderSegmentsCard(runs = loadHistory()) {
     btnShow.className = 'chip-btn';
     btnShow.textContent = 'Xem';
     btnShow.addEventListener('click', async () => {
+      map.stopReplay();
+      activeReviewRun = null;
+      if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
+      if (el.reviewBanner) el.reviewBanner.hidden = true;
       const router = activeRouter && activeRouter.ready ? activeRouter : await ensureRouterForCity(cityMeta.id).catch(() => null);
       const snapped = buildPlannedStreetRoute([s.start, s.end], router, profile);
       activeNavRoute = snapped;
@@ -959,6 +965,9 @@ el.proofTabFormulas?.addEventListener('click', () => switchProofTab('formulas'))
 el.btnRunProof?.addEventListener('click', () => { hapticTap(10); runAndRenderProofSuite(); });
 el.btnDrawProofMap?.addEventListener('click', () => {
   if (!lastProofResult?.mapProof) return;
+  map.stopReplay();
+  activeReviewRun = null;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
   const mp = lastProofResult.mapProof;
   map.setProofOverlay(mp);
   el.reviewBannerText.textContent = `🧪 Chứng minh A*: ${mp.chordM}m thẳng (đỏ) → ${mp.roadM}m đường thực (xanh, +${mp.deltaPct}%)`;
@@ -974,6 +983,9 @@ el.btnCmpMap?.addEventListener('click', () => {
   const a = runs.find((r) => r.id === el.selCmpA?.value);
   const b = runs.find((r) => r.id === el.selCmpB?.value);
   if (!a || !b) return;
+  map.stopReplay();
+  activeReviewRun = null;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
   map.setCompareRoutes(a, b);
   el.reviewBannerText.textContent = `So sánh: A (${formatDistance(a.distanceM)} km, đỏ) vs B (${formatDistance(b.distanceM)} km, xanh)`;
   el.reviewBanner.hidden = false;
@@ -1225,6 +1237,29 @@ function applyMetronomeUi() {
   el.btnMetronome.title = metronomeBpm > 0 ? `Nhịp bước chân: ${metronomeBpm} SPM` : 'Bật nhịp bước chân (SPM)';
 }
 
+let lastSpokenText = '';
+let lastSpokenAtMs = 0;
+
+function speakVi(text, { cancel = true } = {}) {
+  if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  const msg = String(text).trim();
+  if (!msg) return false;
+  const now = Date.now();
+  if (msg === lastSpokenText && now - lastSpokenAtMs < 2000) return false;
+  lastSpokenText = msg;
+  lastSpokenAtMs = now;
+  try {
+    const utter = new SpeechSynthesisUtterance(msg);
+    utter.lang = 'vi-VN';
+    utter.rate = 1.04;
+    if (cancel) window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function announceSplit(split) {
   if (!split) return;
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -1247,19 +1282,7 @@ function announceSplit(split) {
   } catch {
     // Ignore audio context restriction
   }
-  try {
-    if ('speechSynthesis' in window) {
-      const utter = new SpeechSynthesisUtterance(
-        `Đã hoàn thành ki lô mét số ${split.km}, tốc độ ${split.speedKmh} ki lô mét mỗi giờ`
-      );
-      utter.lang = 'vi-VN';
-      utter.rate = 1.05;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utter);
-    }
-  } catch {
-    // Ignore speech synthesis unsupported
-  }
+  speakVi(`Đã hoàn thành ki lô mét số ${split.km}, tốc độ ${split.speedKmh} ki lô mét mỗi giờ`);
 }
 
 function announceGoalMilestone(ev) {
@@ -1286,17 +1309,10 @@ function announceGoalMilestone(ev) {
       osc.stop(ctx.currentTime + (isDone ? 0.28 : 0.16));
     }
   } catch { /* ignore */ }
-  try {
-    if ('speechSynthesis' in window) {
-      const msg = isDone
-        ? `Chúc mừng, bạn đã hoàn thành mục tiêu ${ev.goal.label}`
-        : `Bạn đã hoàn thành một nửa mục tiêu ${ev.goal.label}`;
-      const utter = new SpeechSynthesisUtterance(msg);
-      utter.lang = 'vi-VN';
-      utter.rate = 1.05;
-      window.speechSynthesis.speak(utter);
-    }
-  } catch { /* ignore */ }
+  const msg = isDone
+    ? `Chúc mừng, bạn đã hoàn thành mục tiêu ${ev.goal.label}`
+    : `Bạn đã hoàn thành một nửa mục tiêu ${ev.goal.label}`;
+  speakVi(msg, { cancel: false });
 }
 
 function announceIntervalPhase(ev) {
@@ -1328,15 +1344,7 @@ function announceIntervalPhase(ev) {
       osc.stop(ctx.currentTime + (isDone ? 0.28 : 0.16));
     }
   } catch { /* ignore */ }
-  try {
-    if ('speechSynthesis' in window) {
-      const utter = new SpeechSynthesisUtterance(msgText);
-      utter.lang = 'vi-VN';
-      utter.rate = 1.05;
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utter);
-    }
-  } catch { /* ignore */ }
+  speakVi(msgText);
 }
 
 function applyGoalSetupUi() {
@@ -2835,10 +2843,10 @@ async function openAccountDialog() {
     el.accLocalForm.hidden = true;
   } else {
     el.accStatusBox.className = 'callout';
-    el.accStatusBox.textContent = 'Chưa đăng nhập. Dữ liệu vẫn lưu an toàn trên máy và tự đồng bộ khi có mạng.';
+    el.accStatusBox.textContent = 'Chưa đăng nhập. Vui lòng đăng nhập bằng tài khoản Google để đồng bộ dữ liệu.';
     el.btnSyncNow.hidden = true;
     el.btnSignOut.hidden = true;
-    el.accLocalForm.hidden = false;
+    if (el.accLocalForm) el.accLocalForm.hidden = true;
   }
 
   const localEntry = {
@@ -3544,10 +3552,22 @@ if (el.btnAndroidBattery) {
   });
 }
 
+el.btnMoreTools?.addEventListener('click', () => {
+  if (!el.runExtraTools) return;
+  const nextOpen = el.runExtraTools.hidden;
+  el.runExtraTools.hidden = !nextOpen;
+  el.btnMoreTools.classList.toggle('active', nextOpen);
+  el.btnMoreTools.setAttribute('aria-expanded', String(nextOpen));
+});
+
 el.btnTreadmill?.addEventListener('click', async () => {
   const next = !tracker.treadmillMode;
   tracker.setTreadmillMode(next);
   if (next) {
+    clearPlannedAndNav();
+    liveSegmentState = null;
+    if (el.segmentLiveBar) el.segmentLiveBar.hidden = true;
+    map.stopReplay();
     const ok = await treadmillPedometer.start();
     el.statusNote.textContent = ok
       ? 'Máy chạy: đã bật cảm biến bước chân (bấm BẮT ĐẦU)'
@@ -3739,8 +3759,13 @@ function playCountdownBeep(freq = 720, dur = 0.12) {
 
 function startRunImmediate() {
   cancelCountdown();
+  routePlanMode = false;
+  updateRoutePlanUi();
+  map.stopReplay();
+  activeReviewRun = null;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
   el.reviewBanner.hidden = true;
-  map.clearOverlays();
+  map.clearOverlays({ keepPlanned: Boolean(activeNavRoute) });
   if (keepAliveEnabled) keepAlive.start();
   tracker.start();
   if (tracker.demoMode || tracker.lastPosition) {
@@ -4483,6 +4508,15 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
     }
   }
   if (tracker.state === 'idle') {
+    if (userInitiated) {
+      clearPlannedAndNav();
+      liveSegmentState = null;
+      activeReviewRun = null;
+      if (el.segmentLiveBar) el.segmentLiveBar.hidden = true;
+      if (el.reviewBanner) el.reviewBanner.hidden = true;
+      if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
+      map.clearOverlays();
+    }
     const firstCityRoute = Object.values(DEMO_ROUTES).find((r) => r.city === meta.id);
     if (firstCityRoute && DEMO_ROUTES[tracker.demoRouteKey]?.city !== meta.id) {
       tracker.setDemoRoute(firstCityRoute.id);
@@ -4501,6 +4535,7 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
     }
     const data = await fetchOfflineCityData(meta);
     map.loadData(data, meta);
+    renderSegmentsCard();
     const cachedRouter = cityRouterCache.get(meta.id);
     if (cachedRouter && cachedRouter.ready) {
       activeRouter = cachedRouter;

@@ -360,7 +360,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v40'), 'Expected SW cache moe-run-offline-v40');
+  assert.ok(swText.includes('moe-run-offline-v41'), 'Expected SW cache moe-run-offline-v41');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1185,7 +1185,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v40'), 'Expected v40 badge in index.html');
+  assert.ok(html.includes('v41'), 'Expected v41 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1428,7 +1428,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 40'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 41'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2132,7 +2132,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "40.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "41.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2323,7 +2323,7 @@ test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT)
   assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
-  assert.ok(html.includes('MoeRun-v40-android.apk'));
+  assert.ok(html.includes('MoeRun-v41-android.apk'));
   assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
   assert.ok(html.includes('30 công trình Google Scholar DOI'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
@@ -2471,4 +2471,49 @@ test('v40 Strava Offline Segments (10 NT & BMT segments), Live Sprint Detection 
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV40 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV40, [], `Missing DOM IDs after v40: ${missingV40.join(', ')}`);
+});
+
+test('v41 Conflict-free audit, lightweight optimized Gym assets (< 2 MB), speakVi fix & clean run toolbar', () => {
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const mapJs = fs.readFileSync(path.join(APP_DIR, 'map.js'), 'utf8');
+  const stylesCss = fs.readFileSync(path.join(APP_DIR, 'styles.css'), 'utf8');
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(APP_DIR, 'admin.html'), 'utf8');
+
+  // 1) speakVi defined & no ReferenceError, duplicate blocks collapsed
+  assert.ok(appJs.includes('function speakVi('), 'Expected speakVi helper in app.js');
+  assert.equal((appJs.match(/new SpeechSynthesisUtterance\(/g) || []).length, 1, 'Expected single speechSynthesis wrapper');
+
+  // 2) Google-only account gate consistency (accLocalForm stays hidden)
+  assert.ok(!appJs.includes('accLocalForm.hidden = false'), 'accLocalForm must stay hidden for Google-only gate');
+
+  // 3) Nav overlay preserved on run start & cleared on city switch / treadmill
+  assert.ok(mapJs.includes('clearOverlays({ keepPlanned = false } = {})'), 'map.clearOverlays must support keepPlanned');
+  assert.ok(appJs.includes('clearOverlays({ keepPlanned: Boolean(activeNavRoute) })'), 'startRunImmediate must keep activeNavRoute');
+  assert.ok(appJs.includes('btnMoreTools') && appJs.includes('runExtraTools'), 'Expected collapsed extra tools toggle');
+  assert.ok(html.includes('id="btn-more-tools"') && html.includes('id="run-extra-tools" class="run-tools-bar run-extra-tools" hidden'));
+  assert.ok(adminHtml.includes('?v=41') && adminHtml.includes('v41'));
+
+  // 4) Dead CSS rules removed
+  assert.ok(!stylesCss.includes('.gym-canvas'), 'Dead .gym-canvas CSS must be removed');
+  assert.ok(!stylesCss.includes('.acc-local-form'), 'Dead .acc-local-form CSS must be removed');
+
+  // 5) 50 Gym JPEGs compressed & valid (JPEG header 0xFF 0xD8, > 5 KB each, total < 2.1 MB)
+  const gymDir = path.join(APP_DIR, 'assets', 'gym');
+  const jpgs = fs.readdirSync(gymDir).filter((f) => f.endsWith('.jpg'));
+  assert.equal(jpgs.length, 50);
+  let gymBytes = 0;
+  for (const name of jpgs) {
+    const buf = fs.readFileSync(path.join(gymDir, name));
+    assert.equal(buf[0], 0xFF, `${name} invalid JPEG header byte 0`);
+    assert.equal(buf[1], 0xD8, `${name} invalid JPEG header byte 1`);
+    assert.ok(buf.length > 5000, `${name} too small (${buf.length} B)`);
+    gymBytes += buf.length;
+  }
+  assert.ok(gymBytes < 2_100_000, `Expected Gym assets < 2.1 MB, got ${gymBytes} B`);
+
+  // 6) 100% DOM ID integrity
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV41 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV41, [], `Missing DOM IDs after v41: ${missingV41.join(', ')}`);
 });
