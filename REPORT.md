@@ -1,18 +1,19 @@
-# BÁO CÁO — Moe Run `v30` (Sửa Lỗi "Phê Duyệt Rồi Mà Không Vào Được")
+# BÁO CÁO — Moe Run `v31` (Kiểm Toán Toàn Dự Án & Gia Cố GPS Offline)
 
 ## 1. Link chính thức
-- **App Web/PWA:** **`https://nganmoerun.web.app`** (`v30`, cache `moe-run-offline-v30`)
-- **Trang Web Admin:** **`https://nganmoerun.web.app/admin.html`** (Admin: `nganmoe2k3@gmail.com`)
+- **App Web/PWA:** **`https://nganmoerun.web.app`** (`v31`, cache `moe-run-offline-v31`)
+- **Trang Web Admin:** **`https://nganmoerun.web.app/admin.html`**
 - **Tải App Android `.apk`:** **`https://github.com/nganhuu590-png/moe-run/releases/latest`**
 
-## 2. Các nguyên nhân gốc đã xử lý triệt để
-- **Whitelist Gmail không mở khóa người đã `pending`:** `verifyOrRequestAccess()` giờ tự đối chiếu `/invites/{email}` khi tài khoản đang `pending` (chặn tuyệt đối từ `kicked`) và nâng lên `approved`; đồng thời `/admin.html` khi bấm `+ Duyệt trước` tự duyệt ngay tài khoản trùng Gmail.
-- **Token Google hết hạn / chưa khôi phục kịp (`not_ready` / `401`):** Thêm `ensureFreshIdToken()`, `auth.authStateReady()`, tăng timeout khôi phục phiên 3s → 8s, tự retry `401`, và nút `↻ Kiểm tra phê duyệt` ép làm mới token.
-- **Cache HTTP trên Firestore `GET`:** Thêm `cache: 'no-store'` cho `/access`, `/invites`, `/users`.
-- **Thêm lại Gmail trong `/invites` bị 403:** Cập nhật `firestore.rules` chỉ khóa `email` bất biến trên `/invites/{emailKey}`.
-- **Phòng vệ giao diện:** Lọc `photoURL` chỉ giữ `http(s)://`, xử lý rõ `not_ready` trên `#auth-gate-overlay`, giảm chu kỳ kiểm tra khi chờ duyệt từ 15s xuống 6s, gọi `map.resize()` sau khi mở khóa.
+## 2. Xung đột / lỗ hổng thực tế đã phát hiện & sửa sạch
+- **Mất 10–30m đầu tiên khi bấm `BẮT ĐẦU`:** Đã sửa `start()` giữ lại khóa GPS ấm (≤15s, sai số ≤50m) để ghi ngay từ mét 0.
+- **Thiếu dữ liệu khi khôi phục buổi chạy dở:** Đã bổ sung `ele`, `treadmillMode`, `stepCount`, `lastSlopeGradePct` vào `serializeState()` / `restoreState()`.
+- **Nguy cơ bị khóa/ngắt buổi chạy khi mạng chập chờn (lie-fi):** `verifyOrRequestAccess()` giữ quyền `approved` cached trước lỗi HTTP tạm thời (`401`/`403` proxy/`408`/`429`/`5xx`); `maybeRecheckAccessOnline()` tạm hoãn khi đang chạy; `applyAuthGateUi()` không dừng buổi chạy vì lỗi mạng tạm.
+- **Fallback đóng hộp thoại `#dlg-sos`:** Đã thêm vào polyfill `closedBy`.
+- **Workflow GitHub cũ luôn fail:** Đã xóa `.github/workflows/deploy-pages.yml`.
+- **Hướng dẫn Google Sign-In trên WebView Android:** Bổ sung thông báo rõ nếu WebView bị Google chặn.
 
 ## 3. Kiểm chứng
-- `node --check` sạch 100% toàn bộ `app/*.js`.
-- `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs`: **`34/34 pass`**.
-- **`0 node_modules`**.
+- `node --check` sạch 100% · `node --test`: **`35/35 pass`** (gồm mô phỏng chạy 1.2 km thuần offline chỉ bật GPS).
+- `NODE_MODULES=0`, `DUPLICATE_IDS=NONE` (`index.html` & `admin.html`), `0` broken imports.
+- Gói nén: `D:\appchaybo\moe-run-app.zip` (72 file, chuẩn POSIX `/`, `BACKSLASH_COUNT=0`).

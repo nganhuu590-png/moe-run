@@ -1,15 +1,15 @@
-# Moe Run v30 — Sửa lỗi "phê duyệt rồi mà không vào được"
+# Moe Run v31 — Kiểm Tra Toàn Diện GPS Offline & Dọn Xung Đột
 
-## Nguyên nhân gốc đã xử lý
-1. Bạn bè đã đăng nhập lần đầu (đã có `/access/{uid}` = `pending`) rồi Admin mới thêm Gmail vào **Duyệt trước** (`/invites/{email}`): trước đây client không kiểm tra lại `/invites/{email}` khi `/access` đã tồn tại, và `/admin.html` cũng không tự nâng cấp hồ sơ trùng Gmail.
-2. Token Google hết hạn / chưa khôi phục kịp (`not_ready` / `401`) khi bấm `↻ Kiểm tra phê duyệt` hoặc tải lại trang → bị rơi vào nhánh `signed_out`.
-3. Thiếu `cache: 'no-store'` trên các request `GET` Firestore.
-4. Thêm lại Gmail đã có trong `/invites` bị lỗi 403 do `createdAt` bị khóa bất biến.
-5. Cần lọc `photoURL` chỉ nhận `http(s)://` và gọi `map.resize()` sau khi mở khóa `#auth-gate-overlay`.
+## Kết quả rà soát & 6 lỗi/rủi ro đã sửa
+1. **Mất 10–30m đầu khi bấm BẮT ĐẦU (`tracker.js`):** Trước đây `start()` gọi `resetData()` xóa mất vị trí GPS đã bắt sẵn (`lastPosition`). Nay `start()` giữ lại khóa GPS ấm (≤15 giây, sai số ≤50m) để ghi ngay từ **mét 0**.
+2. **Thiếu trường khi khôi phục buổi chạy dở (`tracker.js`):** `serializeState()` / `restoreState()` nay giữ đầy đủ độ cao (`ele`), `treadmillMode`, `stepCount`, và `lastSlopeGradePct`.
+3. **Mạng chập chờn (lie-fi) giữa buổi chạy (`auth-sync.js` & `app.js`):**
+   - `verifyOrRequestAccess()` không bao giờ khóa nhầm người đã duyệt khi gặp lỗi tạm thời (`401`/`403` proxy/`408`/`429`/`5xx`); chỉ khóa khi nhận phản hồi thu hồi rõ ràng (`kicked`/`pending` hoặc `404` bị xóa).
+   - `maybeRecheckAccessOnline()` tạm hoãn kiểm tra quyền khi đang chạy (`tracker.state === 'running'`), và `applyAuthGateUi()` không hủy buổi chạy đang dở bởi lỗi mạng tạm thời.
+4. **Hộp thoại `#dlg-sos`:** Bổ sung vào danh sách polyfill bấm ngoài đóng hộp thoại.
+5. **Thông báo WebView Android cho Google Sign-In:** Giải thích rõ khi chạy trong WebView APK bị Google chặn popup.
+6. **Xóa workflow cũ lỗi:** Xóa `.github/workflows/deploy-pages.yml` (Firebase Hosting là host web duy nhất).
 
-## Thay đổi chính (`v30` / `moe-run-offline-v30`)
-- `firestore.rules`: cho phép tự nâng `pending` → `approved` qua `/invites/{email}` (chặn tuyệt đối từ `kicked`), và cho phép Admin cập nhật lại `/invites/{emailKey}` (chỉ khóa `email` bất biến).
-- `app/auth-sync.js`: thêm `ensureFreshIdToken()`, `cache: 'no-store'`, retry khi `401`, tự nâng `pending` → `approved` khi có `/invites`, lọc `photoURL`.
-- `app/admin.js`: thêm Gmail vào duyệt trước sẽ tự động duyệt luôn tài khoản trùng Gmail đang `pending`/`kicked`.
-- `app/app.js`: xử lý rõ trạng thái `not_ready`, poll 6s khi `pending`, gọi `ensureFreshIdToken(..., { forceRefresh: true })` khi bấm `↻ Kiểm tra phê duyệt`, gọi `map.resize()` sau khi mở khóa.
-- Bump `v30` trên Web, SW, Android APK (`versionCode = 30`) và GitHub Actions (`34` tests).
+## Kiểm chứng (`v31` / `moe-run-offline-v31`)
+- `node --check` sạch, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` đạt **`35/35 pass`**.
+- `0 node_modules`, deploy Firebase Hosting `v31`, build APK **`MoeRun-v31-android.apk`** trên GitHub Actions, kiểm chứng trình duyệt & báo cáo Zalo.

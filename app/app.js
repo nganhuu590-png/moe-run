@@ -3164,6 +3164,12 @@ function applyAuthGateUi(nextState = {}) {
   }
 
   // Not approved -> hard-lock app shell & stop any active session
+  // Never kill an active run for transient offline/network errors when user holds a cached approved pass.
+  const isTransientLock = accessState.status === 'error' || accessState.status === 'not_ready';
+  if (isTransientLock && tracker.state !== 'idle' && loadCachedAccess()?.status === 'approved') {
+    accessState = { ...accessState, status: 'approved', offline: true };
+    return;
+  }
   if (tracker.state !== 'idle') {
     keepAlive.stop();
     tracker.stop();
@@ -3269,6 +3275,7 @@ async function enforceAccessGate({ silent = false } = {}) {
 }
 
 function maybeRecheckAccessOnline() {
+  if (tracker.state === 'running') return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (Date.now() - lastOnlineCheckMs < 60_000) return;
   enforceAccessGate({ silent: true });
@@ -3289,7 +3296,11 @@ el.btnGateGoogle?.addEventListener('click', async () => {
       triggerAutoSync({ silent: true });
     }
   } catch (err) {
-    applyAuthGateUi({ status: 'signed_out', error: err?.message || 'Không thể đăng nhập Google.' });
+    const rawMsg = err?.message || 'Không thể đăng nhập Google.';
+    const msg = hasNativeAndroidGps()
+      ? `${rawMsg} (Lưu ý: Google có thể chặn đăng nhập bên trong WebView APK — hãy mở nganmoerun.web.app bằng Chrome/Safari nếu gặp lỗi.)`
+      : rawMsg;
+    applyAuthGateUi({ status: 'signed_out', error: msg });
   }
 });
 
@@ -3329,7 +3340,8 @@ window.addEventListener('offline', () => {
 });
 
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding]) {
+  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos]) {
+    if (!dlg) continue;
     dlg.addEventListener('click', (e) => {
       if (e.target !== dlg) return;
       const rect = dlg.getBoundingClientRect();

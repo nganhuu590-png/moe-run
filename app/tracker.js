@@ -991,6 +991,9 @@ export class RunTracker {
 
   start() {
     if (this.state !== 'idle') return;
+    const prevPos = this.lastPosition;
+    const prevAcc = this.gpsAccuracy;
+    const prevRawMono = this.lastRawGpsMono;
     this.resetData();
     this.state = 'running';
     this.startedAtWall = this.wallClockFn();
@@ -1012,6 +1015,19 @@ export class RunTracker {
       this.ingestSample({ lat: first[0], lng: first[1], accuracy: 4, speed: 0, ts });
       this.startDemoLoop();
     } else if (!this.treadmillMode) {
+      // Seed meter 0 from a fresh warm GPS lock so the first 10-30m are never dropped
+      const isFreshWarmLock =
+        prevPos &&
+        Number.isFinite(prevPos.lat) &&
+        Number.isFinite(prevPos.lng) &&
+        (this.startedAtWall - (prevPos.ts || 0)) <= 15_000 &&
+        (prevPos.accuracy ?? 999) <= this.gpsOpts.maxAccuracyM;
+      if (isFreshWarmLock) {
+        this.lastPosition = prevPos;
+        this.gpsAccuracy = prevAcc;
+        this.lastRawGpsMono = prevRawMono;
+        this.ingestSample({ ...prevPos, ts: this.startedAtWall });
+      }
       this.startPassiveWatch();
     }
 
@@ -1096,6 +1112,7 @@ export class RunTracker {
         ts: p.ts,
         acc: p.acc || 0,
         speed: Math.round((p.speed || 0) * 100) / 100,
+        ele: Number.isFinite(p.ele) ? Math.round(p.ele * 10) / 10 : null,
         cumDist: Math.round((p.cumDist || 0) * 10) / 10,
       })),
     };
@@ -1105,6 +1122,9 @@ export class RunTracker {
     if (!saved || saved.v !== 1 || !Number.isFinite(saved.elapsedMs)) return false;
     this.resetData();
     this.demoMode = Boolean(saved.demoMode);
+    this.treadmillMode = Boolean(saved.treadmillMode);
+    this.stepCount = Math.max(0, Number(saved.stepCount) || 0);
+    this.lastSlopeGradePct = Number(saved.lastSlopeGradePct) || 0;
     if (saved.demoRouteKey && DEMO_ROUTES[saved.demoRouteKey]) {
       this.demoRouteKey = saved.demoRouteKey;
       this.demoRoute = buildInterpolatedRoute(DEMO_ROUTES[saved.demoRouteKey].waypoints);

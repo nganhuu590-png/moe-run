@@ -79,6 +79,7 @@ import {
   parseGpxToRun,
   importRunsFromText,
   loadHistory,
+  saveRun,
   loadGoalConfig,
   saveGoalConfig,
   isOnboarded,
@@ -331,7 +332,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v30'), 'Expected SW cache moe-run-offline-v30');
+  assert.ok(swText.includes('moe-run-offline-v31'), 'Expected SW cache moe-run-offline-v31');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1156,7 +1157,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v30'), 'Expected v30 badge in index.html');
+  assert.ok(html.includes('v31'), 'Expected v31 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1399,7 +1400,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 30'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 31'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1841,4 +1842,101 @@ test('v30 Approval bugfix: pending→approved invite self-upgrade, kicked blocke
   assert.ok(appSrc.includes("accessState.status === 'not_ready'"));
   assert.ok(appSrc.includes('ensureFreshIdToken(undefined, { forceRefresh: true })'));
   assert.ok(appSrc.includes('requestAnimationFrame(() => map.resize())'));
+});
+
+test('v31 Pure offline GPS-only running, warm-lock meter-0 seed, full crash recovery, lie-fi resilience & stale workflow cleanup', async () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const prevNav = globalThis.navigator;
+  try {
+    // 1. Simulate pure offline mode (no Wi-Fi/4G, GPS only) with approved cached access
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+    saveCachedAccess({ uid: 'u_off', email: 'runner@gmail.com', status: 'approved', role: 'member' });
+    const accessOff = await verifyOrRequestAccess({ account: { uid: 'u_off', email: 'runner@gmail.com', provider: 'google' } });
+    assert.equal(accessOff.ok, true);
+    assert.equal(accessOff.offline, true);
+
+    // 2. Warm passive GPS lock right before tapping START seeds meter 0 immediately
+    let mono = 0;
+    let wall = 1700020000000;
+    const tr = new RunTracker({
+      nowFn: () => mono,
+      wallClockFn: () => wall,
+      useKalman: false,
+      profile: { weightKg: 65, heightCm: 170, age: 26, sex: 'male', thresholdSpeedKmh: 11.5 },
+    });
+    tr.handleRawPosition({ coords: { latitude: 12.2388, longitude: 109.1967, accuracy: 6, speed: 0, altitude: 5.2 }, timestamp: wall });
+    mono += 2000; wall += 2000;
+    tr.start();
+    assert.equal(tr.points.length, 1, 'Warm GPS lock must be seeded at meter 0 immediately on start()');
+    assert.equal(tr.points[0].ele, 5.2);
+
+    // Run 1.2 km (~12 steps x 100m, 35s each = 420s -> ~10.3 km/h) completely offline
+    for (let i = 1; i <= 12; i++) {
+      mono += 35_000; wall += 35_000;
+      tr.handleRawPosition({
+        coords: { latitude: 12.2388 + i * 0.0009, longitude: 109.1967, accuracy: 7, speed: 2.86, altitude: 5.2 + i * 0.4 },
+        timestamp: wall,
+      });
+    }
+    const snap = tr.getSnapshot();
+    assert.ok(snap.distanceM >= 1150 && snap.distanceM <= 1250, `Expected ~1.2km offline GPS distance, got ${snap.distanceM}`);
+    assert.equal(snap.elapsedMs, 420_000);
+    assert.equal(snap.splits.length, 1);
+    assert.ok(snap.caloriesGross >= 70 && snap.caloriesGross <= 110);
+    assert.ok(snap.currentPaceSec >= 300 && snap.currentPaceSec <= 380);
+
+    // Save run offline to localStorage
+    const rec = tr.stop();
+    const savedRun = saveRun(rec);
+    assert.equal(savedRun.ok, true);
+    assert.equal(loadHistory().length, 1);
+    tr.destroy();
+
+    // 3. serializeState / restoreState preserves ele, treadmillMode, stepCount & lastSlopeGradePct
+    const tm1 = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+    tm1.setTreadmillMode(true);
+    tm1.start();
+    tm1.points.push({ lat: 12.24, lng: 109.19, ts: wall, acc: 5, speed: 3, ele: 14.7, cumDist: 0 });
+    tm1.lastSlopeGradePct = 6.5;
+    tm1.ingestTreadmillStep(wall + 500, 172);
+    tm1.ingestTreadmillStep(wall + 1000, 172);
+    const snapState = tm1.serializeState();
+    assert.equal(snapState.points[0].ele, 14.7);
+    tm1.destroy();
+
+    const tm2 = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+    assert.equal(tm2.restoreState(snapState), true);
+    assert.equal(tm2.treadmillMode, true);
+    assert.equal(tm2.stepCount, 2);
+    assert.equal(tm2.lastSlopeGradePct, 6.5);
+    assert.equal(tm2.points[0].ele, 14.7);
+    tm2.destroy();
+
+    // 4. Lie-fi transient HTTP errors (401/403 proxy/408/429/503) MUST preserve cached approved pass
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+    for (const code of [401, 403, 408, 429, 503]) {
+      const lieRes = await verifyOrRequestAccess({
+        account: { uid: 'u_off', email: 'runner@gmail.com', provider: 'google' },
+        cfg: { projectId: 'nganmoerun' },
+        idToken: 'tok-ok',
+        fetchFn: async () => ({ ok: false, status: code }),
+      });
+      assert.equal(lieRes.ok, true, `Transient HTTP ${code} must not lock out cached approved runner`);
+      assert.equal(lieRes.offline, true);
+    }
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
+    delete globalThis.localStorage;
+  }
+
+  // 5. Stale deploy-pages.yml deleted & dlgSos included in closedBy fallback
+  assert.equal(fs.existsSync(path.join(ROOT_DIR, '.github/workflows/deploy-pages.yml')), false);
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  assert.ok(appJs.includes('el.dlgOnboarding, el.dlgSos]'));
+  assert.ok(appJs.includes("if (tracker.state === 'running') return;"));
 });

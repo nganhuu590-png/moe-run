@@ -952,8 +952,8 @@ export async function verifyOrRequestAccess({
     }
 
     const cached = loadCachedAccess();
-    if (cached && cached.uid === account.uid && cached.status === 'approved' && getRes.status >= 500) {
-      return { ok: true, status: 'approved', role: isAdm ? 'admin' : cached.role, offline: true, record: cached };
+    if (cached && cached.uid === account.uid && cached.status === 'approved') {
+      return { ok: true, status: 'approved', role: isAdm ? 'admin' : (cached.role || 'member'), offline: true, note: cached.note || '', record: cached };
     }
     return { ok: false, status: 'error', code: getRes.status, error: `Lỗi kiểm tra quyền (HTTP ${getRes.status}).` };
   } catch (err) {
