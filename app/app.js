@@ -173,6 +173,7 @@ const el = {
   btnFitCity: $('btn-fit-city'),
   demoRouteBar: $('demo-route-bar'),
   selPresetRoute: $('sel-preset-route'),
+  btnEnableGps: $('btn-enable-gps'),
   btnTreadmill: $('btn-treadmill'),
   btnTreadmillStep: $('btn-treadmill-step'),
   btnBleHr: $('btn-ble-hr'),
@@ -371,6 +372,9 @@ const el = {
   sosPreview: $('sos-preview'),
   btnSosSave: $('btn-sos-save'),
   btnSosSend: $('btn-sos-send'),
+  dlgGpsHelp: $('dlg-gps-help'),
+  gpsHelpStatus: $('gps-help-status'),
+  btnGpsRequestNow: $('btn-gps-request-now'),
   rankupOverlay: $('rankup-overlay'),
   rankupBadgeSvg: $('rankup-badge-svg'),
   rankupTitle: $('rankup-title'),
@@ -835,6 +839,18 @@ function renderTelemetry(snap) {
   el.btnResume.hidden = !paused || pocketLocked;
   el.btnStop.hidden = idle || pocketLocked;
   el.btnUnlock.hidden = idle || !pocketLocked;
+  if (el.btnEnableGps) {
+    if (snap.treadmillMode) {
+      el.btnEnableGps.textContent = '📍 GPS';
+      el.btnEnableGps.className = 'chip-btn';
+    } else if (Number.isFinite(snap.gpsAccuracy) && snap.gpsAccuracy <= 50 && !snap.gpsError) {
+      el.btnEnableGps.textContent = '📍 GPS ✓';
+      el.btnEnableGps.className = 'chip-btn gps-ok';
+    } else {
+      el.btnEnableGps.textContent = '📍 Bật GPS';
+      el.btnEnableGps.className = 'chip-btn active';
+    }
+  }
   if (el.btnTreadmill) {
     el.btnTreadmill.disabled = !idle;
     el.btnTreadmill.classList.toggle('active', Boolean(snap.treadmillMode));
@@ -2481,6 +2497,93 @@ el.selPresetRoute?.addEventListener('change', () => {
   }
 });
 
+function setGpsHelpStatus(msg, kind = '') {
+  if (!el.gpsHelpStatus) return;
+  el.gpsHelpStatus.textContent = msg;
+  el.gpsHelpStatus.className = kind ? `callout ${kind}` : 'callout';
+}
+
+function requestGpsPermissionAndLock({ openHelpOnFail = true } = {}) {
+  if (tracker.state === 'idle') {
+    if (tracker.treadmillMode) {
+      tracker.setTreadmillMode(false);
+      treadmillPedometer.stop();
+    }
+    if (tracker.demoMode) {
+      tracker.setDemoMode(false);
+    }
+  }
+  const waitMsg = 'Đang xin quyền & dò tín hiệu GPS vệ tinh...';
+  el.statusNote.textContent = waitMsg;
+  setGpsHelpStatus(waitMsg, '');
+
+  if (hasNativeAndroidGps()) {
+    try { window.MoeNativeGps.requestPermissions?.(); } catch { /* ignore */ }
+    tracker.restartGpsWatch(true);
+    setGpsHelpStatus('Đã gọi quyền GPS vệ tinh trên App Android — hãy ra ngoài trời 5–15 giây để bắt sóng.', 'ok');
+    if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) el.dlgGpsHelp.showModal();
+    return;
+  }
+
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    const errMsg = 'Trình duyệt này không hỗ trợ GPS. Hãy mở bằng Safari (iPhone) hoặc Chrome (Android).';
+    el.statusNote.textContent = errMsg;
+    setGpsHelpStatus(errMsg, 'danger');
+    if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) el.dlgGpsHelp.showModal();
+    return;
+  }
+
+  if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) {
+    // Only pre-open help modal if GPS is already known blocked; otherwise trigger native prompt directly
+    if (tracker.gpsError && /quyền/i.test(tracker.gpsError)) {
+      el.dlgGpsHelp.showModal();
+    }
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      tracker.handleRawPosition(pos);
+      tracker.restartGpsWatch(true);
+      const acc = Math.round(pos?.coords?.accuracy || 0);
+      map.setFollowGps(true);
+      el.btnGpsCenter?.classList.add('following');
+      const okMsg = `✅ Đã bật GPS thành công (sai số ±${acc}m)!`;
+      el.statusNote.textContent = okMsg;
+      setGpsHelpStatus(okMsg, 'ok');
+      if (el.dlgGpsHelp?.open) {
+        setTimeout(() => {
+          try { if (el.dlgGpsHelp.open) el.dlgGpsHelp.close(); } catch { /* ignore */ }
+        }, 600);
+      }
+    },
+    (err) => {
+      tracker.handleGpsError(err);
+      let msg = '📡 Chưa bắt được vệ tinh — hãy ra ngoài trời thoáng và thử bấm lại.';
+      let kind = 'warn';
+      if (err?.code === 1) {
+        msg = '⛔ Điện thoại đang chặn quyền vị trí. Làm theo hướng dẫn iPhone / Android bên dưới để bật.';
+        kind = 'danger';
+      } else if (err?.code === 2) {
+        msg = '📡 Chưa thấy tín hiệu định vị (có thể đang tắt Dịch vụ định vị trên máy). Hãy bật theo hướng dẫn bên dưới.';
+        kind = 'warn';
+      }
+      setGpsHelpStatus(msg, kind);
+      if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) el.dlgGpsHelp.showModal();
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+  );
+}
+
+el.btnEnableGps?.addEventListener('click', () => requestGpsPermissionAndLock({ openHelpOnFail: true }));
+el.gpsBadge?.addEventListener('click', () => requestGpsPermissionAndLock({ openHelpOnFail: true }));
+el.gpsBadge?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    requestGpsPermissionAndLock({ openHelpOnFail: true });
+  }
+});
+el.btnGpsRequestNow?.addEventListener('click', () => requestGpsPermissionAndLock({ openHelpOnFail: false }));
+
 el.btnTreadmill?.addEventListener('click', async () => {
   const next = !tracker.treadmillMode;
   tracker.setTreadmillMode(next);
@@ -3127,7 +3230,7 @@ function startPendingPoll() {
 }
 
 function closeAllOpenDialogs() {
-  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos]) {
+  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos, el.dlgGpsHelp]) {
     if (dlg?.open) try { dlg.close('cancel'); } catch { /* ignore */ }
   }
 }
@@ -3340,7 +3443,7 @@ window.addEventListener('offline', () => {
 });
 
 if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos]) {
+  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos, el.dlgGpsHelp]) {
     if (!dlg) continue;
     dlg.addEventListener('click', (e) => {
       if (e.target !== dlg) return;

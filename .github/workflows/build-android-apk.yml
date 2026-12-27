@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (35 checks)
+      - name: Run unit tests (36 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,28 +88,28 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v31-android.apk"
-          ls -lh MoeRun-v31-android.apk
+          cp "$APK_SRC" "MoeRun-v32-android.apk"
+          ls -lh MoeRun-v32-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v31-android-apk
-          path: MoeRun-v31-android.apk
+          name: MoeRun-v32-android-apk
+          path: MoeRun-v32-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v31)"
+          name: "Moe Run Android APK (Latest Offline v32)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
+            - **Nút `📍 Bật GPS` trực tiếp `v32`**: xin quyền GPS 1 chạm ngay trên màn hình chạy + hộp hướng dẫn bật định vị tiếng Việt cho iPhone & Android
             - **Gia cố GPS offline `v31`**: giữ khóa GPS ấm từ **mét 0**, khôi phục đầy đủ `ele`/`treadmillMode`/`stepCount`/`lastSlopeGradePct`, chống khóa nhầm khi mạng chập chờn lúc đang chạy
             - **Cổng phê duyệt Google bảo mật cao**: chỉ Admin (`nganmoe2k3@gmail.com`) và bạn bè được phê duyệt mới vào được app; bị kích sẽ khóa ngay khi có mạng
-            - **Trang Web Admin** (`/admin.html`) để phê duyệt, duyệt trước theo Gmail (tự mở khóa ngay tài khoản đang chờ), kích hoặc xóa tài khoản
+            - **Trang Web Admin** (`/admin.html`) để phê duyệt, duyệt trước theo Gmail, kích hoặc xóa tài khoản
             - Toàn bộ bản đồ đường & hẻm TP. Nha Trang + TP. Buôn Ma Thuột (+ 6 cung đường gợi ý 3K/5K/10K)
             - 50 ảnh người thật tập Gym PPL + Bụng + hẹn nhịp bíp Tempo
-            - Dịch vụ nền **GPS vệ tinh phần cứng** (`LocationManager.GPS_PROVIDER`) + **Widget màn hình chính** + **thống kê trực tiếp trên màn hình khóa**
-          files: MoeRun-v31-android.apk
+          files: MoeRun-v32-android.apk
           make_latest: true

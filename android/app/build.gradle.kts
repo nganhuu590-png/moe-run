@@ -22,8 +22,8 @@ android {
         applicationId = "com.nganmoe.moerun"
         minSdk = 26
         targetSdk = 34
-        versionCode = 31
-        versionName = "31.0"
+        versionCode = 32
+        versionName = "32.0"
     }
 
     val ksPath = System.getenv("MOE_KEYSTORE_PATH")

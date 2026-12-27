@@ -1,15 +1,10 @@
-# Moe Run v31 — Kiểm Tra Toàn Diện GPS Offline & Dọn Xung Đột
+# Moe Run v32 — Nút Bật Định Vị GPS Trực Tiếp & Hộp Hướng Dẫn iPhone/Android
 
-## Kết quả rà soát & 6 lỗi/rủi ro đã sửa
-1. **Mất 10–30m đầu khi bấm BẮT ĐẦU (`tracker.js`):** Trước đây `start()` gọi `resetData()` xóa mất vị trí GPS đã bắt sẵn (`lastPosition`). Nay `start()` giữ lại khóa GPS ấm (≤15 giây, sai số ≤50m) để ghi ngay từ **mét 0**.
-2. **Thiếu trường khi khôi phục buổi chạy dở (`tracker.js`):** `serializeState()` / `restoreState()` nay giữ đầy đủ độ cao (`ele`), `treadmillMode`, `stepCount`, và `lastSlopeGradePct`.
-3. **Mạng chập chờn (lie-fi) giữa buổi chạy (`auth-sync.js` & `app.js`):**
-   - `verifyOrRequestAccess()` không bao giờ khóa nhầm người đã duyệt khi gặp lỗi tạm thời (`401`/`403` proxy/`408`/`429`/`5xx`); chỉ khóa khi nhận phản hồi thu hồi rõ ràng (`kicked`/`pending` hoặc `404` bị xóa).
-   - `maybeRecheckAccessOnline()` tạm hoãn kiểm tra quyền khi đang chạy (`tracker.state === 'running'`), và `applyAuthGateUi()` không hủy buổi chạy đang dở bởi lỗi mạng tạm thời.
-4. **Hộp thoại `#dlg-sos`:** Bổ sung vào danh sách polyfill bấm ngoài đóng hộp thoại.
-5. **Thông báo WebView Android cho Google Sign-In:** Giải thích rõ khi chạy trong WebView APK bị Google chặn popup.
-6. **Xóa workflow cũ lỗi:** Xóa `.github/workflows/deploy-pages.yml` (Firebase Hosting là host web duy nhất).
+## Yêu cầu người dùng
+- Người dùng không tìm thấy chỗ bật GPS trên iPhone → thêm **nút bật định vị GPS ngay trên màn hình chạy** + hộp hướng dẫn tiếng Việt từng bước cho iPhone & Android.
 
-## Kiểm chứng (`v31` / `moe-run-offline-v31`)
-- `node --check` sạch, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` đạt **`35/35 pass`**.
-- `0 node_modules`, deploy Firebase Hosting `v31`, build APK **`MoeRun-v31-android.apk`** trên GitHub Actions, kiểm chứng trình duyệt & báo cáo Zalo.
+## Thay đổi chính (`v32` / `moe-run-offline-v32`)
+- **`#btn-enable-gps` (`📍 Bật GPS`):** Nằm ngay trên `#run-tools-bar` màn hình `Chạy`, đổi xanh **`📍 GPS ✓`** khi đã bắt được vệ tinh (`≤50m`).
+- **`#gps-badge`:** Có thể bấm trực tiếp trên thanh trên cùng để kích hoạt/xin quyền GPS.
+- **`#dlg-gps-help`:** Hộp hướng dẫn tiếng Việt khi chưa cấp quyền hoặc GPS yếu, kèm nút **`📍 Bật & Xin quyền GPS ngay`** gọi thẳng `navigator.geolocation.getCurrentPosition()` trong cử chỉ chạm (kích hoạt popup xin quyền iOS/Android) hoặc `window.MoeNativeGps.requestPermissions()` trên APK.
+- Bump `v32` trên Web, SW, Admin, Android APK (`versionCode = 32`) và GitHub Actions (`36` tests).
