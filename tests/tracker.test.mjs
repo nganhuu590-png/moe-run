@@ -99,6 +99,18 @@ import { renderRunCardCanvas, drawActivityHeatmap } from '../app/charts.js';
 import {
   DEFAULT_FIREBASE_CONFIG,
   AUTH_REDIRECT_KEY,
+  ADMIN_EMAILS,
+  isAdminEmail,
+  loadCachedAccess,
+  saveCachedAccess,
+  clearCachedAccess,
+  verifyOrRequestAccess,
+  adminListAccessRequests,
+  adminSetUserAccess,
+  adminDeleteUserAccess,
+  adminListInvites,
+  adminAddInvite,
+  adminDeleteInvite,
   isInAppBrowser,
   getEffectiveFirebaseConfig,
   formatFirebaseAuthError,
@@ -319,7 +331,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v28'), 'Expected SW cache moe-run-offline-v28');
+  assert.ok(swText.includes('moe-run-offline-v29'), 'Expected SW cache moe-run-offline-v29');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1144,7 +1156,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v28'), 'Expected v28 badge in index.html');
+  assert.ok(html.includes('v29'), 'Expected v29 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1387,7 +1399,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 28'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 29'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1549,4 +1561,169 @@ test('v28 All 14 features: preset routes, slope, treadmill, tempo, rank-up, ques
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missing, [], `Missing DOM IDs after v28: ${missing.join(', ')}`);
+});
+
+test('v29 High-Security Google Approval Gate, Web Admin (/admin.html), Invites, Kick & Firestore Rules', async () => {
+  // 1. Admin email check
+  assert.ok(ADMIN_EMAILS.includes('nganmoe2k3@gmail.com'));
+  assert.equal(isAdminEmail('nganmoe2k3@gmail.com'), true);
+  assert.equal(isAdminEmail('NGANMOE2K3@GMAIL.COM'), true);
+  assert.equal(isAdminEmail('stranger@gmail.com'), false);
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const prevNav = globalThis.navigator;
+  try {
+    // 2. Admin auto-approves on 404
+    let patchedBody = null;
+    const admRes = await verifyOrRequestAccess({
+      account: { uid: 'adm1', email: 'nganmoe2k3@gmail.com', displayName: 'Admin', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-adm',
+      fetchFn: async (url, opts) => {
+        if (opts.method === 'GET') return { ok: false, status: 404 };
+        if (opts.method === 'PATCH') {
+          patchedBody = JSON.parse(opts.body);
+          return { ok: true, status: 200 };
+        }
+        return { ok: false, status: 500 };
+      },
+    });
+    assert.equal(admRes.ok, true);
+    assert.equal(admRes.role, 'admin');
+    assert.equal(patchedBody.fields.status.stringValue, 'approved');
+    assert.equal(Object.keys(patchedBody.fields).length, 10);
+    assert.equal(loadCachedAccess().status, 'approved');
+
+    // 3. New stranger defaults to pending & clears cache
+    clearCachedAccess();
+    const pendRes = await verifyOrRequestAccess({
+      account: { uid: 'u_stranger', email: 'stranger@gmail.com', displayName: 'Stranger', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-s',
+      fetchFn: async (url, opts) => {
+        if (url.includes('/access/') && opts.method === 'GET') return { ok: false, status: 404 };
+        if (url.includes('/invites/') && opts.method === 'GET') return { ok: false, status: 404 };
+        if (url.includes('/access/') && opts.method === 'PATCH') return { ok: true, status: 200 };
+        return { ok: false, status: 404 };
+      },
+    });
+    assert.equal(pendRes.ok, false);
+    assert.equal(pendRes.status, 'pending');
+    assert.equal(loadCachedAccess(), null);
+
+    // 4. Pre-invited friend auto-approves via /invites/{email}
+    const invRes = await verifyOrRequestAccess({
+      account: { uid: 'u_friend', email: 'Friend@Gmail.com', displayName: 'Friend', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-f',
+      fetchFn: async (url, opts) => {
+        if (url.includes('/access/') && opts.method === 'GET') return { ok: false, status: 404 };
+        if (url.includes('/invites/friend%40gmail.com') && opts.method === 'GET') return { ok: true, status: 200, json: async () => ({}) };
+        if (url.includes('/access/') && opts.method === 'PATCH') return { ok: true, status: 200 };
+        return { ok: false, status: 404 };
+      },
+    });
+    assert.equal(invRes.ok, true);
+    assert.equal(invRes.status, 'approved');
+    assert.equal(invRes.record.updatedBy, 'invite');
+
+    // 5. Kicked user is rejected and local approval cache is cleared immediately
+    saveCachedAccess({ uid: 'u_friend', email: 'friend@gmail.com', status: 'approved', role: 'member' });
+    const kickRes = await verifyOrRequestAccess({
+      account: { uid: 'u_friend', email: 'friend@gmail.com', displayName: 'Friend', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-f',
+      fetchFn: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          fields: {
+            uid: { stringValue: 'u_friend' },
+            email: { stringValue: 'friend@gmail.com' },
+            status: { stringValue: 'kicked' },
+            role: { stringValue: 'member' },
+            note: { stringValue: 'Bi kich' },
+          },
+        }),
+      }),
+    });
+    assert.equal(kickRes.ok, false);
+    assert.equal(kickRes.status, 'kicked');
+    assert.equal(loadCachedAccess(), null);
+
+    // 6. Offline policy: approved cached user allowed; unverified blocked
+    Object.defineProperty(globalThis, 'navigator', { value: { onLine: false }, configurable: true });
+    saveCachedAccess({ uid: 'u_ok', email: 'ok@gmail.com', status: 'approved', role: 'member' });
+    const offOk = await verifyOrRequestAccess({ account: { uid: 'u_ok', email: 'ok@gmail.com', provider: 'google' } });
+    assert.equal(offOk.ok, true);
+    assert.equal(offOk.offline, true);
+    clearCachedAccess();
+    const offBlk = await verifyOrRequestAccess({ account: { uid: 'u_new', email: 'new@gmail.com', provider: 'google' } });
+    assert.equal(offBlk.ok, false);
+    assert.equal(offBlk.status, 'offline_unverified');
+    Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
+
+    // 7. Admin REST helpers (list, kick deletes leaderboard+invite, invite add/del, delete user)
+    const ops = [];
+    const mockAdminFetch = async (url, opts) => {
+      ops.push(`${opts.method} ${url}`);
+      if (url.endsWith(':runQuery')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [{ document: { fields: { uid: { stringValue: 'u1' }, email: { stringValue: 'u1@gmail.com' }, status: { stringValue: 'pending' } } } }],
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+    const listed = await adminListAccessRequests({ cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    assert.equal(listed.length, 1);
+    await adminSetUserAccess({ uid: 'u1', existingRecord: listed[0], status: 'kicked', cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    assert.ok(ops.some((o) => o.includes('DELETE') && o.includes('/leaderboard/u1')));
+    assert.ok(ops.some((o) => o.includes('DELETE') && o.includes('/invites/u1%40gmail.com')));
+    await adminAddInvite({ email: 'Buddy@Gmail.com', note: 'Ban than', cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    assert.ok(ops.some((o) => o.includes('PATCH') && o.includes('/invites/buddy%40gmail.com')));
+    await adminDeleteInvite({ email: 'buddy@gmail.com', cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    const invListed = await adminListInvites({ cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    assert.equal(invListed.length, 1);
+    await adminDeleteUserAccess({ uid: 'u1', email: 'u1@gmail.com', cfg: { projectId: 'nganmoerun' }, idToken: 't', fetchFn: mockAdminFetch });
+    assert.ok(ops.some((o) => o.includes('DELETE') && o.includes('/users/u1')));
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: prevNav, configurable: true });
+    delete globalThis.localStorage;
+  }
+
+  // 8. Firestore rules security assertions
+  const rules = fs.readFileSync(path.join(ROOT_DIR, 'firestore.rules'), 'utf8');
+  for (const token of ['nganmoe2k3@gmail.com', 'function isAdmin()', 'function isApprovedMember()', 'match /access/{uid}', 'match /invites/{emailKey}', 'allow read, write: if false;']) {
+    assert.ok(rules.includes(token), `Missing security rule token: ${token}`);
+  }
+
+  // 9. Admin console & Main app gate DOM integrity + no local bypass UI
+  const indexHtml = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('id="auth-gate-overlay"'));
+  assert.ok(indexHtml.includes('class="app-shell" inert'));
+  assert.ok(indexHtml.includes('id="acc-local-form" class="acc-local-form" hidden'));
+  assert.ok(!indexHtml.includes('Dùng tạm Offline'));
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const idxIds = new Set(Array.from(indexHtml.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const idxMissing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !idxIds.has(id));
+  assert.deepEqual(idxMissing, [], `Missing DOM IDs in index.html: ${idxMissing.join(', ')}`);
+
+  const adminHtml = fs.readFileSync(path.join(APP_DIR, 'admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(APP_DIR, 'admin.js'), 'utf8');
+  const admIds = new Set(Array.from(adminHtml.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const admMissing = Array.from(adminJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !admIds.has(id));
+  assert.deepEqual(admMissing, [], `Missing DOM IDs in admin.html: ${admMissing.join(', ')}`);
+
+  // 10. Firebase COOP header for /admin.html & SW precache
+  const fbJson = fs.readFileSync(path.join(ROOT_DIR, 'firebase.json'), 'utf8');
+  assert.ok(fbJson.includes('"/admin.html"') && fbJson.includes('"/admin"'));
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("'./admin.html'") && swText.includes("'./admin.js'"));
 });

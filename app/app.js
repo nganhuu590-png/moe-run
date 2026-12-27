@@ -93,13 +93,18 @@ import {
   downloadHistoryCsv,
 } from './storage.js';
 import {
+  ADMIN_EMAILS,
+  isAdminEmail,
   loadAccount,
+  loadCachedAccess,
   signOutAccount,
+  signOutGoogleFirebase,
   loadSyncState,
   markPendingSync,
   signInLocalAccount,
   signInWithGoogleFirebase,
   restoreGoogleSession,
+  verifyOrRequestAccess,
   isInAppBrowser,
   syncAccountToCloud,
   pullAccountFromCloud,
@@ -129,8 +134,21 @@ const $ = (id) => document.getElementById(id);
 const el = {
   offlineBadge: $('offline-badge'),
   gpsBadge: $('gps-badge'),
+  btnAdminPortal: $('btn-admin-portal'),
   btnAccount: $('btn-account'),
   brandRankDot: $('brand-rank-dot'),
+  authGateOverlay: $('auth-gate-overlay'),
+  gateBadge: $('gate-badge'),
+  gateTitle: $('gate-title'),
+  gateDesc: $('gate-desc'),
+  gateUserBox: $('gate-user-box'),
+  gateInAppWarn: $('gate-inapp-warn'),
+  btnGateCopy: $('btn-gate-copy'),
+  gateError: $('gate-error'),
+  btnGateGoogle: $('btn-gate-google'),
+  btnGateRecheck: $('btn-gate-recheck'),
+  btnGateSignout: $('btn-gate-signout'),
+  btnAccAdminLink: $('btn-acc-admin-link'),
   btnDemo: $('btn-demo'),
   btnMetronome: $('btn-metronome'),
   btnVoice: $('btn-voice'),
@@ -2890,6 +2908,7 @@ document.addEventListener('visibilitychange', () => {
     if (currentTab === 'gym') {
       startGymPhotoLoop();
     }
+    maybeRecheckAccessOnline();
   }
 });
 
@@ -3003,10 +3022,6 @@ el.dlgOnboarding?.addEventListener('close', () => {
     const gymRec = recommendGymProgram(profile);
     const pplMap = { foundation: 'runner_core', hybrid: 'push_chest', power: 'legs_glutes' };
     gymState = saveGymProgress({ ...gymState, programId: pplMap[gymRec.id] || 'push_chest' });
-    const name = el.obName.value.trim();
-    if (name && !loadAccount()) {
-      try { signInLocalAccount({ displayName: name }); } catch { /* ignore */ }
-    }
     if (el.obCity.value && el.obCity.value !== currentCityId) {
       loadOfflineCity(el.obCity.value, { userInitiated: true });
     }
@@ -3082,14 +3097,214 @@ el.btnGoogleLogin?.addEventListener('click', async () => {
 
 el.btnSyncNow?.addEventListener('click', () => triggerAutoSync({ silent: false }));
 
-el.btnSignOut?.addEventListener('click', () => {
-  signOutAccount();
-  renderRankAndAccount();
-  openAccountDialog();
+el.btnSignOut?.addEventListener('click', async () => {
+  await signOutGoogleFirebase();
+  if (el.dlgAccount?.open) el.dlgAccount.close();
+  applyAuthGateUi({ status: 'signed_out', role: 'member' });
+});
+
+// --- v29: High-Security Google Approval Gate ---
+const appShellEl = document.querySelector('.app-shell');
+let accessState = { status: 'checking', role: 'member', note: '', offline: false };
+let pendingPollTimer = null;
+let lastOnlineCheckMs = 0;
+
+function stopPendingPoll() {
+  if (pendingPollTimer !== null) {
+    clearInterval(pendingPollTimer);
+    pendingPollTimer = null;
+  }
+}
+
+function startPendingPoll() {
+  stopPendingPoll();
+  pendingPollTimer = setInterval(() => {
+    if (accessState.status === 'pending' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+      enforceAccessGate({ silent: true });
+    }
+  }, 15_000);
+}
+
+function closeAllOpenDialogs() {
+  for (const dlg of [el.dlgStop, el.dlgClear, el.dlgInstall, el.dlgAccount, el.dlgOnboarding, el.dlgSos]) {
+    if (dlg?.open) try { dlg.close('cancel'); } catch { /* ignore */ }
+  }
+}
+
+function applyAuthGateUi(nextState = {}) {
+  accessState = { ...accessState, ...nextState };
+  const acc = loadAccount();
+  const isApproved = accessState.status === 'approved';
+  const isAdm = isApproved && (accessState.role === 'admin' || isAdminEmail(acc?.email));
+  const inApp = isInAppBrowser();
+
+  if (el.btnAdminPortal) el.btnAdminPortal.hidden = !isAdm;
+  if (el.btnAccAdminLink) el.btnAccAdminLink.hidden = !isAdm;
+  if (el.gateInAppWarn) el.gateInAppWarn.hidden = isApproved || !inApp;
+
+  if (isApproved) {
+    stopPendingPoll();
+    if (el.authGateOverlay) el.authGateOverlay.hidden = true;
+    if (appShellEl) appShellEl.removeAttribute('inert');
+    if (el.gateError) el.gateError.hidden = true;
+    if (!recoveredRun && !isOnboarded()) {
+      openOnboardingDialog();
+    }
+    if (!tracker.demoMode && !tracker.treadmillMode) tracker.startPassiveWatch();
+    return;
+  }
+
+  // Not approved -> hard-lock app shell & stop any active session
+  if (tracker.state !== 'idle') {
+    keepAlive.stop();
+    tracker.stop();
+    clearActiveRun();
+  }
+  closeAllOpenDialogs();
+  if (appShellEl) appShellEl.setAttribute('inert', '');
+  if (el.authGateOverlay) el.authGateOverlay.hidden = false;
+
+  if (el.gateUserBox) {
+    const showUser = Boolean(acc && acc.provider === 'google' && accessState.status !== 'signed_out');
+    el.gateUserBox.hidden = !showUser;
+    el.gateUserBox.textContent = showUser ? `👤 ${acc.displayName}${acc.email ? ` (${acc.email})` : ''}` : '';
+  }
+
+  if (el.gateError) {
+    const errText = accessState.error || '';
+    el.gateError.hidden = !errText;
+    el.gateError.textContent = errText;
+  }
+
+  if (accessState.status === 'checking') {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = 'ĐANG KIỂM TRA QUYỀN'; el.gateBadge.className = 'badge badge-info'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'MOE <span>RUN</span> · XÁC THỰC';
+    if (el.gateDesc) el.gateDesc.textContent = 'Đang kiểm tra trạng thái phê duyệt tài khoản Google của bạn...';
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = true;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = true;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = true;
+  } else if (accessState.status === 'pending') {
+    startPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = '⏳ ĐANG CHỜ PHÊ DUYỆT'; el.gateBadge.className = 'badge badge-warn'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'CHỜ ADMIN <span>DUYỆT</span>';
+    if (el.gateDesc) el.gateDesc.textContent = `Tài khoản của bạn đã gửi yêu cầu truy cập. Vui lòng đợi Admin (${ADMIN_EMAILS[0]}) phê duyệt — trang sẽ tự mở ngay khi được duyệt!`;
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = true;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = false;
+  } else if (accessState.status === 'kicked') {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = '⛔ ĐÃ BỊ CHẶN'; el.gateBadge.className = 'badge badge-danger'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'TÀI KHOẢN BỊ <span>KHÓA</span>';
+    if (el.gateDesc) el.gateDesc.textContent = accessState.note
+      ? `Admin đã thu hồi quyền truy cập của bạn (${accessState.note}).`
+      : 'Admin đã kích hoặc khóa quyền truy cập tài khoản này khỏi Moe Run.';
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = true;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = false;
+  } else if (accessState.status === 'offline_unverified') {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = 'CẦN MẠNG XÁC THỰC'; el.gateBadge.className = 'badge badge-warn'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'CẦN KẾT NỐI <span>INTERNET</span>';
+    if (el.gateDesc) el.gateDesc.textContent = 'Tài khoản này chưa được xác nhận phê duyệt trên máy. Hãy bật Wi-Fi/4G lần đầu để kiểm tra quyền (đã duyệt rồi sẽ chạy offline thoải mái).';
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = true;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = false;
+  } else if (accessState.status === 'error') {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = 'LỖI XÁC THỰC'; el.gateBadge.className = 'badge badge-danger'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'KHÔNG THỂ <span>VÀO APP</span>';
+    if (el.gateDesc) el.gateDesc.textContent = 'Chưa xác minh được quyền truy cập. Kiểm tra mạng hoặc thử lại.';
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = false;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = !acc;
+  } else {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = '🔒 RIÊNG TƯ'; el.gateBadge.className = 'badge badge-warn'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'MOE <span>RUN</span> · RIÊNG TƯ';
+    if (el.gateDesc) el.gateDesc.textContent = 'App chỉ dành riêng cho Admin và bạn bè được phê duyệt. Hãy đăng nhập bằng tài khoản Google để xin phép vào app.';
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = false;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = true;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = true;
+  }
+}
+
+async function enforceAccessGate({ silent = false } = {}) {
+  const acc = loadAccount();
+  if (!acc || acc.provider !== 'google') {
+    applyAuthGateUi({ status: 'signed_out', role: 'member', error: '' });
+    return false;
+  }
+  if (!silent) applyAuthGateUi({ status: 'checking', error: '' });
+  lastOnlineCheckMs = Date.now();
+  const res = await verifyOrRequestAccess({ account: acc });
+  if (res.ok) {
+    applyAuthGateUi({ status: 'approved', role: res.role || 'member', note: res.note || '', offline: Boolean(res.offline), error: '' });
+    return true;
+  }
+  applyAuthGateUi({
+    status: res.status || 'pending',
+    role: res.role || 'member',
+    note: res.note || '',
+    error: res.error || '',
+  });
+  return false;
+}
+
+function maybeRecheckAccessOnline() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (Date.now() - lastOnlineCheckMs < 60_000) return;
+  enforceAccessGate({ silent: true });
+}
+
+el.btnGateGoogle?.addEventListener('click', async () => {
+  try {
+    applyAuthGateUi({ status: 'checking', error: '' });
+    const res = await signInWithGoogleFirebase();
+    if (res?.redirecting) {
+      if (el.gateDesc) el.gateDesc.textContent = 'Đang chuyển sang trang đăng nhập Google...';
+      return;
+    }
+    const allowed = await enforceAccessGate({ silent: false });
+    if (allowed) {
+      renderRankAndAccount();
+      markPendingSync();
+      triggerAutoSync({ silent: true });
+    }
+  } catch (err) {
+    applyAuthGateUi({ status: 'signed_out', error: err?.message || 'Không thể đăng nhập Google.' });
+  }
+});
+
+el.btnGateRecheck?.addEventListener('click', async () => {
+  const acc = loadAccount();
+  if (acc?.provider === 'google' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+    await restoreGoogleSession();
+  }
+  await enforceAccessGate({ silent: false });
+});
+
+el.btnGateSignout?.addEventListener('click', async () => {
+  await signOutGoogleFirebase();
+  applyAuthGateUi({ status: 'signed_out', role: 'member', error: '' });
+});
+
+el.btnGateCopy?.addEventListener('click', async () => {
+  const url = (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null')
+    ? window.location.origin
+    : '';
+  try {
+    if (url) await navigator.clipboard?.writeText(url);
+    el.btnGateCopy.textContent = 'Đã chép ✓';
+  } catch {
+    applyAuthGateUi({ error: `Hãy mở bằng Safari / Chrome: ${url || 'nganmoerun.web.app'}` });
+  }
 });
 
 window.addEventListener('online', () => {
-  triggerAutoSync();
+  enforceAccessGate({ silent: true }).then((ok) => {
+    if (ok) triggerAutoSync();
+  });
 });
 window.addEventListener('offline', () => {
   renderRankAndAccount();
@@ -3230,22 +3445,37 @@ if (recoveredRun) {
   }
   applyGoalSetupUi();
 }
-if (!tracker.demoMode) tracker.startPassiveWatch();
+// Immediate offline-first boot check: approved friends keep working offline; everyone else sees lock gate.
+const initialAcc = loadAccount();
+const cachedAcc = loadCachedAccess();
+if (initialAcc?.provider === 'google' && cachedAcc?.uid === initialAcc.uid && cachedAcc.status === 'approved') {
+  applyAuthGateUi({
+    status: 'approved',
+    role: isAdminEmail(initialAcc.email) ? 'admin' : (cachedAcc.role || 'member'),
+    offline: true,
+  });
+} else if (initialAcc?.provider === 'google') {
+  applyAuthGateUi({ status: 'checking' });
+} else {
+  applyAuthGateUi({ status: 'signed_out' });
+}
 renderTelemetry(tracker.getSnapshot());
 renderPlanView();
 renderHistory();
-restoreGoogleSession().then((res) => {
+restoreGoogleSession().then(async (res) => {
   if (res?.account) {
-    renderRankAndAccount();
-    if (res.fromRedirect) {
-      el.statusNote.textContent = `Đã đăng nhập Google: ${res.account.displayName}`;
-      markPendingSync();
-      triggerAutoSync({ silent: true });
+    const allowed = await enforceAccessGate({ silent: true });
+    if (allowed) {
+      renderRankAndAccount();
+      if (res.fromRedirect) {
+        el.statusNote.textContent = `Đã đăng nhập Google: ${res.account.displayName}`;
+        markPendingSync();
+        triggerAutoSync({ silent: true });
+      }
     }
   } else if (res?.error) {
-    el.statusNote.textContent = res.error;
+    applyAuthGateUi({ status: 'signed_out', error: res.error });
+  } else {
+    applyAuthGateUi({ status: 'signed_out' });
   }
 });
-if (!recoveredRun && !isOnboarded()) {
-  openOnboardingDialog();
-}

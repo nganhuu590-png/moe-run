@@ -13,10 +13,31 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=28">
+  <link rel="stylesheet" href="./styles.css?v=29">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
+  <div id="auth-gate-overlay" class="auth-gate-overlay" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="auth-gate-card">
+      <div class="gate-shield" aria-hidden="true">🔒</div>
+      <span id="gate-badge" class="badge badge-warn">CHƯA ĐĂNG NHẬP</span>
+      <h2 id="gate-title" class="gate-title">MOE <span>RUN</span> · RIÊNG TƯ</h2>
+      <p id="gate-desc" class="gate-desc">App chỉ dành riêng cho Admin và bạn bè được phê duyệt. Hãy đăng nhập Google để gửi yêu cầu truy cập.</p>
+      <div id="gate-user-box" class="gate-user-box" hidden></div>
+      <div id="gate-inapp-warn" class="inapp-warn-box" hidden>
+        <span>⚠️ Trình duyệt trong Zalo/App bị Google chặn đăng nhập. Hãy mở bằng <strong>Safari / Chrome</strong>.</span>
+        <button id="btn-gate-copy" class="chip-btn active" type="button">Chép link</button>
+      </div>
+      <div id="gate-error" class="callout danger" style="width:100%;text-align:left" hidden></div>
+      <div class="gate-actions">
+        <button id="btn-gate-google" class="cta-btn cta-primary" type="button">Đăng nhập bằng Google</button>
+        <button id="btn-gate-recheck" class="cta-btn cta-volt" type="button" hidden>↻ Kiểm tra phê duyệt</button>
+        <button id="btn-gate-signout" class="chip-btn danger" type="button" hidden>Đăng xuất</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell" inert>
     <!-- Monochrome Dark Gymmer Background -->
     <div class="gym-bg" aria-hidden="true"></div>
     <div class="gym-vignette" aria-hidden="true"></div>
@@ -32,12 +53,13 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v28</span>
+            <span id="version-badge" class="badge badge-volt">v29</span>
             <span id="gps-badge" class="badge badge-muted">GPS: chờ</span>
           </div>
         </div>
       </div>
       <div class="topbar-actions">
+        <a id="btn-admin-portal" class="chip-btn" href="./admin.html" hidden style="text-decoration:none;display:inline-flex;align-items:center" title="Mở Web Admin duyệt/kích tài khoản">🛡️ Admin</a>
         <button id="btn-demo" class="chip-btn" type="button" aria-pressed="false" title="Chạy thử không cần GPS">THỬ</button>
         <button id="btn-metronome" class="icon-btn" type="button" aria-label="Nhịp bước chân (SPM)" title="Nhịp bước chân (SPM)">🥁</button>
         <button id="btn-voice" class="icon-btn active-voice" type="button" aria-label="Bật/tắt báo âm mỗi 1 km" aria-pressed="true" title="Báo 1 km">🔊</button>
@@ -633,13 +655,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v28-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v29-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v28</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v29</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -701,7 +723,6 @@
       </div>
       <div id="ob-preview" class="callout ok" style="margin-bottom:10px"></div>
       <div class="dialog-actions">
-        <button value="skip" class="chip-btn" type="submit">Dùng tạm Offline</button>
         <button id="btn-ob-save" value="save" class="cta-btn cta-primary" type="submit">Lưu &amp; Bắt đầu</button>
       </div>
     </form>
@@ -723,10 +744,11 @@
       </div>
       <div class="acc-actions">
         <button id="btn-google-login" class="cta-btn cta-primary" type="button">Đăng nhập Google</button>
+        <a id="btn-acc-admin-link" class="chip-btn active" href="./admin.html" hidden style="text-decoration:none;display:inline-flex;align-items:center">Mở Web Admin</a>
         <button id="btn-sync-now" class="cta-btn cta-volt" type="button" hidden>Đồng bộ</button>
         <button id="btn-sign-out" class="chip-btn danger" type="button" hidden>Thoát</button>
       </div>
-      <div id="acc-local-form" class="acc-local-form">
+      <div id="acc-local-form" class="acc-local-form" hidden>
         <div class="metric-label" style="margin-bottom:4px">HOẶC TẠO HỒ SƠ NHANH (OFFLINE)</div>
         <div class="inline-form-row">
           <input id="inp-acc-name" type="text" maxlength="48" placeholder="Tên runner..." aria-label="Tên hiển thị">
@@ -794,6 +816,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=28"></script>
+  <script type="module" src="./app.js?v=29"></script>
 </body>
 </html>

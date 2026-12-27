@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050507">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Moe Run · Web Admin</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css?v=29">
+</head>
+<body class="admin-body">
+  <div class="gym-bg" aria-hidden="true"></div>
+  <div class="gym-vignette" aria-hidden="true"></div>
+
+  <!-- Admin Login Gate (shown until nganmoe2k3@gmail.com signs in via Google) -->
+  <section id="admin-login-box" class="auth-gate-overlay" aria-label="Đăng nhập Web Admin">
+    <div class="auth-gate-card">
+      <div class="gate-shield" aria-hidden="true">🛡️</div>
+      <span class="badge badge-volt">BẢO MẬT CAO · V29</span>
+      <h1 class="gate-title">MOE RUN · <span>WEB ADMIN</span></h1>
+      <p class="gate-desc">Trang quản trị riêng dành cho Admin chính để phê duyệt bạn bè, duyệt trước theo Gmail, kích hoặc xóa tài khoản người lạ khỏi app.</p>
+      <div id="admin-inapp-warn" class="inapp-warn-box" hidden>
+        ⚠️ Đang mở trong Zalo/App nên Google chặn đăng nhập. Hãy bấm dấu <strong>⋯</strong> → <strong>Mở bằng Safari / Chrome</strong>.
+      </div>
+      <div id="admin-auth-msg" class="callout" style="text-align:left;width:100%" hidden></div>
+      <button id="btn-admin-google" class="cta-btn cta-primary" type="button" style="width:100%">Đăng nhập Google (Admin)</button>
+      <button id="btn-admin-signout-denied" class="chip-btn danger" type="button" hidden>Đăng xuất tài khoản khác</button>
+      <a class="chip-btn" href="./index.html" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center">← Về app Moe Run</a>
+    </div>
+  </section>
+
+  <!-- Main Admin Dashboard -->
+  <main id="admin-panel" class="admin-shell" hidden>
+    <header class="admin-topbar glass-card">
+      <div class="brand">
+        <img src="./assets/bg-gym.png" alt="Moe Run Admin" width="38" height="38" class="brand-avatar">
+        <div>
+          <h1 class="brand-title">MOE <span>ADMIN</span></h1>
+          <div class="status-row">
+            <span id="admin-email-badge" class="badge badge-ok">nganmoe2k3@gmail.com</span>
+            <span class="badge badge-volt">v29</span>
+          </div>
+        </div>
+      </div>
+      <div class="admin-top-actions">
+        <a class="chip-btn" href="./index.html" style="text-decoration:none;display:inline-flex;align-items:center">🏃 App</a>
+        <button id="btn-admin-refresh" class="chip-btn active" type="button">↻ Làm mới</button>
+        <button id="btn-admin-signout" class="chip-btn danger" type="button">Thoát</button>
+      </div>
+    </header>
+
+    <!-- KPI Counters -->
+    <section class="admin-kpi-grid" aria-label="Thống kê quyền truy cập">
+      <div class="glass-card kpi-box">
+        <span class="metric-label">CHỜ DUYỆT</span>
+        <strong id="stat-pending" style="color:var(--warn)">0</strong>
+        <small>cần phê duyệt</small>
+      </div>
+      <div class="glass-card kpi-box">
+        <span class="metric-label">ĐÃ DUYỆT</span>
+        <strong id="stat-approved" class="accent-volt">0</strong>
+        <small>bạn bè vào app</small>
+      </div>
+      <div class="glass-card kpi-box">
+        <span class="metric-label">ĐÃ KÍCH / KHÓA</span>
+        <strong id="stat-kicked" class="accent-red">0</strong>
+        <small>bị chặn hoàn toàn</small>
+      </div>
+    </section>
+
+    <div id="admin-status-banner" class="callout ok" hidden></div>
+
+    <!-- Pre-approve Invites Card -->
+    <section class="glass-card" aria-label="Duyệt trước bằng email Gmail">
+      <div class="card-head">
+        <h2>DUYỆT TRƯỚC BẠN BÈ (WHITELIST GMAIL)</h2>
+        <span id="invite-count-badge" class="badge badge-info">0 email</span>
+      </div>
+      <div class="mini-help-note">Thêm Gmail bạn thân vào đây → khi họ đăng nhập Google lần đầu sẽ <strong>tự động được vào app</strong> mà không phải chờ duyệt.</div>
+      <div class="admin-invite-form">
+        <input id="inp-invite-email" type="email" maxlength="120" placeholder="emailban@gmail.com" aria-label="Gmail cần duyệt trước">
+        <input id="inp-invite-note" type="text" maxlength="120" placeholder="Ghi chú (VD: Minh - chạy sáng)" aria-label="Ghi chú bạn bè">
+        <button id="btn-add-invite" class="chip-btn active" type="button">+ Duyệt trước</button>
+      </div>
+      <div id="invite-list" class="invite-list"></div>
+    </section>
+
+    <!-- User Access Management Card -->
+    <section class="glass-card" aria-label="Quản lý tài khoản đăng nhập">
+      <div class="card-head">
+        <h2>DANH SÁCH TÀI KHOẢN</h2>
+        <span id="user-count-badge" class="badge badge-muted">0 tài khoản</span>
+      </div>
+      <div class="admin-filter-row">
+        <div id="admin-filter-bar" class="lb-sort-bar" role="group" aria-label="Lọc trạng thái tài khoản">
+          <button type="button" class="diff-chip active" data-filter="all">Tất cả</button>
+          <button type="button" class="diff-chip" data-filter="pending">Chờ duyệt</button>
+          <button type="button" class="diff-chip" data-filter="approved">Đã duyệt</button>
+          <button type="button" class="diff-chip" data-filter="kicked">Đã kích</button>
+        </div>
+        <input id="inp-admin-search" class="admin-search" type="search" placeholder="Tìm tên hoặc Gmail..." aria-label="Tìm tài khoản">
+      </div>
+      <div id="admin-user-list" class="admin-user-list"></div>
+      <div id="admin-empty" class="empty-state" hidden><span>Chưa có tài khoản nào khớp bộ lọc.</span></div>
+    </section>
+  </main>
+
+  <script type="module" src="./admin.js?v=29"></script>
+</body>
+</html>

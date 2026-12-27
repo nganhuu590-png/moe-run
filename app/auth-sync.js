@@ -4,9 +4,52 @@
 // automatically syncs profile, Zodiac rank, and run history to Firestore via REST API.
 
 export const ACCOUNT_KEY = 'moe_run_account_v1';
+export const ACCESS_CACHE_KEY = 'moe_run_access_v1';
 export const FIREBASE_CFG_KEY = 'moe_run_firebase_cfg_v1';
 export const SYNC_STATE_KEY = 'moe_run_sync_state_v1';
 export const AUTH_REDIRECT_KEY = 'moe_run_auth_redirect_v1';
+
+// Sole approved Admin email list (enforced server-side in firestore.rules with email_verified == true).
+export const ADMIN_EMAILS = ['nganmoe2k3@gmail.com'];
+
+export function isAdminEmail(email) {
+  const norm = String(email || '').trim().toLowerCase();
+  return Boolean(norm && ADMIN_EMAILS.includes(norm));
+}
+
+export function loadCachedAccess() {
+  const raw = safeGet(ACCESS_CACHE_KEY);
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw);
+    return p && p.uid && p.status ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedAccess(rec) {
+  if (!rec || !rec.uid || !rec.status) return null;
+  const clean = {
+    uid: String(rec.uid),
+    email: String(rec.email || '').trim().toLowerCase().slice(0, 120),
+    displayName: String(rec.displayName || '').trim().slice(0, 64),
+    photoURL: String(rec.photoURL || '').trim().slice(0, 600),
+    status: String(rec.status),
+    role: rec.role === 'admin' ? 'admin' : 'member',
+    requestedAt: String(rec.requestedAt || new Date().toISOString()),
+    updatedAt: String(rec.updatedAt || new Date().toISOString()),
+    updatedBy: String(rec.updatedBy || 'self').slice(0, 120),
+    note: String(rec.note || '').slice(0, 200),
+    verifiedAt: new Date().toISOString(),
+  };
+  safeSet(ACCESS_CACHE_KEY, clean);
+  return clean;
+}
+
+export function clearCachedAccess() {
+  safeRemove(ACCESS_CACHE_KEY);
+}
 
 // Built-in Firebase Web App config for project `nganmoerun` (public client keys only).
 export const DEFAULT_FIREBASE_CONFIG = {
@@ -69,6 +112,24 @@ export function saveAccount(acc) {
 export function signOutAccount() {
   sessionIdToken = null;
   safeRemove(ACCOUNT_KEY);
+  clearCachedAccess();
+}
+
+export async function signOutGoogleFirebase(cfg = loadFirebaseConfig()) {
+  signOutAccount();
+  try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    const effCfg = getEffectiveFirebaseConfig(cfg);
+    if (!effCfg || !effCfg.apiKey || !effCfg.projectId) return true;
+    const { initializeApp, getApps, authMod } = await loadFirebaseAuthModules();
+    const { getAuth, signOut } = authMod;
+    const app = getApps().length ? getApps()[0] : initializeApp(effCfg);
+    const auth = getAuth(app);
+    await signOut(auth);
+  } catch {
+    // Ignore SDK sign-out errors offline or in unit tests
+  }
+  return true;
 }
 
 export function setSessionIdToken(token) {
@@ -578,4 +639,421 @@ export async function fetchLeaderboardFromCloud({
   } catch {
     return localOnly;
   }
+}
+
+// --- v29: Approval Gate & Web Admin REST Helpers (Firestore v1) ---
+function getBaseDoc(cfg) {
+  return `${FIRESTORE_API_BASE}/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents`;
+}
+
+function authHeaders(idToken) {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${idToken}`,
+  };
+}
+
+function buildAccessPayload(fields) {
+  const nowIso = new Date().toISOString();
+  return {
+    uid: String(fields.uid || ''),
+    email: String(fields.email || '').trim().toLowerCase().slice(0, 120),
+    displayName: String(fields.displayName || '').trim().slice(0, 64),
+    photoURL: String(fields.photoURL || '').trim().slice(0, 600),
+    status: ['approved', 'pending', 'kicked'].includes(fields.status) ? fields.status : 'pending',
+    role: fields.role === 'admin' ? 'admin' : 'member',
+    requestedAt: String(fields.requestedAt || nowIso).slice(0, 48),
+    updatedAt: String(fields.updatedAt || nowIso).slice(0, 48),
+    updatedBy: String(fields.updatedBy || 'self').trim().slice(0, 120) || 'self',
+    note: String(fields.note || '').slice(0, 200),
+  };
+}
+
+export async function verifyOrRequestAccess({
+  account = loadAccount(),
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!account || account.provider !== 'google') {
+    clearCachedAccess();
+    return { ok: false, status: 'signed_out', role: 'member', record: null };
+  }
+  const emailLower = String(account.email || '').trim().toLowerCase();
+  const isAdm = isAdminEmail(emailLower);
+
+  // Offline policy: approved friends keep using the app offline; unverified/pending/kicked stay locked.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const cached = loadCachedAccess();
+    if (cached && cached.uid === account.uid && cached.status === 'approved') {
+      return {
+        ok: true,
+        status: 'approved',
+        role: isAdm ? 'admin' : (cached.role || 'member'),
+        offline: true,
+        note: cached.note || '',
+        record: cached,
+      };
+    }
+    return { ok: false, status: 'offline_unverified', role: isAdm ? 'admin' : 'member', offline: true, record: null };
+  }
+
+  if (!cfg || !cfg.projectId || !idToken || typeof fetchFn !== 'function') {
+    const cached = loadCachedAccess();
+    if (cached && cached.uid === account.uid && cached.status === 'approved') {
+      return {
+        ok: true,
+        status: 'approved',
+        role: isAdm ? 'admin' : (cached.role || 'member'),
+        offline: true,
+        note: cached.note || '',
+        record: cached,
+      };
+    }
+    return { ok: false, status: 'not_ready', role: isAdm ? 'admin' : 'member', record: null };
+  }
+
+  const baseDoc = getBaseDoc(cfg);
+  const accessUrl = `${baseDoc}/access/${encodeURIComponent(account.uid)}`;
+
+  try {
+    const getRes = await fetchFn(accessUrl, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+
+    if (getRes.ok) {
+      const doc = await getRes.json();
+      const raw = fromFirestoreFields(doc?.fields || {});
+      const rec = buildAccessPayload({
+        ...raw,
+        uid: raw.uid || account.uid,
+        email: raw.email || emailLower,
+        displayName: raw.displayName || account.displayName || '',
+        photoURL: raw.photoURL || account.photoURL || '',
+      });
+
+      // Self-heal admin record if ever flagged non-approved
+      if (isAdm && (rec.status !== 'approved' || rec.role !== 'admin')) {
+        const fixed = buildAccessPayload({
+          ...rec,
+          status: 'approved',
+          role: 'admin',
+          updatedAt: new Date().toISOString(),
+          updatedBy: emailLower,
+          note: rec.note || 'Admin chính',
+        });
+        await fetchFn(accessUrl, {
+          method: 'PATCH',
+          headers: authHeaders(idToken),
+          body: JSON.stringify({ fields: toFirestoreFields(fixed) }),
+        }).catch(() => {});
+        saveCachedAccess(fixed);
+        return { ok: true, status: 'approved', role: 'admin', note: fixed.note, record: fixed };
+      }
+
+      if (rec.status === 'approved') {
+        const finalRole = isAdm ? 'admin' : rec.role;
+        const stored = saveCachedAccess({ ...rec, role: finalRole });
+        return { ok: true, status: 'approved', role: finalRole, note: rec.note, record: stored };
+      }
+
+      clearCachedAccess();
+      return { ok: false, status: rec.status, role: rec.role, note: rec.note, record: rec };
+    }
+
+    if (getRes.status === 404) {
+      const nowIso = new Date().toISOString();
+      let status = 'pending';
+      let role = 'member';
+      let updatedBy = 'self';
+      let note = '';
+
+      if (isAdm) {
+        status = 'approved';
+        role = 'admin';
+        updatedBy = emailLower;
+        note = 'Admin chính';
+      } else if (emailLower) {
+        try {
+          const invRes = await fetchFn(`${baseDoc}/invites/${encodeURIComponent(emailLower)}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${idToken}` },
+          });
+          if (invRes.ok) {
+            status = 'approved';
+            updatedBy = 'invite';
+          }
+        } catch {
+          // If invite check fails, safely default to pending
+        }
+      }
+
+      const payload = buildAccessPayload({
+        uid: account.uid,
+        email: emailLower,
+        displayName: account.displayName || emailLower || 'Google User',
+        photoURL: account.photoURL || '',
+        status,
+        role,
+        requestedAt: nowIso,
+        updatedAt: nowIso,
+        updatedBy,
+        note,
+      });
+
+      const patchRes = await fetchFn(accessUrl, {
+        method: 'PATCH',
+        headers: authHeaders(idToken),
+        body: JSON.stringify({ fields: toFirestoreFields(payload) }),
+      });
+
+      if (!patchRes.ok) {
+        if (isAdm) {
+          const fallbackAdm = saveCachedAccess(payload);
+          return { ok: true, status: 'approved', role: 'admin', note: payload.note, record: fallbackAdm, warning: `HTTP ${patchRes.status}` };
+        }
+        clearCachedAccess();
+        return { ok: false, status: 'error', code: patchRes.status, error: `Không gửi được yêu cầu phê duyệt (HTTP ${patchRes.status}).` };
+      }
+
+      if (payload.status === 'approved') {
+        const stored = saveCachedAccess(payload);
+        return { ok: true, status: 'approved', role: payload.role, note: payload.note, record: stored };
+      }
+      clearCachedAccess();
+      return { ok: false, status: 'pending', role: 'member', note: '', record: payload };
+    }
+
+    if (getRes.status === 403 && isAdm) {
+      const admRec = saveCachedAccess(buildAccessPayload({
+        uid: account.uid,
+        email: emailLower,
+        displayName: account.displayName || 'Admin',
+        photoURL: account.photoURL || '',
+        status: 'approved',
+        role: 'admin',
+        updatedBy: emailLower,
+        note: 'Admin chính',
+      }));
+      return { ok: true, status: 'approved', role: 'admin', record: admRec, warning: 'HTTP 403' };
+    }
+
+    const cached = loadCachedAccess();
+    if (cached && cached.uid === account.uid && cached.status === 'approved' && getRes.status >= 500) {
+      return { ok: true, status: 'approved', role: isAdm ? 'admin' : cached.role, offline: true, record: cached };
+    }
+    return { ok: false, status: 'error', code: getRes.status, error: `Lỗi kiểm tra quyền (HTTP ${getRes.status}).` };
+  } catch (err) {
+    const cached = loadCachedAccess();
+    if (cached && cached.uid === account.uid && cached.status === 'approved') {
+      return { ok: true, status: 'approved', role: isAdm ? 'admin' : cached.role, offline: true, record: cached };
+    }
+    return { ok: false, status: 'error', error: err?.message || 'Lỗi mạng khi kiểm tra quyền truy cập.' };
+  }
+}
+
+export async function adminListAccessRequests({
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const url = `${getBaseDoc(cfg)}:runQuery`;
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'access' }],
+        limit: 200,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Không tải được danh sách tài khoản (HTTP ${res.status}).`);
+  const rows = await res.json();
+  const order = { pending: 0, approved: 1, kicked: 2 };
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r?.document?.fields)
+    .map((r) => fromFirestoreFields(r.document.fields))
+    .sort((a, b) => {
+      const oa = order[a.status] ?? 9;
+      const ob = order[b.status] ?? 9;
+      if (oa !== ob) return oa - ob;
+      return String(b.updatedAt || b.requestedAt || '').localeCompare(String(a.updatedAt || a.requestedAt || ''));
+    });
+}
+
+export async function adminSetUserAccess({
+  uid,
+  existingRecord = {},
+  status,
+  note = '',
+  adminEmail = loadAccount()?.email || ADMIN_EMAILS[0],
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!uid || !['approved', 'pending', 'kicked'].includes(status)) {
+    throw new Error('Thiếu UID hoặc trạng thái không hợp lệ.');
+  }
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const baseDoc = getBaseDoc(cfg);
+  const nowIso = new Date().toISOString();
+  const emailLower = String(existingRecord.email || '').trim().toLowerCase();
+  const payload = buildAccessPayload({
+    uid,
+    email: emailLower,
+    displayName: existingRecord.displayName || emailLower || 'Google User',
+    photoURL: existingRecord.photoURL || '',
+    status,
+    role: existingRecord.role === 'admin' && isAdminEmail(emailLower) ? 'admin' : 'member',
+    requestedAt: existingRecord.requestedAt || nowIso,
+    updatedAt: nowIso,
+    updatedBy: String(adminEmail || ADMIN_EMAILS[0]).toLowerCase(),
+    note: String(note ?? existingRecord.note ?? '').slice(0, 200),
+  });
+
+  const res = await fetchFn(`${baseDoc}/access/${encodeURIComponent(uid)}`, {
+    method: 'PATCH',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({ fields: toFirestoreFields(payload) }),
+  });
+  if (!res.ok) throw new Error(`Cập nhật quyền thất bại (HTTP ${res.status}).`);
+
+  // When kicking a user, also remove them from leaderboard & revoke any pre-approved invite.
+  if (status === 'kicked') {
+    const cleanups = [
+      fetchFn(`${baseDoc}/leaderboard/${encodeURIComponent(uid)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${idToken}` },
+      }).catch(() => {}),
+    ];
+    if (emailLower) {
+      cleanups.push(
+        fetchFn(`${baseDoc}/invites/${encodeURIComponent(emailLower)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${idToken}` },
+        }).catch(() => {})
+      );
+    }
+    await Promise.all(cleanups);
+  }
+  return payload;
+}
+
+export async function adminDeleteUserAccess({
+  uid,
+  email = '',
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!uid) throw new Error('Thiếu UID cần xóa.');
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const baseDoc = getBaseDoc(cfg);
+  const headers = { Authorization: `Bearer ${idToken}` };
+  const emailLower = String(email || '').trim().toLowerCase();
+  const res = await fetchFn(`${baseDoc}/access/${encodeURIComponent(uid)}`, {
+    method: 'DELETE',
+    headers,
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Không xóa được hồ sơ quyền (HTTP ${res.status}).`);
+  }
+  const cleanups = [
+    fetchFn(`${baseDoc}/users/${encodeURIComponent(uid)}`, { method: 'DELETE', headers }).catch(() => {}),
+    fetchFn(`${baseDoc}/leaderboard/${encodeURIComponent(uid)}`, { method: 'DELETE', headers }).catch(() => {}),
+  ];
+  if (emailLower) {
+    cleanups.push(
+      fetchFn(`${baseDoc}/invites/${encodeURIComponent(emailLower)}`, { method: 'DELETE', headers }).catch(() => {})
+    );
+  }
+  await Promise.all(cleanups);
+  return true;
+}
+
+export async function adminListInvites({
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const url = `${getBaseDoc(cfg)}:runQuery`;
+  const res = await fetchFn(url, {
+    method: 'POST',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'invites' }],
+        limit: 200,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Không tải được danh sách duyệt trước (HTTP ${res.status}).`);
+  const rows = await res.json();
+  return (Array.isArray(rows) ? rows : [])
+    .filter((r) => r?.document?.fields)
+    .map((r) => fromFirestoreFields(r.document.fields))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+}
+
+export async function adminAddInvite({
+  email,
+  note = '',
+  adminEmail = loadAccount()?.email || ADMIN_EMAILS[0],
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLower) || emailLower.length > 120) {
+    throw new Error('Email Gmail không hợp lệ.');
+  }
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const payload = {
+    email: emailLower,
+    note: String(note || '').trim().slice(0, 200),
+    createdAt: new Date().toISOString(),
+    createdBy: String(adminEmail || ADMIN_EMAILS[0]).toLowerCase(),
+  };
+  const res = await fetchFn(`${getBaseDoc(cfg)}/invites/${encodeURIComponent(emailLower)}`, {
+    method: 'PATCH',
+    headers: authHeaders(idToken),
+    body: JSON.stringify({ fields: toFirestoreFields(payload) }),
+  });
+  if (!res.ok) throw new Error(`Không thêm được email duyệt trước (HTTP ${res.status}).`);
+  return payload;
+}
+
+export async function adminDeleteInvite({
+  email,
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower) throw new Error('Thiếu email cần thu hồi.');
+  if (!cfg?.projectId || !idToken || typeof fetchFn !== 'function') {
+    throw new Error('Thiếu phiên đăng nhập Admin hợp lệ.');
+  }
+  const res = await fetchFn(`${getBaseDoc(cfg)}/invites/${encodeURIComponent(emailLower)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Không thu hồi được email duyệt trước (HTTP ${res.status}).`);
+  }
+  return true;
 }
