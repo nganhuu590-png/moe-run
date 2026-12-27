@@ -145,7 +145,7 @@ class GpsForegroundService : Service(), LocationListener {
     private fun updateNotificationStats(distKm: String, duration: String, pace: String) {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val notif = buildNotification(
-            "Moe Run · $distKm km ($dur)",
+            "Moe Run · $distKm km ($duration)",
             "Tốc độ $pace /km · GPS vệ tinh offline"
         )
         mgr.notify(NOTIFICATION_ID, notif)
