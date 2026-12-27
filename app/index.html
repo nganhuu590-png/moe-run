@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=37">
+  <link rel="stylesheet" href="./styles.css?v=38">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v37</span>
+            <span id="version-badge" class="badge badge-volt">v38</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -120,10 +120,31 @@
           <button id="btn-treadmill" class="chip-btn" type="button" aria-pressed="false" title="Đo bước chân trong nhà không cần GPS">Máy chạy</button>
           <button id="btn-treadmill-step" class="chip-btn active" type="button" hidden title="Chạm mô phỏng 1 bước chân trên máy chạy">+1 bước</button>
           <button id="btn-ble-hr" class="chip-btn" type="button" aria-pressed="false" title="Kết nối vòng/dây đeo nhịp tim Bluetooth LE (HR)">❤️ HR</button>
+          <button id="btn-route-plan" class="chip-btn" type="button" aria-pressed="false" title="Chạm bản đồ tự vẽ cung chạy bám phố thực A* &amp; dẫn đường giọng nói">🧭 Vẽ cung</button>
           <button id="btn-open-proof" class="chip-btn" type="button" title="Tự chạy kiểm chứng GPS, A* &amp; công thức khoa học 100% offline">🔬 Kiểm chứng</button>
           <button id="btn-sos" class="chip-btn danger" type="button" title="Gửi tin nhắn SMS khẩn cấp kèm tọa độ GPS offline">SOS</button>
         </div>
         <div id="ble-hr-status" class="mini-help-note hr-live-note" hidden></div>
+
+        <div id="route-plan-bar" class="route-plan-bar" hidden>
+          <div id="route-plan-info" class="route-plan-info">Chạm bản đồ chọn điểm A → B (tự bám phố thực A*)</div>
+          <div class="route-plan-btns">
+            <button id="btn-rp-undo" class="chip-btn" type="button">Hoàn tác</button>
+            <button id="btn-rp-loop" class="chip-btn" type="button">Khép vòng</button>
+            <button id="btn-rp-gpx" class="chip-btn" type="button">GPX</button>
+            <button id="btn-rp-guide" class="chip-btn active" type="button">Dẫn đường</button>
+            <button id="btn-rp-clear" class="chip-btn danger" type="button">Xóa</button>
+          </div>
+        </div>
+
+        <div id="nav-cue-bar" class="nav-cue-bar" hidden>
+          <span id="nav-cue-icon" class="nav-cue-icon">🧭</span>
+          <div class="nav-cue-body">
+            <strong id="nav-cue-text">Sẵn sàng dẫn đường</strong>
+            <span id="nav-cue-rem">Còn 0.00 km</span>
+          </div>
+          <button id="btn-nav-stop" class="chip-btn danger" type="button" title="Tắt dẫn đường">×</button>
+        </div>
 
         <div id="body-recheck-banner" class="recheck-banner" hidden>
           <span id="body-recheck-text">Đến kỳ cân đo lại chiều cao &amp; cân nặng!</span>
@@ -471,6 +492,19 @@
         <button id="btn-analytics-proof" class="cta-btn cta-volt" type="button" style="width:100%;min-height:40px;font-size:13px">🔬 Mở Phòng Kiểm Chứng (6 bài test)</button>
       </article>
 
+      <article class="glass-card readiness-card">
+        <div class="card-head">
+          <h2>SẴN SÀNG HÔM NAY &amp; HỒI PHỤC</h2>
+          <span id="an-readiness-badge" class="badge badge-volt">Sẵn sàng</span>
+        </div>
+        <div class="kpi-grid kpi-grid-3" style="margin-bottom:6px">
+          <div class="kpi-box"><span class="metric-label">Điểm sẵn sàng</span><strong id="an-readiness-score" class="accent-volt">78</strong><small>/ 100 điểm</small></div>
+          <div class="kpi-box"><span class="metric-label">Hồi phục</span><strong id="an-recovery-hours">0h</strong><small>giờ còn lại</small></div>
+          <div class="kpi-box"><span class="metric-label">Đều nhịp (CV)</span><strong id="an-consistency-pct">--</strong><small>ổn định pace</small></div>
+        </div>
+        <div id="an-readiness-advice" class="callout ok">Hôm nay sẵn sàng tập bình thường.</div>
+      </article>
+
       <article class="glass-card">
         <div class="card-head">
           <h2>THỂ LỰC &amp; MỆT MỎI</h2>
@@ -697,13 +731,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v37-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v38-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v37</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v38</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -965,6 +999,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=37"></script>
+  <script type="module" src="./app.js?v=38"></script>
 </body>
 </html>

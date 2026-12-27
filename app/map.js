@@ -149,6 +149,7 @@ export class OfflineVectorMap {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.theme = options.theme === 'light' ? 'light' : 'dark';
     this.onPan = options.onPan || (() => {});
+    this.onTap = options.onTap || (() => {});
 
     this.cityMeta = CITIES.nhatrang;
     this.centerLon = this.cityMeta.center[1];
@@ -169,6 +170,8 @@ export class OfflineVectorMap {
     this.ghostPos = null; // { lat, lng }
     this.guideRoute = null; // { label, waypoints: [[lat,lng], ...] }
     this.proofOverlay = null; // { straightPts: [[lat,lng],[lat,lng]], roadPts: [[lat,lng],...] }
+    this.plannedRoute = null; // { waypoints, pathPts, turns }
+    this._tapCand = null;
     this.colorMode = 'speed'; // 'speed' | 'slope' | 'solid'
     this.heatmapMode = true;
     this.searchIndex = [];
@@ -388,7 +391,27 @@ export class OfflineVectorMap {
     this.compareRoutes = null;
     this.lifetimeRoutes = null;
     this.proofOverlay = null;
+    this.plannedRoute = null;
     this.requestRender();
+  }
+
+  setPlannedRoute(planned) {
+    if (!planned || (!planned.pathPts?.length && !planned.waypoints?.length)) {
+      this.plannedRoute = null;
+      this.requestRender();
+      return;
+    }
+    this.plannedRoute = planned;
+    this.requestRender();
+  }
+
+  screenToLatLng(px, py) {
+    const scale = Math.pow(2, this.zoom);
+    const cwx = lonToWorldX(this.centerLon);
+    const cwy = latToWorldY(this.centerLat);
+    const wx = cwx + (px - this.width / 2) / scale;
+    const wy = cwy + (py - this.height / 2) / scale;
+    return { lat: worldYToLat(wy), lng: worldXToLon(wx) };
   }
 
   setProofOverlay(proof) {
@@ -498,7 +521,10 @@ export class OfflineVectorMap {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (this.pointers.size === 2) {
+      if (this.pointers.size === 1) {
+        this._tapCand = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      } else if (this.pointers.size === 2) {
+        this._tapCand = null;
         this.lastPinchDist = this.getPinchDist();
       }
     });
@@ -507,6 +533,12 @@ export class OfflineVectorMap {
       const prev = this.pointers.get(e.pointerId);
       if (!prev) return;
       const cur = { x: e.clientX, y: e.clientY };
+
+      if (this._tapCand && this._tapCand.id === e.pointerId) {
+        if (Math.hypot(cur.x - this._tapCand.x, cur.y - this._tapCand.y) > 7) {
+          this._tapCand.moved = true;
+        }
+      }
 
       if (this.pointers.size === 1) {
         const dx = cur.x - prev.x;
@@ -534,6 +566,13 @@ export class OfflineVectorMap {
     });
 
     const endPtr = (e) => {
+      if (this._tapCand && this._tapCand.id === e.pointerId && !this._tapCand.moved) {
+        const rect = c.getBoundingClientRect();
+        this.onTap(this.screenToLatLng(e.clientX - rect.left, e.clientY - rect.top));
+      }
+      if (this._tapCand && this._tapCand.id === e.pointerId) {
+        this._tapCand = null;
+      }
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.lastPinchDist = null;
     };
@@ -738,6 +777,48 @@ export class OfflineVectorMap {
     if (this.guideRoute && Array.isArray(this.guideRoute.waypoints) && this.guideRoute.waypoints.length >= 2) {
       const gPts = this.guideRoute.waypoints.map(([lat, lng]) => ({ lat, lng, speed: 0 }));
       this.drawRouteLatLng(ctx, gPts, '#38bdf8', 'rgba(56,189,248,0.20)', th, sx, sy, false, true, false);
+    }
+
+    // Custom A* Street Route Builder & Live Navigation Route (v38)
+    if (this.plannedRoute) {
+      const pPts = this.plannedRoute.pathPts || [];
+      if (pPts.length >= 2) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx(lonToWorldX(pPts[0][1])), sy(latToWorldY(pPts[0][0])));
+        for (let i = 1; i < pPts.length; i++) {
+          ctx.lineTo(sx(lonToWorldX(pPts[i][1])), sy(latToWorldY(pPts[i][0])));
+        }
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 11;
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 4.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+      const wps = this.plannedRoute.waypoints || [];
+      for (let i = 0; i < wps.length; i++) {
+        const px = sx(lonToWorldX(wps[i][1]));
+        const py = sy(latToWorldY(wps[i][0]));
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(px, py, 9.5, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 ? '#c6ff00' : (i === wps.length - 1 ? '#ff2a3c' : '#0ea5e9');
+        ctx.fill();
+        ctx.strokeStyle = '#050507';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = i === 0 ? '#050507' : '#ffffff';
+        ctx.font = '800 9.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const lbl = i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
+        ctx.fillText(lbl, px, py + 0.5);
+        ctx.restore();
+      }
     }
 
     // Compare dual routes mode (A solid orange, B dashed cyan)

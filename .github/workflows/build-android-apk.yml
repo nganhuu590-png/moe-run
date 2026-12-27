@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (41 checks)
+      - name: Run unit tests (42 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,27 +88,26 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v37-android.apk"
-          ls -lh MoeRun-v37-android.apk
+          cp "$APK_SRC" "MoeRun-v38-android.apk"
+          ls -lh MoeRun-v38-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v37-android-apk
-          path: MoeRun-v37-android.apk
+          name: MoeRun-v38-android-apk
+          path: MoeRun-v38-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v37)"
+          name: "Moe Run Android APK (Latest Offline v38)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
-            - **Phòng Kiểm Chứng Trực Quan `v37`**: tự chạy **6 bài kiểm chứng** GPS/A\*/sinh lý học ngay trên máy (0 mạng), vẽ thẳng **đường chim bay đỏ nét đứt vs đường phố thực A\* Neon Volt** lên bản đồ, xem nhật ký kiểm toán sóng GPS trực tiếp & công thức thay số có DOI
-            - **Chi tiết buổi chạy siêu cấp & Analytics Pro `v37`**: biểu đồ Tốc độ + Cao độ, split từng km, 5 vùng VDOT, lịch nhiệt 16 tuần, Streak/Eddington, so sánh A vs B, lập kế hoạch chia Pace Negative-Split cho 5K/10K/21K/42K
-            - **Độ chính xác GPS tối đa `v36` + GNSS 1Hz thật**: HMM Multi-Candidate Top-4 A\*, chiếu vuông góc, Adaptive Kalman giữ góc cua 90°, cộng dốc 3D, `minDistance = 0f`, đếm vệ tinh `GnssStatus.Callback`
-            - **Khớp đường thực A\* Offline `v35`** + lưu bền `gps_fix_buffer.jsonl` (14.400 điểm ~4 giờ) + **Tắt tối ưu pin Android**
-            - **Cổng phê duyệt Google bảo mật cao & Web Admin `/admin.html`**
-          files: MoeRun-v37-android.apk
+            - **Tự vẽ cung chạy bám phố thực A\* & dẫn đường giọng nói `v38`**: chạm 2+ điểm trên bản đồ Nha Trang / BMT → tự uốn theo đúng từng góc phố, Khép vòng, xuất GPX, báo `↱ Rẽ phải sau Xm` & cảnh báo lệch cung `> 38m`
+            - **Điểm Sẵn Sàng (0–100) + Đồng hồ hồi phục (giờ) + Độ đều nhịp chạy `v38`** (chuẩn Garmin/Coros)
+            - **Phòng Kiểm Chứng Trực Quan `v37`**: 6 bài test offline, vẽ thẳng đường chim bay đỏ vs đường phố thực A\* Neon Volt, chi tiết buổi chạy & Analytics Pro
+            - **GNSS 1Hz thật + HMM Top-4 A\* + bộ đệm đĩa `gps_fix_buffer.jsonl` (14.400 điểm ~4 giờ)**
+          files: MoeRun-v38-android.apk
           make_latest: true

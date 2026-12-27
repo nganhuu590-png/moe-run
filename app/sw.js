@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moe-run-offline-v37';
+const CACHE_NAME = 'moe-run-offline-v38';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
   './map.js',
   './router.js',
   './proof.js',
+  './coach.js',
   './storage.js',
   './auth-sync.js',
   './gym-visual.js',

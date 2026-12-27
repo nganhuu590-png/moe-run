@@ -20,6 +20,12 @@ import {
 } from '../app/proof.js';
 import { drawRunProfileChart } from '../app/charts.js';
 import {
+  buildPlannedStreetRoute,
+  evaluateLiveNavigation,
+  computeTrainingReadiness,
+  buildPlannedRouteGpx,
+} from '../app/coach.js';
+import {
   haversineMeters,
   filterGpsSample,
   GpsKalmanFilter,
@@ -347,7 +353,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v37'), 'Expected SW cache moe-run-offline-v37');
+  assert.ok(swText.includes('moe-run-offline-v38'), 'Expected SW cache moe-run-offline-v38');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1172,7 +1178,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v37'), 'Expected v37 badge in index.html');
+  assert.ok(html.includes('v38'), 'Expected v38 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1415,7 +1421,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 37'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 38'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2119,7 +2125,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "37.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "38.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2310,11 +2316,82 @@ test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT)
   assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
-  assert.ok(html.includes('MoeRun-v37-android.apk'));
+  assert.ok(html.includes('MoeRun-v38-android.apk'));
   assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
   assert.ok(html.includes('30 công trình Google Scholar DOI'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV37 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV37, [], `Missing DOM IDs after v37: ${missingV37.join(', ')}`);
+});
+
+test('v38 Offline Street Route Builder (NT & BMT), Turn-by-Turn Navigation + Off-Route Alert, Readiness Score & Recovery Hours', () => {
+  const ntRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/nhatrang-map.json.gz'))).toString('utf8'));
+  const ntRouter = new OfflineRoadRouter().loadFromMapData(ntRaw);
+  // 3-point closed loop in Nha Trang
+  const ntLoop = buildPlannedStreetRoute(
+    [[12.2388, 109.1967], [12.2452, 109.1912], [12.2465, 109.1965], [12.2388, 109.1967]],
+    ntRouter,
+    { weightKg: 65, calcSpeedKmh: 10 }
+  );
+  assert.equal(ntLoop.snappedLegs, 3);
+  assert.equal(ntLoop.totalLegs, 3);
+  assert.ok(ntLoop.pathPts.length >= 8, `Expected curved street path, got ${ntLoop.pathPts.length}`);
+  assert.ok(ntLoop.distanceM > 1000 && ntLoop.estMin >= 5 && ntLoop.estKcal > 50);
+  assert.ok(ntLoop.turns.length >= 2 && ntLoop.turns[ntLoop.turns.length - 1].action === 'Về đích');
+
+  const bmtRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/bmt-map.json.gz'))).toString('utf8'));
+  const bmtRouter = new OfflineRoadRouter().loadFromMapData(bmtRaw);
+  const bmtRoute = buildPlannedStreetRoute([[12.6797, 108.0447], [12.6881, 108.0522]], bmtRouter);
+  assert.equal(bmtRoute.snappedLegs, 1);
+  assert.ok(bmtRoute.pathPts.length >= 4 && bmtRoute.distanceM > 1000);
+
+  // Live navigation: on-route vs off-route (> 38m)
+  const onPos = { lat: ntLoop.pathPts[1][0], lng: ntLoop.pathPts[1][1] };
+  const navOn = evaluateLiveNavigation(onPos, ntLoop.pathPts, ntLoop.turns);
+  assert.equal(navOn.active, true);
+  assert.equal(navOn.offRoute, false);
+  assert.ok(navOn.remainingM > 500 && navOn.cueText.length > 3);
+
+  const offPos = { lat: ntLoop.pathPts[1][0] + 0.001, lng: ntLoop.pathPts[1][1] + 0.001 }; // ~150m away
+  const navOff = evaluateLiveNavigation(offPos, ntLoop.pathPts, ntLoop.turns);
+  assert.equal(navOff.offRoute, true);
+  assert.ok(navOff.offRouteM > 80 && navOff.cueText.includes('Lệch cung'));
+
+  // Planned route GPX export
+  const gpx = buildPlannedRouteGpx(ntLoop, 'TP. Nha Trang');
+  assert.ok(gpx.includes('xmlns="http://www.topografix.com/GPX/1/1"') && gpx.includes('<trkpt '));
+
+  // Readiness Score & Recovery Hours
+  const nowMs = Date.UTC(2026, 11, 27, 14, 0, 0);
+  const rdFresh = computeTrainingReadiness({ runs: [], gymState: {}, profile: {}, nowMs });
+  assert.ok(rdFresh.score >= 70 && rdFresh.recoveryHoursRemaining === 0);
+
+  const rdTired = computeTrainingReadiness({
+    runs: [{
+      startedAt: nowMs - 2 * 3600_000,
+      endedAt: nowMs - 3600_000, // 1h ago
+      distanceM: 12000,
+      durationMs: 3600_000,
+      rTSS: 115,
+      rpe: 9,
+      splits: [{ km: 1, splitSec: 300 }, { km: 2, splitSec: 305 }, { km: 3, splitSec: 298 }],
+    }],
+    gymState: {},
+    profile: {},
+    nowMs,
+  });
+  assert.ok(rdTired.score < rdFresh.score && rdTired.recoveryHoursRemaining >= 20);
+  assert.ok(rdTired.consistencyPct >= 90 && rdTired.consistencyPct <= 100);
+
+  // SW precache, map helpers & 100% DOM ID integrity
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("'./coach.js'"), 'sw.js must precache ./coach.js');
+  const mapJs = fs.readFileSync(path.join(APP_DIR, 'map.js'), 'utf8');
+  assert.ok(mapJs.includes('setPlannedRoute') && mapJs.includes('screenToLatLng'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV38 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV38, [], `Missing DOM IDs after v38: ${missingV38.join(', ')}`);
 });

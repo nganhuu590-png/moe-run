@@ -52,6 +52,12 @@ import {
   buildRacePacingPlan,
 } from './proof.js';
 import {
+  buildPlannedStreetRoute,
+  evaluateLiveNavigation,
+  computeTrainingReadiness,
+  buildPlannedRouteGpx,
+} from './coach.js';
+import {
   renderMuscleBodyMapSvg,
   MUSCLE_LABELS,
 } from './gym-visual.js';
@@ -192,8 +198,21 @@ const el = {
   btnTreadmill: $('btn-treadmill'),
   btnTreadmillStep: $('btn-treadmill-step'),
   btnBleHr: $('btn-ble-hr'),
+  btnRoutePlan: $('btn-route-plan'),
   btnOpenProof: $('btn-open-proof'),
   btnSos: $('btn-sos'),
+  routePlanBar: $('route-plan-bar'),
+  routePlanInfo: $('route-plan-info'),
+  btnRpUndo: $('btn-rp-undo'),
+  btnRpLoop: $('btn-rp-loop'),
+  btnRpGpx: $('btn-rp-gpx'),
+  btnRpGuide: $('btn-rp-guide'),
+  btnRpClear: $('btn-rp-clear'),
+  navCueBar: $('nav-cue-bar'),
+  navCueIcon: $('nav-cue-icon'),
+  navCueText: $('nav-cue-text'),
+  navCueRem: $('nav-cue-rem'),
+  btnNavStop: $('btn-nav-stop'),
   liveZoneBadge: $('live-zone-badge'),
   bleHrStatus: $('ble-hr-status'),
   bodyRecheckBanner: $('body-recheck-banner'),
@@ -324,6 +343,11 @@ const el = {
   progressPhotoList: $('progress-photo-list'),
   // Analytics
   btnAnalyticsProof: $('btn-analytics-proof'),
+  anReadinessBadge: $('an-readiness-badge'),
+  anReadinessScore: $('an-readiness-score'),
+  anRecoveryHours: $('an-recovery-hours'),
+  anConsistencyPct: $('an-consistency-pct'),
+  anReadinessAdvice: $('an-readiness-advice'),
   btnSeedDemo: $('btn-seed-demo'),
   anCtl: $('an-ctl'),
   anAtl: $('an-atl'),
@@ -515,6 +539,77 @@ let activeRouter = null;
 let lastProofResult = null;
 let activeDetailRun = null;
 let selectedRacePredIdx = -1;
+let routePlanMode = false;
+let plannedWaypoints = [];
+let plannedRouteObj = null;
+let activeNavRoute = null;
+let lastNavVoiceKey = '';
+let lastOffRouteVoiceMs = 0;
+
+function updateRoutePlanUi() {
+  if (el.btnRoutePlan) {
+    el.btnRoutePlan.classList.toggle('active', routePlanMode);
+    el.btnRoutePlan.setAttribute('aria-pressed', String(routePlanMode));
+  }
+  if (el.routePlanBar) el.routePlanBar.hidden = !routePlanMode;
+  if (!el.routePlanInfo) return;
+  if (!plannedWaypoints.length) {
+    el.routePlanInfo.textContent = 'Chạm bản đồ chọn điểm A → B (tự bám phố thực A*)';
+  } else if (plannedWaypoints.length === 1) {
+    el.routePlanInfo.textContent = 'Đã chọn điểm A — chạm tiếp điểm B để vẽ đường phố thực!';
+  } else if (plannedRouteObj) {
+    const kmStr = formatDistance(plannedRouteObj.distanceM);
+    const turnCount = Math.max(0, (plannedRouteObj.turns?.length || 1) - 1);
+    const snapTxt = plannedRouteObj.snappedLegs === plannedRouteObj.totalLegs
+      ? 'A* khớp 100%'
+      : `A* ${plannedRouteObj.snappedLegs}/${plannedRouteObj.totalLegs} chặng`;
+    el.routePlanInfo.textContent = `${kmStr} km · ~${plannedRouteObj.estMin}p · ${plannedRouteObj.estKcal} kcal · ${turnCount} khúc cua (${snapTxt})`;
+  }
+  const hasPath = Boolean(plannedRouteObj && plannedRouteObj.pathPts?.length >= 2);
+  if (el.btnRpUndo) el.btnRpUndo.disabled = plannedWaypoints.length === 0;
+  if (el.btnRpLoop) el.btnRpLoop.disabled = plannedWaypoints.length < 2;
+  if (el.btnRpGpx) el.btnRpGpx.disabled = !hasPath;
+  if (el.btnRpGuide) el.btnRpGuide.disabled = !hasPath;
+}
+
+function rebuildPlannedRoute() {
+  plannedRouteObj = plannedWaypoints.length >= 1
+    ? buildPlannedStreetRoute(plannedWaypoints, activeRouter, profile)
+    : null;
+  map.setPlannedRoute(plannedRouteObj);
+  updateRoutePlanUi();
+}
+
+function handleMapTap(pt) {
+  if (!routePlanMode || !pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) return;
+  plannedWaypoints.push([pt.lat, pt.lng]);
+  rebuildPlannedRoute();
+}
+
+function clearPlannedAndNav() {
+  routePlanMode = false;
+  plannedWaypoints = [];
+  plannedRouteObj = null;
+  activeNavRoute = null;
+  lastNavVoiceKey = '';
+  map.setPlannedRoute(null);
+  if (el.navCueBar) el.navCueBar.hidden = true;
+  updateRoutePlanUi();
+}
+
+function downloadPlannedGpx() {
+  if (!plannedRouteObj || !(plannedRouteObj.pathPts?.length >= 2)) return;
+  const xml = buildPlannedRouteGpx(plannedRouteObj, CITIES[currentCityId]?.name || 'TP. Nha Trang');
+  const blob = new Blob([xml], { type: 'application/gpx+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `moe-run-cung-${currentCityId}.gpx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function parseTimeToSec(str) {
   const parts = String(str || '').split(':').map((x) => Number(x) || 0);
@@ -959,6 +1054,7 @@ function applyTheme(theme) {
 const map = new OfflineVectorMap(el.mapCanvas, {
   theme: currentTheme,
   onPan: () => el.btnGpsCenter.classList.remove('following'),
+  onTap: (pt) => handleMapTap(pt),
 });
 applyTheme(currentTheme);
 
@@ -1220,6 +1316,45 @@ function renderTelemetry(snap) {
   }
   if (el.dlgProofLab?.open && !el.proofPanelLive?.hidden) {
     renderProofLivePanel(snap);
+  }
+
+  // Turn-by-turn navigation & off-route voice alert (v38)
+  if (el.navCueBar) {
+    if (activeNavRoute && activeNavRoute.pathPts?.length >= 2) {
+      if (snap.state === 'running' && snap.lastPosition) {
+        const nav = evaluateLiveNavigation(snap.lastPosition, activeNavRoute.pathPts, activeNavRoute.turns);
+        if (nav.active) {
+          el.navCueBar.hidden = false;
+          el.navCueBar.classList.toggle('off-route', nav.offRoute);
+          if (el.navCueIcon) el.navCueIcon.textContent = nav.offRoute ? '⚠️' : (nav.nextTurn?.icon || '🧭');
+          if (el.navCueText) el.navCueText.textContent = nav.cueText;
+          if (el.navCueRem) el.navCueRem.textContent = `Còn ${formatDistance(nav.remainingM)} km`;
+          if (voiceEnabled && typeof speechSynthesis !== 'undefined') {
+            if (nav.offRoute) {
+              const nowMs = Date.now();
+              if (nowMs - lastOffRouteVoiceMs >= 25_000) {
+                lastOffRouteVoiceMs = nowMs;
+                speakVi(nav.voiceText);
+              }
+            } else if (nav.nextTurn && nav.distToTurnM <= 40) {
+              const key = `${nav.nextTurn.idx}:${nav.nextTurn.action}`;
+              if (key !== lastNavVoiceKey) {
+                lastNavVoiceKey = key;
+                speakVi(nav.voiceText);
+              }
+            }
+          }
+        }
+      } else {
+        el.navCueBar.hidden = false;
+        el.navCueBar.classList.remove('off-route');
+        if (el.navCueIcon) el.navCueIcon.textContent = '🧭';
+        if (el.navCueText) el.navCueText.textContent = `Sẵn sàng dẫn đường (${activeNavRoute.turns?.length || 1} mốc rẽ)`;
+        if (el.navCueRem) el.navCueRem.textContent = `Tổng ${formatDistance(activeNavRoute.distanceM)} km`;
+      }
+    } else {
+      el.navCueBar.hidden = true;
+    }
   }
 
   const idle = snap.state === 'idle';
@@ -2080,6 +2215,21 @@ function renderHeatFuel() {
 function renderAnalytics() {
   const runs = loadHistory();
   const ff = computeFitnessFatigue(runs, profile.thresholdSpeedKmh || 11.5);
+
+  if (el.anReadinessScore) {
+    const rd = computeTrainingReadiness({ runs, gymState, profile });
+    el.anReadinessScore.textContent = String(rd.score);
+    if (el.anReadinessBadge) {
+      el.anReadinessBadge.textContent = rd.statusLabel;
+      el.anReadinessBadge.className = `badge badge-${rd.grade === 'volt' ? 'volt' : rd.grade === 'ok' ? 'ok' : rd.grade === 'warn' ? 'warn' : 'danger'}`;
+    }
+    if (el.anRecoveryHours) el.anRecoveryHours.textContent = `${rd.recoveryHoursRemaining}h`;
+    if (el.anConsistencyPct) el.anConsistencyPct.textContent = rd.consistencyPct !== null ? `${rd.consistencyPct}%` : '--';
+    if (el.anReadinessAdvice) {
+      el.anReadinessAdvice.className = `callout ${rd.grade === 'danger' ? 'danger' : rd.grade === 'warn' ? 'warn' : 'ok'}`;
+      el.anReadinessAdvice.textContent = `${rd.readyAtLabel} · ${rd.advice}`;
+    }
+  }
 
   el.anCtl.textContent = ff.ctl.toFixed(1);
   el.anAtl.textContent = ff.atl.toFixed(1);
@@ -3047,16 +3197,66 @@ el.btnHeatmap.addEventListener('click', () => {
   updateHeatmapLegend();
 });
 
+el.btnRoutePlan?.addEventListener('click', () => {
+  routePlanMode = !routePlanMode;
+  updateRoutePlanUi();
+  el.statusNote.textContent = routePlanMode
+    ? 'Chế độ vẽ cung bật — chạm bản đồ để chọn điểm A → B!'
+    : 'Đã tắt chế độ chạm chấm điểm bản đồ.';
+});
+el.btnRpUndo?.addEventListener('click', () => {
+  if (!plannedWaypoints.length) return;
+  plannedWaypoints.pop();
+  rebuildPlannedRoute();
+});
+el.btnRpLoop?.addEventListener('click', () => {
+  if (plannedWaypoints.length < 2) return;
+  plannedWaypoints.push([plannedWaypoints[0][0], plannedWaypoints[0][1]]);
+  rebuildPlannedRoute();
+});
+el.btnRpGpx?.addEventListener('click', () => downloadPlannedGpx());
+el.btnRpGuide?.addEventListener('click', () => {
+  if (!plannedRouteObj || !(plannedRouteObj.pathPts?.length >= 2)) return;
+  activeNavRoute = plannedRouteObj;
+  lastNavVoiceKey = '';
+  routePlanMode = false;
+  updateRoutePlanUi();
+  renderTelemetry(tracker.getSnapshot());
+  el.statusNote.textContent = `Đã khóa cung dẫn đường ${formatDistance(activeNavRoute.distanceM)} km — bấm BẮT ĐẦU để nhận chỉ đường!`;
+});
+el.btnRpClear?.addEventListener('click', () => {
+  clearPlannedAndNav();
+  el.statusNote.textContent = 'Đã xóa cung tự vẽ.';
+});
+el.btnNavStop?.addEventListener('click', () => {
+  clearPlannedAndNav();
+  el.statusNote.textContent = 'Đã tắt dẫn đường.';
+});
+
 el.selPresetRoute?.addEventListener('change', () => {
   const id = el.selPresetRoute.value;
   if (!id) {
     map.setGuideRoute(null);
+    activeNavRoute = null;
+    map.setPlannedRoute(null);
+    if (el.navCueBar) el.navCueBar.hidden = true;
     return;
   }
   const route = getPresetRoutesForCity(currentCityId).find((r) => r.id === id);
   if (route) {
-    map.setGuideRoute(route);
-    el.statusNote.textContent = `Cung gợi ý: ${route.label}`;
+    if (activeRouter && activeRouter.ready) {
+      const snapped = buildPlannedStreetRoute(route.waypoints, activeRouter, profile);
+      activeNavRoute = snapped;
+      lastNavVoiceKey = '';
+      map.setGuideRoute(null);
+      map.setPlannedRoute(snapped);
+      map.fitLatLngs(snapped.pathPts);
+      renderTelemetry(tracker.getSnapshot());
+      el.statusNote.textContent = `Cung gợi ý bám phố A*: ${route.label} (${formatDistance(snapped.distanceM)} km)`;
+    } else {
+      map.setGuideRoute(route);
+      el.statusNote.textContent = `Cung gợi ý: ${route.label}`;
+    }
   }
 });
 

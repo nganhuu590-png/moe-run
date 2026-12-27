@@ -1,9 +1,6 @@
-# Yêu cầu nâng cấp Moe Run v37 — Siêu Cấp & Trung Tâm Kiểm Chứng Trực Quan 100% Offline ("Proof-First Pro Suite")
+# Yêu cầu nâng cấp Moe Run v38 — Tự Vẽ Cung Đường Theo Phố Thực A* + Chỉ Đường Giọng Nói + Sẵn Sàng & Hồi Phục (Garmin/Coros)
 
-- **Yêu cầu người dùng:** Nâng cấp mạnh hơn nữa, chi tiết hơn nữa, siêu cấp hơn nữa — nhưng mọi tính năng, con số và thuật toán phải **có chứng minh thực tế & đáng tin** ngay trong app để tự kiểm tra được.
-- **Các hạng mục chính (100% offline trên ổ `D:`, `0 node_modules`):**
-  1. **Trung Tâm Kiểm Chứng Trực Quan (`app/proof.js` + `#dlg-proof-lab`):** Tự chạy **6 bài kiểm chứng thật** ngay trên máy (0 mạng): WGS84 Haversine & chiếu vuông góc, HMM Multi-Candidate Top-4 A\* trên bản đồ Nha Trang / BMT thật, lọc gai GPS & dập trôi đèn đỏ, Kalman giữ góc cua 90°, cộng dốc 3D, và công thức sinh lý (ACSM, Mifflin-St Jeor, Tanaka, Brzycki). Cho phép **vẽ thẳng đường chim bay đỏ nét đứt vs đường cong phố thực A\* Neon Volt** lên bản đồ để mắt thấy tai nghe.
-  2. **Nhật ký kiểm toán GPS trực tiếp (`gpsAudit` trong `tracker.js`):** Đếm số điểm thô / đã nhận / từ chối (sai số cao, nhiễu, gai, trùng) / chặn trôi đứng yên / cộng dốc 3D (m) / khớp đường A\* (+m) và 8 bản ghi sóng gần nhất.
-  3. **Bảng Soi Chi Tiết Buổi Chạy Siêu Cấp (`#dlg-run-detail` + `drawRunProfileChart`):** Biểu đồ tốc độ + cao độ, bảng Split từng km (nhanh nhất / chậm nhất / đánh giá Negative Split), phân bổ 5 vùng VDOT (`E/M/T/I/R`), chứng nhận kiểm toán GPS, công thức thay số của chính buổi chạy, xuất GPX / Garmin TCX / Thẻ PNG.
-  4. **Analytics Pro Dashboard:** Lịch nhiệt 16 tuần (`drawActivityHeatmap` + chuỗi ngày Streak + Eddington), so sánh 2 buổi chạy A vs B (`drawSplitCompareChart` + chồng 2 cung trên bản đồ), chiến lược chia Pace Negative-Split & Nạp nước/Gel từng km khi bấm vào ô dự đoán 5K / 10K / 21K / 42K.
-  5. **Đồng bộ phiên bản & Android APK `v37`:** Sửa dòng `v34` cũ còn sót trong `#dlg-install` và `28 công trình` → `30 công trình`, nâng `CACHE_NAME` lên `moe-run-offline-v37`, precache `./proof.js`.
+- **Chạm bản đồ tự vẽ cung chạy bám phố thực A\* (`app/coach.js` + `app/map.js`):** Chọn 2+ điểm trên bản đồ Nha Trang / Buôn Ma Thuột → máy tự uốn theo từng góc phố/hẻm thực bằng A\* offline, báo km thực, thời gian dự kiến, calo, số khúc cua; hỗ trợ Hoàn tác, Khép vòng, xuất GPX.
+- **Chỉ đường từng khúc cua & cảnh báo lệch cung:** Thanh chỉ dẫn `↱ Rẽ phải sau 60m`, đọc giọng nói tiếng Việt trước khúc cua (`<= 40m`), cảnh báo lệch cung (`> 38m`); tự động uốn bám phố thực cho cả 6 cung gợi ý có sẵn.
+- **Điểm Sẵn Sàng Tập Luyện (0–100) + Đồng hồ hồi phục (giờ) + Độ đều nhịp chạy (`Consistency %`):** Hiển thị ngay đầu tab Phân tích dựa trên Banister TSB, Gabbett ACWR, giờ nghỉ sau buổi chạy gần nhất, RPE & khối lượng Gym.
+- **100% offline trên ổ `D:`, `0 node_modules`, precache `./coach.js`, `CACHE_NAME = moe-run-offline-v38`, Android APK `v38`.**

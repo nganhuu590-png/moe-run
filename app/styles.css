@@ -3519,6 +3519,73 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   font-variant-numeric: tabular-nums;
 }
 
+/* Street Route Builder, Turn-by-Turn Navigation & Readiness Card (v38) */
+.route-plan-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  margin-bottom: 6px;
+}
+
+.route-plan-info {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #e0f2fe;
+}
+
+.route-plan-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.nav-cue-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(198, 255, 0, 0.10);
+  border: 1px solid rgba(198, 255, 0, 0.45);
+  margin-bottom: 6px;
+}
+
+.nav-cue-bar.off-route {
+  background: rgba(255, 42, 60, 0.16);
+  border-color: rgba(255, 42, 60, 0.65);
+}
+
+.nav-cue-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.nav-cue-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-cue-body strong {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.nav-cue-body span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.readiness-card {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
 /* Desktop & Tablet Responsive Layout (v22) */
 @media (min-width: 900px) {
   .app-shell {
