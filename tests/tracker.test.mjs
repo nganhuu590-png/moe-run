@@ -331,7 +331,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v29'), 'Expected SW cache moe-run-offline-v29');
+  assert.ok(swText.includes('moe-run-offline-v30'), 'Expected SW cache moe-run-offline-v30');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1156,7 +1156,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v29'), 'Expected v29 badge in index.html');
+  assert.ok(html.includes('v30'), 'Expected v30 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1399,7 +1399,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 29'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 30'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1726,4 +1726,119 @@ test('v29 High-Security Google Approval Gate, Web Admin (/admin.html), Invites, 
   assert.ok(fbJson.includes('"/admin.html"') && fbJson.includes('"/admin"'));
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
   assert.ok(swText.includes("'./admin.html'") && swText.includes("'./admin.js'"));
+});
+
+test('v30 Approval bugfix: pending→approved invite self-upgrade, kicked blocked, photoURL sanitization & not_ready UI', async () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    // 1. Existing `pending` user auto-upgrades to `approved` when `/invites/{email}` exists
+    const calls = [];
+    let patchedFields = null;
+    const upRes = await verifyOrRequestAccess({
+      account: { uid: 'u_pend', email: 'lateinvite@gmail.com', displayName: 'Late Invite', photoURL: 'javascript:alert(1)', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-p',
+      fetchFn: async (url, opts) => {
+        calls.push(`${opts.method} ${url}`);
+        if (url.includes('/access/u_pend') && opts.method === 'GET') {
+          assert.equal(opts.cache, 'no-store');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              fields: {
+                uid: { stringValue: 'u_pend' },
+                email: { stringValue: 'lateinvite@gmail.com' },
+                displayName: { stringValue: 'Late Invite' },
+                photoURL: { stringValue: 'data:text/html,bad' },
+                status: { stringValue: 'pending' },
+                role: { stringValue: 'member' },
+                requestedAt: { stringValue: '2026-12-27T04:00:00Z' },
+                updatedAt: { stringValue: '2026-12-27T04:00:00Z' },
+                updatedBy: { stringValue: 'self' },
+                note: { stringValue: '' },
+              },
+            }),
+          };
+        }
+        if (url.includes('/invites/lateinvite%40gmail.com') && opts.method === 'GET') {
+          assert.equal(opts.cache, 'no-store');
+          return { ok: true, status: 200, json: async () => ({}) };
+        }
+        if (url.includes('/access/u_pend') && opts.method === 'PATCH') {
+          patchedFields = JSON.parse(opts.body).fields;
+          return { ok: true, status: 200 };
+        }
+        return { ok: false, status: 404 };
+      },
+    });
+    assert.equal(upRes.ok, true);
+    assert.equal(upRes.status, 'approved');
+    assert.equal(upRes.record.updatedBy, 'invite');
+    assert.equal(patchedFields.status.stringValue, 'approved');
+    assert.equal(patchedFields.updatedBy.stringValue, 'invite');
+    assert.equal(patchedFields.photoURL.stringValue, '', 'Non-HTTP photoURL must be sanitized to empty string');
+    assert.equal(loadCachedAccess().status, 'approved');
+
+    // 2. `kicked` user MUST NEVER self-upgrade even if `/invites/{email}` exists
+    clearCachedAccess();
+    let checkedInvite = false;
+    const kickRes = await verifyOrRequestAccess({
+      account: { uid: 'u_kick', email: 'kicked@gmail.com', displayName: 'Kicked', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok-k',
+      fetchFn: async (url, opts) => {
+        if (url.includes('/invites/')) checkedInvite = true;
+        if (url.includes('/access/u_kick') && opts.method === 'GET') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              fields: {
+                uid: { stringValue: 'u_kick' },
+                email: { stringValue: 'kicked@gmail.com' },
+                status: { stringValue: 'kicked' },
+                role: { stringValue: 'member' },
+                requestedAt: { stringValue: '2026-12-27T04:00:00Z' },
+                updatedAt: { stringValue: '2026-12-27T04:05:00Z' },
+                updatedBy: { stringValue: 'nganmoe2k3@gmail.com' },
+                note: { stringValue: 'Blocked' },
+              },
+            }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+      },
+    });
+    assert.equal(kickRes.ok, false);
+    assert.equal(kickRes.status, 'kicked');
+    assert.equal(checkedInvite, false, 'Kicked user must never check invites or self-upgrade');
+    assert.equal(loadCachedAccess(), null);
+  } finally {
+    delete globalThis.localStorage;
+  }
+
+  // 3. Static checks across firestore.rules, admin.js, app.js & auth-sync.js
+  const rules = fs.readFileSync(path.join(ROOT_DIR, 'firestore.rules'), 'utf8');
+  assert.ok(rules.includes("resource.data.status == 'pending'"));
+  assert.ok(rules.includes("request.resource.data.updatedBy == 'invite'"));
+  assert.ok(rules.includes("areImmutableFieldsUnchanged(['uid', 'email', 'role', 'requestedAt'])"));
+  assert.ok(rules.includes("areImmutableFieldsUnchanged(['email'])"));
+
+  const authSrc = fs.readFileSync(path.join(APP_DIR, 'auth-sync.js'), 'utf8');
+  assert.ok(authSrc.includes('export async function ensureFreshIdToken'));
+  assert.ok(authSrc.includes("cache: 'no-store'"));
+
+  const adminSrc = fs.readFileSync(path.join(APP_DIR, 'admin.js'), 'utf8');
+  assert.ok(adminSrc.includes('Duyệt qua Whitelist Gmail') && adminSrc.includes('upgradedCount'));
+
+  const appSrc = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  assert.ok(appSrc.includes("accessState.status === 'not_ready'"));
+  assert.ok(appSrc.includes('ensureFreshIdToken(undefined, { forceRefresh: true })'));
+  assert.ok(appSrc.includes('requestAnimationFrame(() => map.resize())'));
 });

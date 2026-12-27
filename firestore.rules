@@ -17,7 +17,11 @@ rules_version = '2';
 //   - create: admin (full valid schema), OR owner self-registration as 'member'
 //             with note == '' and matching token email (status 'pending'/'self',
 //             or 'approved'/'invite' only with verified email present in /invites)
-//   - update: admin only (valid schema, immutable uid & requestedAt)
+//   - update: admin (valid schema, immutable uid & requestedAt), OR owner
+//             self-upgrade ONLY from status 'pending' -> 'approved' with
+//             role == 'member', updatedBy == 'invite', immutable
+//             ['uid', 'email', 'role', 'requestedAt'], and verified token email
+//             present in /invites/{email.lower()} (never from 'kicked')
 //   - delete: admin only
 // Fields (all 10 required, no extraneous fields allowed):
 //   - uid: string (required, immutable, 1..128 chars, must equal path {uid})
@@ -36,11 +40,11 @@ rules_version = '2';
 // Access:
 //   - get: admin, OR verified user reading their own lowercased email doc
 //   - list: admin only (bounded limit <= 200)
-//   - create, update, delete: admin only (immutable email & createdAt on update)
+//   - create, update, delete: admin only (immutable email on update)
 // Fields (all 4 required, no extraneous fields allowed):
 //   - email: string (required, immutable, 3..120 chars, == emailKey, lowercased email)
 //   - note: string (required, 0..200 chars)
-//   - createdAt: string (required, immutable, 1..48 chars, ISO 8601 format)
+//   - createdAt: string (required, 1..48 chars, ISO 8601 format)
 //   - createdBy: string (required, 1..120 chars)
 //
 // Collection: /users/{uid}
@@ -358,9 +362,23 @@ service cloud.firestore {
         isAdmin() ||
         isValidSelfAccessCreate(request.resource.data, uid)
       );
-      allow update: if isAdmin() &&
-        isValidAccessDoc(request.resource.data, uid) &&
-        areImmutableFieldsUnchanged(['uid', 'requestedAt']);
+      allow update: if isValidAccessDoc(request.resource.data, uid) && (
+        (
+          isAdmin() &&
+          areImmutableFieldsUnchanged(['uid', 'requestedAt'])
+        ) ||
+        (
+          isOwner(uid) &&
+          isDocOwner() &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status == 'approved' &&
+          request.resource.data.role == 'member' &&
+          request.resource.data.updatedBy == 'invite' &&
+          areImmutableFieldsUnchanged(['uid', 'email', 'role', 'requestedAt']) &&
+          hasVerifiedEmail() &&
+          exists(/databases/$(database)/documents/invites/$(request.auth.token.email.lower()))
+        )
+      );
       allow delete: if isAdmin();
     }
 
@@ -377,7 +395,7 @@ service cloud.firestore {
         isValidInviteDoc(request.resource.data, emailKey);
       allow update: if isAdmin() &&
         isValidInviteDoc(request.resource.data, emailKey) &&
-        areImmutableFieldsUnchanged(['email', 'createdAt']);
+        areImmutableFieldsUnchanged(['email']);
       allow delete: if isAdmin();
     }
 

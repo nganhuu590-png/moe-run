@@ -325,11 +325,30 @@ el.btnRefresh?.addEventListener('click', loadAdminData);
 el.btnAddInvite?.addEventListener('click', async () => {
   try {
     const email = el.inpInviteEmail?.value || '';
+    const emailLower = email.trim().toLowerCase();
     const note = el.inpInviteNote?.value || '';
-    await adminAddInvite({ email, note });
+    await adminAddInvite({ email: emailLower, note });
+    const matches = allUsers.filter(
+      (u) => (u.email || '').trim().toLowerCase() === emailLower && u.status !== 'approved'
+    );
+    let upgradedCount = 0;
+    for (const m of matches) {
+      await adminSetUserAccess({
+        uid: m.uid,
+        existingRecord: m,
+        status: 'approved',
+        note: note || 'Duyệt qua Whitelist Gmail',
+      });
+      upgradedCount++;
+    }
     if (el.inpInviteEmail) el.inpInviteEmail.value = '';
     if (el.inpInviteNote) el.inpInviteNote.value = '';
-    showBanner(`Đã duyệt trước Gmail ${email.trim().toLowerCase()} ✓`, 'ok');
+    showBanner(
+      upgradedCount > 0
+        ? `Đã duyệt trước & mở khóa ngay cho ${emailLower} ✓`
+        : `Đã duyệt trước Gmail ${emailLower} ✓`,
+      'ok'
+    );
     await loadAdminData();
   } catch (err) {
     showBanner(err.message || 'Không thêm được Gmail.', 'danger');

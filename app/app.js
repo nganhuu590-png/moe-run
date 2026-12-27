@@ -104,6 +104,7 @@ import {
   signInLocalAccount,
   signInWithGoogleFirebase,
   restoreGoogleSession,
+  ensureFreshIdToken,
   verifyOrRequestAccess,
   isInAppBrowser,
   syncAccountToCloud,
@@ -3122,7 +3123,7 @@ function startPendingPoll() {
     if (accessState.status === 'pending' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
       enforceAccessGate({ silent: true });
     }
-  }, 15_000);
+  }, 6_000);
 }
 
 function closeAllOpenDialogs() {
@@ -3132,6 +3133,7 @@ function closeAllOpenDialogs() {
 }
 
 function applyAuthGateUi(nextState = {}) {
+  const wasApproved = accessState.status === 'approved';
   accessState = { ...accessState, ...nextState };
   const acc = loadAccount();
   const isApproved = accessState.status === 'approved';
@@ -3147,6 +3149,13 @@ function applyAuthGateUi(nextState = {}) {
     if (el.authGateOverlay) el.authGateOverlay.hidden = true;
     if (appShellEl) appShellEl.removeAttribute('inert');
     if (el.gateError) el.gateError.hidden = true;
+    if (!wasApproved) {
+      renderRankAndAccount();
+      renderTelemetry(tracker.getSnapshot());
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => map.resize());
+    }
     if (!recoveredRun && !isOnboarded()) {
       openOnboardingDialog();
     }
@@ -3210,6 +3219,14 @@ function applyAuthGateUi(nextState = {}) {
     if (el.btnGateGoogle) el.btnGateGoogle.hidden = true;
     if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
     if (el.btnGateSignout) el.btnGateSignout.hidden = false;
+  } else if (accessState.status === 'not_ready') {
+    stopPendingPoll();
+    if (el.gateBadge) { el.gateBadge.textContent = 'CẦN LÀM MỚI PHIÊN'; el.gateBadge.className = 'badge badge-warn'; }
+    if (el.gateTitle) el.gateTitle.innerHTML = 'LÀM MỚI <span>ĐĂNG NHẬP</span>';
+    if (el.gateDesc) el.gateDesc.textContent = "Phiên đăng nhập Google chưa sẵn sàng hoặc đã hết hạn. Bấm 'Đăng nhập bằng Google' để làm mới và vào app.";
+    if (el.btnGateGoogle) el.btnGateGoogle.hidden = false;
+    if (el.btnGateRecheck) el.btnGateRecheck.hidden = false;
+    if (el.btnGateSignout) el.btnGateSignout.hidden = !acc;
   } else if (accessState.status === 'error') {
     stopPendingPoll();
     if (el.gateBadge) { el.gateBadge.textContent = 'LỖI XÁC THỰC'; el.gateBadge.className = 'badge badge-danger'; }
@@ -3279,6 +3296,7 @@ el.btnGateGoogle?.addEventListener('click', async () => {
 el.btnGateRecheck?.addEventListener('click', async () => {
   const acc = loadAccount();
   if (acc?.provider === 'google' && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+    await ensureFreshIdToken(undefined, { forceRefresh: true });
     await restoreGoogleSession();
   }
   await enforceAccessGate({ silent: false });

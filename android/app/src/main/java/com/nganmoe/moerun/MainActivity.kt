@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
         fun isAvailable(): Boolean = true
 
         @JavascriptInterface
-        fun getAppVersion(): String = "29.0"
+        fun getAppVersion(): String = "30.0"
 
         @JavascriptInterface
         fun updateLiveStats(distKm: String, duration: String, pace: String) {
@@ -106,7 +106,7 @@ class MainActivity : AppCompatActivity() {
                         connectTimeout = 8000
                         readTimeout = 8000
                         setRequestProperty("Accept", "application/vnd.github+json")
-                        setRequestProperty("User-Agent", "MoeRunAndroid/29.0")
+                        setRequestProperty("User-Agent", "MoeRunAndroid/30.0")
                     }
                     if (conn.responseCode == 200) {
                         val text = conn.inputStream.bufferedReader().use { it.readText() }
@@ -128,10 +128,10 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        val hasUpdate = apkVer > 29
+                        val hasUpdate = apkVer > 30
                         val out = JSONObject()
                             .put("ok", true)
-                            .put("currentVersion", 29)
+                            .put("currentVersion", 30)
                             .put("latestVersion", apkVer)
                             .put("hasUpdate", hasUpdate)
                             .put("name", apkName)
