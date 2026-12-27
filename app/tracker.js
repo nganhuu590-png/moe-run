@@ -230,6 +230,27 @@ export class BackgroundKeepAlive {
     this.running = false;
     this.audio = null;
     this.blobUrl = null;
+    this.lastMetaMs = 0;
+  }
+
+  updateStats(distKm, durationStr, paceStr) {
+    if (!this.running) return false;
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
+      return false;
+    }
+    const now = Date.now();
+    if (this.lastMetaMs && now - this.lastMetaMs < 2000) return false;
+    this.lastMetaMs = now;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: `Moe Run · ${distKm} km (${durationStr})`,
+        artist: `Pace ${paceStr}/km · Chỉ dừng khi bấm KẾT THÚC`,
+      });
+      navigator.mediaSession.playbackState = 'playing';
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   setEnabled(enabled) {
@@ -833,7 +854,11 @@ export class RunTracker {
   ingestSample(sample) {
     if (this.state !== 'running') return { accepted: false, reason: 'not_running' };
     this.updateElapsed();
-    const res = filterGpsSample(this.lastAccepted, sample, this.gpsOpts);
+    const isWakeGap = !this.demoMode && this.lastAccepted && (sample.ts - this.lastAccepted.ts) >= 10_000;
+    const optsForFix = isWakeGap
+      ? { ...this.gpsOpts, maxAccuracyM: Math.max(this.gpsOpts.maxAccuracyM, 75) }
+      : this.gpsOpts;
+    const res = filterGpsSample(this.lastAccepted, sample, optsForFix);
     if (!res.accepted) {
       this.emit();
       return res;
@@ -1087,6 +1112,8 @@ export class RunTracker {
     this.updateElapsed();
     return {
       v: 1,
+      wasRunning: this.state === 'running',
+      savedAtWall: this.wallClockFn(),
       demoMode: this.demoMode,
       treadmillMode: this.treadmillMode,
       stepCount: this.stepCount,
@@ -1118,7 +1145,7 @@ export class RunTracker {
     };
   }
 
-  restoreState(saved) {
+  restoreState(saved, { autoContinue = false } = {}) {
     if (!saved || saved.v !== 1 || !Number.isFinite(saved.elapsedMs)) return false;
     this.resetData();
     this.demoMode = Boolean(saved.demoMode);
@@ -1130,16 +1157,21 @@ export class RunTracker {
       this.demoRoute = buildInterpolatedRoute(DEMO_ROUTES[saved.demoRouteKey].waypoints);
     }
     this.startedAtWall = saved.startedAtWall || this.wallClockFn();
-    this.elapsedMs = Math.max(0, saved.elapsedMs);
     const now = this.nowFn();
     const nowWall = this.wallClockFn();
+    const shouldContinue = Boolean(autoContinue && saved.wasRunning === true);
+    const offMs = shouldContinue && saved.savedAtWall > 0
+      ? Math.max(0, nowWall - saved.savedAtWall)
+      : 0;
+    this.elapsedMs = Math.max(0, saved.elapsedMs) + offMs;
     this.runStartMono = now - this.elapsedMs;
-    this.pauseStartMono = now;
+    this.pauseStartMono = shouldContinue ? 0 : now;
     this.pausedTotalMs = 0;
     this.runStartWall = nowWall - this.elapsedMs;
-    this.pauseStartWall = nowWall;
+    this.pauseStartWall = shouldContinue ? 0 : nowWall;
     this.pausedTotalWallMs = 0;
-    this.resumeGraceUntilMono = 0;
+    this.resumeGraceUntilMono = shouldContinue ? now + 15_000 : 0;
+    this.lastMoveMono = now;
     this.distanceM = Math.max(0, Number(saved.distanceM) || 0);
     this.maxSpeedKmh = Math.max(0, Number(saved.maxSpeedKmh) || 0);
     this.lastSplitKm = Number(saved.lastSplitKm) || 0;
@@ -1158,12 +1190,30 @@ export class RunTracker {
     this.lastIntervalPhaseKey = saved.lastIntervalPhaseKey || null;
     this.splits = Array.isArray(saved.splits) ? saved.splits.slice() : [];
     this.points = Array.isArray(saved.points) ? saved.points.slice() : [];
+    // Keep lastAccepted.ts untouched so the next GPS fix bridges the exact distance covered while phone was off
     this.lastAccepted = this.points.length ? this.points[this.points.length - 1] : null;
     this.lastPosition = this.lastAccepted;
-    this.state = 'paused';
+    this.state = shouldContinue ? 'running' : 'paused';
     this.autoPaused = false;
     this.recovered = true;
     this.startClockLoop();
+    if (shouldContinue) {
+      if (this.demoMode) {
+        this.startDemoLoop();
+      } else if (!this.treadmillMode) {
+        this.startPassiveWatch();
+        if (typeof navigator !== 'undefined' && navigator.geolocation?.getCurrentPosition) {
+          try {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => this.handleRawPosition(pos),
+              () => {},
+              { enableHighAccuracy: true, maximumAge: 5000, timeout: 12000 }
+            );
+          } catch { /* ignore */ }
+        }
+      }
+      this.acquireWakeLock();
+    }
     this.emit();
     return true;
   }

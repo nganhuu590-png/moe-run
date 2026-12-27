@@ -332,7 +332,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v33'), 'Expected SW cache moe-run-offline-v33');
+  assert.ok(swText.includes('moe-run-offline-v34'), 'Expected SW cache moe-run-offline-v34');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1157,7 +1157,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v33'), 'Expected v33 badge in index.html');
+  assert.ok(html.includes('v34'), 'Expected v34 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1400,7 +1400,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 33'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 34'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1968,4 +1968,69 @@ test('v33 iPhone Safari GPS 2-stage fallback, warm indoor badge, live debug coor
   assert.ok(appJs.includes('enableHighAccuracy: false, maximumAge: 60000, timeout: 10000'));
   assert.ok(appJs.includes('chip-btn gps-warm'));
   assert.ok(appJs.includes('ngoài bản đồ NT/BMT nhưng vẫn đo km'));
+});
+
+test('v34 Continuous screen-off/phone-off auto-resume, wake-up distance bridge, MediaSession & Chrome guide', () => {
+  // 1. Auto-resume after 180s phone-off/tab-kill adds exact +180s & bridges ~500m on wake-up (even acc 65m)
+  let mono = 0;
+  let wall = 1700030000000;
+  const t1 = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  t1.start();
+  t1.handleRawPosition({ coords: { latitude: 12.2388, longitude: 109.1967, accuracy: 6, speed: 3.0 }, timestamp: wall });
+  mono += 30_000; wall += 30_000;
+  t1.handleRawPosition({ coords: { latitude: 12.2397, longitude: 109.1967, accuracy: 6, speed: 3.0 }, timestamp: wall });
+  const savedRunning = t1.serializeState();
+  assert.equal(savedRunning.wasRunning, true);
+  assert.equal(savedRunning.savedAtWall, wall);
+  const lastTsBeforeOff = savedRunning.points[savedRunning.points.length - 1].ts;
+  const distBeforeOff = savedRunning.distanceM;
+  t1.destroy();
+
+  // Simulate phone screen off / browser killed for 180 seconds
+  wall += 180_000;
+  mono = 0;
+  const t2 = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  assert.equal(t2.restoreState(savedRunning, { autoContinue: true }), true);
+  assert.equal(t2.state, 'running');
+  assert.equal(t2.elapsedMs, 210_000);
+  assert.equal(t2.lastAccepted.ts, lastTsBeforeOff);
+
+  // Wake-up GPS fix ~500m further north with 65m indoor/wake accuracy MUST be accepted & bridge distance!
+  const bridge = t2.ingestSample({ lat: 12.2442, lng: 109.1967, accuracy: 65, speed: 2.8, ts: wall });
+  assert.equal(bridge.accepted, true, 'Wake-up fix after >=10s gap with acc <=75m must bridge distance');
+  assert.ok(t2.distanceM - distBeforeOff >= 450 && t2.distanceM - distBeforeOff <= 560, `Expected ~500m bridged distance, got ${t2.distanceM - distBeforeOff}`);
+  t2.destroy();
+
+  // 2. Manual pause (wasRunning: false) stays paused & does NOT add off-time
+  const tp = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  tp.start();
+  mono += 20_000; wall += 20_000;
+  tp.pause();
+  const savedPaused = tp.serializeState();
+  assert.equal(savedPaused.wasRunning, false);
+  tp.destroy();
+
+  wall += 120_000;
+  const tp2 = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  assert.equal(tp2.restoreState(savedPaused, { autoContinue: true }), true);
+  assert.equal(tp2.state, 'paused');
+  assert.equal(tp2.elapsedMs, 20_000);
+  tp2.destroy();
+
+  // 3. BackgroundKeepAlive.updateStats safe no-op in Node.js
+  const ka = new BackgroundKeepAlive({ enabled: true });
+  assert.equal(ka.updateStats('1.25', '00:07:30', '6:00'), false);
+  ka.destroy();
+
+  // 4. Native Android service & HTML/JS checks
+  const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  assert.ok(fgs.includes('START_REDELIVER_INTENT') && fgs.includes('nativeDistanceM'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes('Google Chrome (iPhone &amp; Android)') && html.includes('Không hạn chế'));
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  assert.ok(appJs.includes('restoreState(recoveredRun, { autoContinue: true })'));
+  assert.ok(appJs.includes("window.addEventListener('beforeunload', flushActiveRun)"));
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `Missing DOM IDs after v34: ${missing.join(', ')}`);
 });

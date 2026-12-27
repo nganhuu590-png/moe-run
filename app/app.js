@@ -954,6 +954,11 @@ function renderTelemetry(snap) {
           ? `⚠️ Dốc ${snap.lastSlopeGradePct > 0 ? '+' : ''}${snap.lastSlopeGradePct}% — giảm nhịp bước!`
           : 'GPS vệ tinh offline đang ghi nhận...';
     tracker.syncNativeLiveStats();
+    keepAlive.updateStats(
+      formatDistance(snap.distanceM),
+      formatDuration(snap.elapsedMs),
+      formatPace(snap.currentPaceSec || snap.avgPaceSec)
+    );
   } else if (paused) {
     el.statusNote.textContent = snap.recovered
       ? `Đã khôi phục buổi chạy dở (${formatDistance(snap.distanceM)} km) — bấm TIẾP TỤC`
@@ -3045,6 +3050,7 @@ const flushActiveRun = () => {
   if (tracker.state !== 'idle') maybeCheckpointRun(tracker.getSnapshot(), true);
 };
 window.addEventListener('pagehide', flushActiveRun);
+window.addEventListener('beforeunload', flushActiveRun);
 window.addEventListener('pageshow', () => {
   if (tracker.state === 'running') tracker.onWakeFromBackground();
 });
@@ -3614,7 +3620,10 @@ navigator.storage?.persist?.().catch(() => {});
 registerSw();
 const recoveredRun = loadActiveRun();
 if (recoveredRun) {
-  tracker.restoreState(recoveredRun);
+  tracker.restoreState(recoveredRun, { autoContinue: true });
+  if (tracker.state === 'running' && keepAliveEnabled) {
+    keepAlive.start();
+  }
   if (recoveredRun.goalConfig) {
     goalConfig = saveGoalConfig(recoveredRun.goalConfig);
   }
@@ -3622,6 +3631,9 @@ if (recoveredRun) {
     intervalId = saveIntervalId(recoveredRun.intervalId || null);
   }
   applyGoalSetupUi();
+  if (tracker.state === 'running') {
+    el.statusNote.textContent = `🔄 Tự tiếp tục buổi chạy (${formatDistance(tracker.distanceM)} km · ${formatDuration(tracker.elapsedMs)}) — chỉ dừng khi bấm KẾT THÚC!`;
+  }
 }
 // Immediate offline-first boot check: approved friends keep working offline; everyone else sees lock gate.
 const initialAcc = loadAccount();

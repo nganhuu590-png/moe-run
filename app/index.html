@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=33">
+  <link rel="stylesheet" href="./styles.css?v=34">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v33</span>
+            <span id="version-badge" class="badge badge-volt">v34</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -363,7 +363,7 @@
         </label>
         <label class="toggle-row">
           <input id="inp-keepalive" type="checkbox" checked>
-          <span>Giữ GPS nền iOS (Khóa đen OLED + Audio im lặng)</span>
+          <span>Giữ chạy nền khi tắt màn hình (Khóa đen OLED + MediaSession Chrome/Safari)</span>
         </label>
         <label class="toggle-row">
           <input id="inp-countdown" type="checkbox" checked>
@@ -656,13 +656,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v33-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v34-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v33</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v34</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -810,6 +810,11 @@
           <div>4. Ngay cạnh thanh địa chỉ <em>nganmoerun.web.app</em> trong Safari, bấm nút bên trái link (<strong>aA</strong> hoặc biểu tượng cài đặt) → <strong>Cài đặt trang web</strong> → <strong>Vị trí</strong> → <strong>Cho phép</strong>, rồi tải lại trang.</div>
         </div>
         <div class="gps-guide-step">
+          <strong>🌐 Google Chrome (iPhone &amp; Android)</strong>
+          <div>• <em>iPhone Chrome:</em> Cài đặt → <strong>Chrome</strong> → <strong>Vị trí</strong> → <strong>Khi dùng ứng dụng</strong> + bật <strong>Vị trí chính xác</strong>.</div>
+          <div>• <em>Android Chrome:</em> Cài đặt → Ứng dụng → <strong>Chrome</strong> → Quyền → <strong>Vị trí (Cho phép)</strong> + Pin → <strong>Không hạn chế</strong> để tắt màn hình vẫn đo khoảng đường liên tục.</div>
+        </div>
+        <div class="gps-guide-step">
           <strong>🤖 Android (Chrome / App APK)</strong>
           <div>1. Mở <em>Cài đặt</em> → <strong>Vị trí</strong> → gạt <strong>Bật</strong> (chọn <em>Độ chính xác vị trí</em>).</div>
           <div>2. Vào quyền ứng dụng <strong>Chrome</strong> hoặc <strong>Moe Run</strong> → chọn <strong>Cho phép vị trí</strong>.</div>
@@ -844,6 +849,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=33"></script>
+  <script type="module" src="./app.js?v=34"></script>
 </body>
 </html>

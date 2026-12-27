@@ -43,6 +43,15 @@ class GpsForegroundService : Service(), LocationListener {
         var isTracking: Boolean = false
             private set
 
+        @Volatile
+        var nativeDistanceM: Double = 0.0
+            private set
+
+        @Volatile
+        private var startWallMs: Long = 0L
+
+        private var lastValidLoc: Location? = null
+
         fun drainBufferJson(): String {
             val sb = StringBuilder("[")
             var first = true
@@ -101,9 +110,14 @@ class GpsForegroundService : Service(), LocationListener {
                 return START_STICKY
             }
             else -> {
+                if (!isTracking) {
+                    nativeDistanceM = 0.0
+                    lastValidLoc = null
+                    startWallMs = System.currentTimeMillis()
+                }
                 startInForeground()
                 startSatelliteTracking()
-                return START_STICKY
+                return START_REDELIVER_INTENT
             }
         }
     }
@@ -195,6 +209,8 @@ class GpsForegroundService : Service(), LocationListener {
 
     private fun stopSatelliteTracking() {
         isTracking = false
+        lastValidLoc = null
+        startWallMs = 0L
         try {
             locationManager?.removeUpdates(this)
         } catch (_: Throwable) {}
@@ -206,6 +222,34 @@ class GpsForegroundService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        val acc = if (location.hasAccuracy()) location.accuracy.toDouble() else 999.0
+        if (acc <= 50.0) {
+            val prev = lastValidLoc
+            if (prev != null) {
+                val distM = prev.distanceTo(location).toDouble()
+                val dtSec = ((location.time - prev.time) / 1000.0).coerceAtLeast(0.4)
+                val spd = distM / dtSec
+                if (distM >= 2.0 && spd <= 12.0) {
+                    nativeDistanceM += distM
+                    lastValidLoc = location
+                }
+            } else {
+                lastValidLoc = location
+            }
+            val elapsedSec = if (startWallMs > 0L) ((System.currentTimeMillis() - startWallMs) / 1000L).coerceAtLeast(0L) else 0L
+            val h = elapsedSec / 3600L
+            val m = (elapsedSec % 3600L) / 60L
+            val s = elapsedSec % 60L
+            val durStr = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+            val distKm = String.format(Locale.US, "%.2f", nativeDistanceM / 1000.0)
+            val paceStr = if (nativeDistanceM >= 20.0 && elapsedSec > 0L) {
+                val pSec = (elapsedSec / (nativeDistanceM / 1000.0)).toLong()
+                String.format(Locale.US, "%d:%02d", pSec / 60L, pSec % 60L)
+            } else {
+                "--:--"
+            }
+            updateNotificationStats(distKm, durStr, paceStr)
+        }
         val json = formatFixJson(location)
         fixBuffer.offer(json)
         while (fixBuffer.size > MAX_BUFFERED_FIXES) {

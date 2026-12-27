@@ -1,17 +1,17 @@
-# BÁO CÁO — Moe Run `v33` (Tối Ưu Bắt GPS Trên iPhone Safari)
+# BÁO CÁO — Moe Run `v34` (Chạy Nền Liên Tục Khi Tắt Máy & Bù Quãng Đường Tự Động)
 
 ## 1. Link chính thức
-- **App Web/PWA:** **`https://nganmoerun.web.app`** (`v33`, cache `moe-run-offline-v33`)
+- **App Web/PWA:** **`https://nganmoerun.web.app`** (`v34`, cache `moe-run-offline-v34`)
 - **Trang Web Admin:** **`https://nganmoerun.web.app/admin.html`**
 - **Tải App Android `.apk`:** **`https://github.com/nganhuu590-png/moe-run/releases/latest`**
 
 ## 2. Thay đổi chính
-- **Bắt GPS 2 bước:** `enableHighAccuracy: true` (10s) → tự chuyển `enableHighAccuracy: false` (`maximumAge: 60000`, `timeout: 10000`) khi timeout trong nhà.
-- **Tăng timeout `watchPosition`:** `maximumAge: 3000, timeout: 20000`.
-- **Hiển thị trực quan GPS trong nhà (`.gps-warm`):** nút đổi sang xanh dương `📍 GPS ±...m` và hiện dòng `#gps-debug-coords` (tọa độ thật + sai số).
-- **Hướng dẫn quyền riêng cho Safari iPhone:** bổ sung bước `aA → Cài đặt trang web → Vị trí → Cho phép` trong `#dlg-gps-help`.
-- **Ngoài vùng bản đồ NT/BMT:** vẫn xác nhận tọa độ & đo km/thời gian bình thường.
+- **Tự tiếp tục chạy không cần bấm lại (`autoContinue`):** Lưu `wasRunning` & `savedAtWall` (cả trên `pagehide`, `beforeunload`, `visibilitychange`). Khi mở lại Chrome/máy, app tự cộng đúng thời gian trôi qua và tiếp tục chạy — chỉ dừng khi bấm **`KẾT THÚC`** (hoặc `TẠM DỪNG`).
+- **Bù quãng đường khi mở lại máy:** Khi khoảng cách giữa 2 điểm GPS ≥10s, cho phép sai số `≤75m` (giữ chặn spike `>12 m/s`) để chốt GPS đầu tiên khi bật lại màn cộng đúng quãng đường đã di chuyển.
+- **MediaSession trực tiếp trên màn hình khóa Chrome/Safari:** `BackgroundKeepAlive.updateStats()` cập nhật `km`, `thời gian`, `pace` mỗi 2s.
+- **Native Android `GpsForegroundService.kt`:** Tự tích lũy `nativeDistanceM` khi WebView ngủ + trả về `START_REDELIVER_INTENT`.
+- **Hướng dẫn Google Chrome (iPhone & Android):** Bổ sung vào `#dlg-gps-help`.
 
 ## 3. Kiểm chứng
-- `node --check` sạch 100% · `node --test`: **`37/37 pass`** · **`0 node_modules`**.
+- `node --check` sạch 100% · `node --test`: **`38/38 pass`** · **`0 node_modules`**.
 - Gói nén: `D:\appchaybo\moe-run-app.zip` (72 file, chuẩn POSIX `/`, `BACKSLASH_COUNT=0`).

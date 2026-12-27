@@ -1,13 +1,18 @@
-# Moe Run v33 — Tối Ưu Bắt GPS Trên iPhone (2-Stage Fallback + Phản Hồi Trong Nhà)
+# Moe Run v34 — Tắt Màn Hình / Tắt Máy Vẫn Chạy Liên Tục & Bù Quãng Đường Tự Động (Google Chrome + APK)
 
 ## Yêu cầu người dùng
-- Đã bật định vị trên iPhone nhưng ứng dụng chưa hiện GPS.
+- Đang dùng **Google (Chrome)** để xài app → tối ưu cho Chrome & APK: **tắt điện thoại / tắt màn hình vẫn tiếp tục chạy cho tới khi bấm `KẾT THÚC`**, và **khi mở lại phải giữ/bù đúng quãng đường**.
 
-## Nguyên nhân & bản sửa (`v33` / `moe-run-offline-v33`)
-1. **iPhone trong nhà chậm khóa vệ tinh (`enableHighAccuracy: true` timeout):**
-   - `tracker.js` nâng `watchPosition` lên `{ enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }`.
-   - `requestGpsPermissionAndLock()` dùng cơ chế **2 bước**: thử GPS chính xác cao (10s) → nếu timeout/yếu tự thử lại chế độ nhanh (`enableHighAccuracy: false`, `maximumAge: 60000`, `timeout: 10000`) để khóa GPS ngay trong nhà.
-2. **Hiển thị rõ khi GPS >50m (trong nhà):** thêm class `.chip-btn.gps-warm` (xanh dương) hiện **`📍 GPS ±...m`** thay vì nút đỏ `📍 Bật GPS`, cộng dòng **`#gps-debug-coords`** hiện tọa độ thật & sai số.
-3. **Ngoài vùng bản đồ NT/BMT vẫn báo rõ tọa độ:** cả `onGpsGotPosition` lẫn `#btn-gps-center` hiển thị rõ tọa độ thực nếu đang ở ngoài NT/BMT.
-4. **Hướng dẫn quyền riêng từng trang trên Safari iPhone:** bổ sung bước 4 (`aA` hoặc biểu tượng bên trái link → **Cài đặt trang web → Vị trí → Cho phép**) + nhắc mở bằng Safari nếu đang ở trong Zalo.
-- Bump `v33` trên Web, SW, Admin, Android APK (`versionCode = 33`) và GitHub Actions (`37` tests).
+## Thay đổi chính (`v34` / `moe-run-offline-v34`)
+1. **Tự tiếp tục chạy (`autoContinue: true`) khi tắt máy / đóng tab (`tracker.js`, `app.js`):**
+   - `serializeState()` lưu `wasRunning` và `savedAtWall`.
+   - `restoreState(saved, { autoContinue: true })` cộng đúng khoảng thời gian tắt máy vào `elapsedMs`, giữ nguyên `lastAccepted.ts` và tự chạy tiếp (`state === 'running'`) trừ khi trước đó người dùng bấm `TẠM DỪNG`.
+2. **Bù quãng đường ngay khi mở lại máy (`ingestSample`):**
+   - Sau khoảng ngưng nền ≥10s, tạm nới sai số `maxAccuracyM` lên `75m` (vẫn chặn spike `>12 m/s`) để chốt GPS đầu tiên khi mở khóa lập tức cộng đúng quãng đường đã chạy.
+3. **Thống kê trực tiếp trên màn hình khóa Google Chrome (`BackgroundKeepAlive.updateStats`):**
+   - Cập nhật `navigator.mediaSession.metadata` mỗi 2s với `km`, `thời gian`, `pace`.
+4. **Native Android `GpsForegroundService.kt` tự cộng quãng đường & chống kill nền:**
+   - Tự tích lũy `nativeDistanceM` ngay trong Foreground Service kể cả khi WebView ngủ, tự cập nhật notification `Moe Run · X.XX km (HH:MM:SS)`, đổi trả về `START_REDELIVER_INTENT`.
+5. **Hướng dẫn Google Chrome (iPhone & Android):**
+   - Bổ sung mục **🌐 Google Chrome** trong `#dlg-gps-help` (quyền Vị trí + Pin Không hạn chế).
+- Bump `v34` trên Web, SW, Admin, Android APK (`versionCode = 34`) và GitHub Actions (`38` tests).
