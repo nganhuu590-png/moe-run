@@ -332,7 +332,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v32'), 'Expected SW cache moe-run-offline-v32');
+  assert.ok(swText.includes('moe-run-offline-v33'), 'Expected SW cache moe-run-offline-v33');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1157,7 +1157,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v32'), 'Expected v32 badge in index.html');
+  assert.ok(html.includes('v33'), 'Expected v33 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1400,7 +1400,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 32'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 33'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1954,4 +1954,18 @@ test('v32 Explicit GPS enable button, clickable GPS badge & Vietnamese setup hel
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missing, [], `Missing DOM IDs after v32: ${missing.join(', ')}`);
+});
+
+test('v33 iPhone Safari GPS 2-stage fallback, warm indoor badge, live debug coords & per-site guide', () => {
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes('id="gps-debug-coords"'));
+  assert.ok(html.includes('Cài đặt trang web') && html.includes('aA'));
+  const css = fs.readFileSync(path.join(APP_DIR, 'styles.css'), 'utf8');
+  assert.ok(css.includes('.chip-btn.gps-warm'));
+  const trk = fs.readFileSync(path.join(APP_DIR, 'tracker.js'), 'utf8');
+  assert.ok(trk.includes('maximumAge: 3000, timeout: 20000'));
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  assert.ok(appJs.includes('enableHighAccuracy: false, maximumAge: 60000, timeout: 10000'));
+  assert.ok(appJs.includes('chip-btn gps-warm'));
+  assert.ok(appJs.includes('ngoài bản đồ NT/BMT nhưng vẫn đo km'));
 });

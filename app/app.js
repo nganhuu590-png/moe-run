@@ -374,6 +374,7 @@ const el = {
   btnSosSend: $('btn-sos-send'),
   dlgGpsHelp: $('dlg-gps-help'),
   gpsHelpStatus: $('gps-help-status'),
+  gpsDebugCoords: $('gps-debug-coords'),
   btnGpsRequestNow: $('btn-gps-request-now'),
   rankupOverlay: $('rankup-overlay'),
   rankupBadgeSvg: $('rankup-badge-svg'),
@@ -846,10 +847,17 @@ function renderTelemetry(snap) {
     } else if (Number.isFinite(snap.gpsAccuracy) && snap.gpsAccuracy <= 50 && !snap.gpsError) {
       el.btnEnableGps.textContent = '📍 GPS ✓';
       el.btnEnableGps.className = 'chip-btn gps-ok';
+    } else if (Number.isFinite(snap.gpsAccuracy) && !snap.gpsError) {
+      el.btnEnableGps.textContent = `📍 GPS ±${Math.round(snap.gpsAccuracy)}m`;
+      el.btnEnableGps.className = 'chip-btn gps-warm';
     } else {
       el.btnEnableGps.textContent = '📍 Bật GPS';
       el.btnEnableGps.className = 'chip-btn active';
     }
+  }
+  if (el.gpsDebugCoords && snap.lastPosition && Number.isFinite(snap.lastPosition.lat) && Number.isFinite(snap.lastPosition.lng)) {
+    const acc = Number.isFinite(snap.gpsAccuracy) ? Math.round(snap.gpsAccuracy) : '?';
+    el.gpsDebugCoords.textContent = `Tọa độ: ${snap.lastPosition.lat.toFixed(5)}, ${snap.lastPosition.lng.toFixed(5)} · Sai số ±${acc}m`;
   }
   if (el.btnTreadmill) {
     el.btnTreadmill.disabled = !idle;
@@ -2540,37 +2548,67 @@ function requestGpsPermissionAndLock({ openHelpOnFail = true } = {}) {
     }
   }
 
+  const onGpsGotPosition = (pos) => {
+    tracker.handleRawPosition(pos);
+    tracker.restartGpsWatch(true);
+    const lat = pos?.coords?.latitude;
+    const lng = pos?.coords?.longitude;
+    const acc = Math.round(pos?.coords?.accuracy || 0);
+    const detected = Number.isFinite(lat) && Number.isFinite(lng) ? detectCityForLatLng(lat, lng) : null;
+    if (detected && detected !== currentCityId) {
+      autoDetectedCityOnce = true;
+      loadOfflineCity(detected);
+    }
+    map.setFollowGps(true);
+    el.btnGpsCenter?.classList.add('following');
+    const okMsg = detected
+      ? `✅ Đã nhận GPS (±${acc}m) tại ${CITIES[detected]?.name || 'TP. Nha Trang'}!`
+      : `✅ Đã nhận GPS (±${acc}m · ${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)}) — ngoài bản đồ NT/BMT nhưng vẫn đo km & thời gian bình thường!`;
+    el.statusNote.textContent = okMsg;
+    setGpsHelpStatus(okMsg, acc <= 50 ? 'ok' : 'warn');
+    if (el.gpsDebugCoords && Number.isFinite(lat) && Number.isFinite(lng)) {
+      el.gpsDebugCoords.textContent = `Tọa độ: ${lat.toFixed(5)}, ${lng.toFixed(5)} · Sai số ±${acc}m`;
+    }
+    if (el.dlgGpsHelp?.open && acc <= 50) {
+      setTimeout(() => {
+        try { if (el.dlgGpsHelp.open) el.dlgGpsHelp.close(); } catch { /* ignore */ }
+      }, 700);
+    }
+  };
+
+  const onFinalErr = (err) => {
+    tracker.handleGpsError(err);
+    const inAppHint = isInAppBrowser() ? ' (Đang mở trong Zalo/App — hãy mở link bằng Safari!)' : '';
+    let msg = `📡 Chưa bắt được vệ tinh — hãy ra ngoài trời thoáng và thử bấm lại.${inAppHint}`;
+    let kind = 'warn';
+    if (err?.code === 1) {
+      msg = `⛔ Trang web đang bị chặn quyền vị trí. Trên Safari: bấm aA (hoặc biểu tượng bên trái thanh địa chỉ) → Cài đặt trang web → Vị trí → Cho phép, rồi tải lại trang.${inAppHint}`;
+      kind = 'danger';
+    } else if (err?.code === 2) {
+      msg = `📡 Chưa thấy tín hiệu định vị (có thể đang tắt Dịch vụ định vị trên máy). Làm theo hướng dẫn bên dưới.${inAppHint}`;
+      kind = 'warn';
+    }
+    setGpsHelpStatus(msg, kind);
+    if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) el.dlgGpsHelp.showModal();
+  };
+
+  const onStage1Err = (err) => {
+    if (err?.code === 2 || err?.code === 3) {
+      setGpsHelpStatus('Đang thử bắt định vị nhanh (trong nhà / gần cửa sổ)...', '');
+      navigator.geolocation.getCurrentPosition(
+        onGpsGotPosition,
+        onFinalErr,
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
+      );
+      return;
+    }
+    onFinalErr(err);
+  };
+
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      tracker.handleRawPosition(pos);
-      tracker.restartGpsWatch(true);
-      const acc = Math.round(pos?.coords?.accuracy || 0);
-      map.setFollowGps(true);
-      el.btnGpsCenter?.classList.add('following');
-      const okMsg = `✅ Đã bật GPS thành công (sai số ±${acc}m)!`;
-      el.statusNote.textContent = okMsg;
-      setGpsHelpStatus(okMsg, 'ok');
-      if (el.dlgGpsHelp?.open) {
-        setTimeout(() => {
-          try { if (el.dlgGpsHelp.open) el.dlgGpsHelp.close(); } catch { /* ignore */ }
-        }, 600);
-      }
-    },
-    (err) => {
-      tracker.handleGpsError(err);
-      let msg = '📡 Chưa bắt được vệ tinh — hãy ra ngoài trời thoáng và thử bấm lại.';
-      let kind = 'warn';
-      if (err?.code === 1) {
-        msg = '⛔ Điện thoại đang chặn quyền vị trí. Làm theo hướng dẫn iPhone / Android bên dưới để bật.';
-        kind = 'danger';
-      } else if (err?.code === 2) {
-        msg = '📡 Chưa thấy tín hiệu định vị (có thể đang tắt Dịch vụ định vị trên máy). Hãy bật theo hướng dẫn bên dưới.';
-        kind = 'warn';
-      }
-      setGpsHelpStatus(msg, kind);
-      if (openHelpOnFail && el.dlgGpsHelp && !el.dlgGpsHelp.open) el.dlgGpsHelp.showModal();
-    },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }
+    onGpsGotPosition,
+    onStage1Err,
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 }
   );
 }
 
@@ -2911,12 +2949,19 @@ el.btnFitCity.addEventListener('click', () => {
   map.fitCity();
 });
 el.btnGpsCenter.addEventListener('click', () => {
-  if (tracker.lastPosition) {
-    map.setGps(tracker.lastPosition);
+  if (tracker.lastPosition && Number.isFinite(tracker.lastPosition.lat) && Number.isFinite(tracker.lastPosition.lng)) {
+    const p = tracker.lastPosition;
+    const detected = detectCityForLatLng(p.lat, p.lng);
+    map.setGps(p);
     map.setFollowGps(true);
-    el.btnGpsCenter.classList.add('following');
+    if (detected) {
+      el.btnGpsCenter.classList.add('following');
+      el.statusNote.textContent = `Đã về GPS (±${Math.round(tracker.gpsAccuracy || 0)}m) tại ${CITIES[detected]?.shortName || 'NT'}`;
+    } else {
+      el.statusNote.textContent = `Đã nhận GPS (${p.lat.toFixed(4)}, ${p.lng.toFixed(4)} ±${Math.round(tracker.gpsAccuracy || 0)}m) — ngoài bản đồ NT/BMT nhưng vẫn đo km bình thường!`;
+    }
   } else {
-    el.statusNote.textContent = 'Chưa có GPS — bật DEMO hoặc ra ngoài trời';
+    requestGpsPermissionAndLock({ openHelpOnFail: true });
   }
 });
 el.btnCloseReview.addEventListener('click', () => {

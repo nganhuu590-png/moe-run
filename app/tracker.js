@@ -721,7 +721,7 @@ export class RunTracker {
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => this.handleRawPosition(pos),
       (err) => this.handleGpsError(err),
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }
     );
   }
 

@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=32">
+  <link rel="stylesheet" href="./styles.css?v=33">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v32</span>
+            <span id="version-badge" class="badge badge-volt">v33</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -656,13 +656,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v32-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v33-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v32</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v33</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -798,7 +798,8 @@
         <h2 id="dlg-gps-title" style="margin:0">Bật định vị GPS</h2>
         <button value="close" class="chip-btn" type="submit">Đóng</button>
       </div>
-      <div id="gps-help-status" class="callout" style="margin-bottom:10px">Đang kiểm tra tín hiệu GPS...</div>
+      <div id="gps-help-status" class="callout" style="margin-bottom:8px">Đang kiểm tra tín hiệu GPS...</div>
+      <div id="gps-debug-coords" class="mini-help-note" style="margin-bottom:8px">Tọa độ: chưa nhận · Mở bằng Safari (không mở trong Zalo)</div>
       <button id="btn-gps-request-now" class="cta-btn cta-primary" type="button" style="width:100%;margin-bottom:10px">📍 Bật &amp; Xin quyền GPS ngay</button>
       <div class="gps-guide-box">
         <div class="gps-guide-step">
@@ -806,6 +807,7 @@
           <div>1. Mở <em>Cài đặt</em> → kéo nhẹ xuống hiện ô tìm kiếm → gõ <strong>định vị</strong>.</div>
           <div>2. Chọn <strong>Dịch vụ định vị</strong> → gạt <strong>Bật</strong>.</div>
           <div>3. Kéo xuống chọn <strong>Các trang web Safari</strong> → <strong>Khi dùng ứng dụng</strong> + bật <strong>Vị trí chính xác</strong>.</div>
+          <div>4. Ngay cạnh thanh địa chỉ <em>nganmoerun.web.app</em> trong Safari, bấm nút bên trái link (<strong>aA</strong> hoặc biểu tượng cài đặt) → <strong>Cài đặt trang web</strong> → <strong>Vị trí</strong> → <strong>Cho phép</strong>, rồi tải lại trang.</div>
         </div>
         <div class="gps-guide-step">
           <strong>🤖 Android (Chrome / App APK)</strong>
@@ -842,6 +844,6 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=32"></script>
+  <script type="module" src="./app.js?v=33"></script>
 </body>
 </html>

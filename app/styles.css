@@ -3173,6 +3173,12 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   color: var(--volt);
 }
 
+.chip-btn.gps-warm {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--info);
+  color: var(--info);
+}
+
 .gps-guide-box {
   display: flex;
   flex-direction: column;
