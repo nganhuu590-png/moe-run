@@ -546,7 +546,30 @@ let activeNavRoute = null;
 let lastNavVoiceKey = '';
 let lastOffRouteVoiceMs = 0;
 
+function setTextFast(node, val) {
+  if (!node) return;
+  const s = String(val);
+  if (node.textContent !== s) node.textContent = s;
+}
+
+function hapticTap(ms = 10) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch { /* ignore */ }
+}
+
+function scheduleIdle(fn) {
+  if (typeof requestIdleCallback === 'function') {
+    requestIdleCallback(fn, { timeout: 600 });
+  } else {
+    setTimeout(fn, 50);
+  }
+}
+
 function updateRoutePlanUi() {
+  map.disableDoubleTapZoom = routePlanMode;
   if (el.btnRoutePlan) {
     el.btnRoutePlan.classList.toggle('active', routePlanMode);
     el.btnRoutePlan.setAttribute('aria-pressed', String(routePlanMode));
@@ -582,6 +605,7 @@ function rebuildPlannedRoute() {
 
 function handleMapTap(pt) {
   if (!routePlanMode || !pt || !Number.isFinite(pt.lat) || !Number.isFinite(pt.lng)) return;
+  hapticTap(10);
   plannedWaypoints.push([pt.lat, pt.lng]);
   rebuildPlannedRoute();
 }
@@ -842,7 +866,7 @@ el.btnAnalyticsProof?.addEventListener('click', () => openProofLab('suite'));
 el.proofTabSuite?.addEventListener('click', () => switchProofTab('suite'));
 el.proofTabLive?.addEventListener('click', () => switchProofTab('live'));
 el.proofTabFormulas?.addEventListener('click', () => switchProofTab('formulas'));
-el.btnRunProof?.addEventListener('click', () => runAndRenderProofSuite());
+el.btnRunProof?.addEventListener('click', () => { hapticTap(10); runAndRenderProofSuite(); });
 el.btnDrawProofMap?.addEventListener('click', () => {
   if (!lastProofResult?.mapProof) return;
   const mp = lastProofResult.mapProof;
@@ -1265,13 +1289,13 @@ function applyGoalSetupUi() {
 }
 
 function renderTelemetry(snap) {
-  el.valDistance.textContent = formatDistance(snap.distanceM);
-  el.valDuration.textContent = formatDuration(snap.elapsedMs);
-  el.valSpeed.textContent = formatSpeed(snap.currentSpeedKmh);
-  el.valPace.textContent = formatPace(snap.currentPaceSec || snap.avgPaceSec);
-  el.valAvgSpeed.textContent = formatSpeed(snap.avgSpeedKmh);
-  el.valCalories.textContent = String(snap.caloriesGross || 0);
-  el.valCaloriesNet.textContent = String(snap.caloriesNet || 0);
+  setTextFast(el.valDistance, formatDistance(snap.distanceM));
+  setTextFast(el.valDuration, formatDuration(snap.elapsedMs));
+  setTextFast(el.valSpeed, formatSpeed(snap.currentSpeedKmh));
+  setTextFast(el.valPace, formatPace(snap.currentPaceSec || snap.avgPaceSec));
+  setTextFast(el.valAvgSpeed, formatSpeed(snap.avgSpeedKmh));
+  setTextFast(el.valCalories, String(snap.caloriesGross || 0));
+  setTextFast(el.valCaloriesNet, String(snap.caloriesNet || 0));
 
   if (snap.treadmillMode) {
     el.gpsBadge.textContent = `MÁY CHẠY · ${snap.stepCount || 0} bước`;
@@ -1534,6 +1558,7 @@ function renderTelemetry(snap) {
 }
 
 function showTab(tab) {
+  if (tab !== currentTab) hapticTap(8);
   currentTab = tab;
   const mapTabs = [
     ['run', el.viewRun, el.tabRun],
@@ -3139,6 +3164,7 @@ el.btnPacerMode.addEventListener('click', () => {
 // Pocket Lock: full-screen OLED blackout overlay while running, hold 0.8s (or Enter/Space) to unlock
 el.btnLock.addEventListener('click', () => {
   if (tracker.state === 'idle') return;
+  hapticTap(14);
   pocketLocked = true;
   if (keepAliveEnabled) keepAlive.start();
   renderTelemetry(tracker.getSnapshot());
@@ -3627,14 +3653,17 @@ el.countdownOverlay?.addEventListener('click', () => {
 
 el.btnStart.addEventListener('click', () => {
   if (tracker.state !== 'idle') return;
+  hapticTap(14);
   startCountdownThenRun();
 });
 el.btnPause.addEventListener('click', () => {
+  hapticTap(10);
   keepAlive.stop();
   tracker.pause();
   maybeCheckpointRun(tracker.getSnapshot(), true);
 });
 el.btnResume.addEventListener('click', () => {
+  hapticTap(10);
   if (keepAliveEnabled) keepAlive.start();
   tracker.resume();
   maybeCheckpointRun(tracker.getSnapshot(), true);
@@ -4337,14 +4366,26 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
     }
     const data = await fetchOfflineCityData(meta);
     map.loadData(data, meta);
-    let router = cityRouterCache.get(meta.id);
-    if (!router) {
-      router = new OfflineRoadRouter().loadFromMapData(data);
-      cityRouterCache.set(meta.id, router);
+    const cachedRouter = cityRouterCache.get(meta.id);
+    if (cachedRouter && cachedRouter.ready) {
+      activeRouter = cachedRouter;
+      tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
+      el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${cachedRouter.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
+    } else {
+      activeRouter = null;
+      el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · Offline`;
+      const cityIdAtStart = meta.id;
+      scheduleIdle(() => {
+        if (cityRouterCache.has(cityIdAtStart)) return;
+        const router = new OfflineRoadRouter().loadFromMapData(data);
+        cityRouterCache.set(cityIdAtStart, router);
+        if (currentCityId === cityIdAtStart) {
+          activeRouter = router;
+          tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
+          el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${router.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
+        }
+      });
     }
-    activeRouter = router;
-    tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
-    el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${router.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
     if (userInitiated) {
       el.statusNote.textContent = `Đã chuyển bản đồ offline: ${meta.name}`;
     }
