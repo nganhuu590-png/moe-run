@@ -97,6 +97,16 @@ export function saveRun(record) {
   return { ok, list: capped };
 }
 
+export function updateRun(record) {
+  if (!record || !record.id) return { ok: false, list: loadHistory() };
+  const list = loadHistory();
+  const idx = list.findIndex((item) => item && item.id === record.id);
+  if (idx < 0) return { ok: false, list };
+  list[idx] = record;
+  const ok = saveHistoryList(list);
+  return { ok, list };
+}
+
 export function deleteRun(id) {
   const next = loadHistory().filter((item) => item.id !== id);
   saveHistoryList(next);

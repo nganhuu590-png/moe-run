@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
 
@@ -32,9 +33,11 @@ class GpsForegroundService : Service(), LocationListener {
         const val EXTRA_DIST = "dist_km"
         const val EXTRA_DURATION = "duration"
         const val EXTRA_PACE = "pace"
-        private const val MAX_BUFFERED_FIXES = 3600
+        private const val MAX_BUFFERED_FIXES = 14400
+        private const val DISK_BUFFER_FILE = "gps_fix_buffer.jsonl"
 
         private val fixBuffer = ConcurrentLinkedQueue<String>()
+        private val diskLock = Any()
 
         @Volatile
         var onFix: ((String) -> Unit)? = null
@@ -52,13 +55,60 @@ class GpsForegroundService : Service(), LocationListener {
 
         private var lastValidLoc: Location? = null
 
-        fun drainBufferJson(): String {
-            val sb = StringBuilder("[")
-            var first = true
+        private fun appendFixToDisk(context: Context, json: String) {
+            synchronized(diskLock) {
+                try {
+                    val file = File(context.filesDir, DISK_BUFFER_FILE)
+                    file.appendText(json + "\n", Charsets.UTF_8)
+                    if (file.length() > 2_000_000L) {
+                        val lines = file.readLines(Charsets.UTF_8)
+                        val keep = if (lines.size > MAX_BUFFERED_FIXES) lines.takeLast(MAX_BUFFERED_FIXES) else lines
+                        file.writeText(keep.joinToString("\n") + "\n", Charsets.UTF_8)
+                    }
+                } catch (_: Throwable) {}
+            }
+        }
+
+        private fun clearDiskBuffer(context: Context) {
+            synchronized(diskLock) {
+                try {
+                    val file = File(context.filesDir, DISK_BUFFER_FILE)
+                    if (file.exists()) file.delete()
+                } catch (_: Throwable) {}
+            }
+        }
+
+        fun drainBufferJson(context: Context? = null): String {
+            val merged = LinkedHashMap<String, String>()
+            var anonIdx = 0
+            val tsRegex = Regex("\"ts\":(\\d+)")
+            val addLine = { raw: String ->
+                val line = raw.trim()
+                if (line.startsWith("{") && line.endsWith("}")) {
+                    val key = tsRegex.find(line)?.groupValues?.get(1) ?: "a_${anonIdx++}"
+                    merged[key] = line
+                }
+            }
+            if (context != null) {
+                synchronized(diskLock) {
+                    try {
+                        val file = File(context.filesDir, DISK_BUFFER_FILE)
+                        if (file.exists()) {
+                            file.forEachLine(Charsets.UTF_8) { addLine(it) }
+                            file.delete()
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
             while (true) {
                 val item = fixBuffer.poll() ?: break
+                addLine(item)
+            }
+            val sb = StringBuilder("[")
+            var first = true
+            for (v in merged.values) {
                 if (!first) sb.append(',')
-                sb.append(item)
+                sb.append(v)
                 first = false
             }
             sb.append(']')
@@ -114,6 +164,8 @@ class GpsForegroundService : Service(), LocationListener {
                     nativeDistanceM = 0.0
                     lastValidLoc = null
                     startWallMs = System.currentTimeMillis()
+                    fixBuffer.clear()
+                    clearDiskBuffer(applicationContext)
                 }
                 startInForeground()
                 startSatelliteTracking()
@@ -255,6 +307,7 @@ class GpsForegroundService : Service(), LocationListener {
         while (fixBuffer.size > MAX_BUFFERED_FIXES) {
             fixBuffer.poll()
         }
+        appendFixToDisk(applicationContext, json)
         onFix?.invoke(json)
     }
 

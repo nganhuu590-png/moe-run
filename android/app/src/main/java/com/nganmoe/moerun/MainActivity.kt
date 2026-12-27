@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -46,7 +48,37 @@ class MainActivity : AppCompatActivity() {
         fun isAvailable(): Boolean = true
 
         @JavascriptInterface
-        fun getAppVersion(): String = "34.0"
+        fun getAppVersion(): String = "35.0"
+
+        @JavascriptInterface
+        fun isBatteryUnrestricted(): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val pm = getSystemService(POWER_SERVICE) as? PowerManager
+                pm?.isIgnoringBatteryOptimizations(packageName) == true
+            } else {
+                true
+            }
+        }
+
+        @JavascriptInterface
+        fun requestBatteryUnrestricted() {
+            runOnUiThread {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    try {
+                        val pm = getSystemService(POWER_SERVICE) as? PowerManager
+                        if (pm?.isIgnoringBatteryOptimizations(packageName) == true) return@runOnUiThread
+                        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                    } catch (_: Throwable) {
+                        try {
+                            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        } catch (_: Throwable) {}
+                    }
+                }
+            }
+        }
 
         @JavascriptInterface
         fun updateLiveStats(distKm: String, duration: String, pace: String) {
@@ -106,7 +138,7 @@ class MainActivity : AppCompatActivity() {
                         connectTimeout = 8000
                         readTimeout = 8000
                         setRequestProperty("Accept", "application/vnd.github+json")
-                        setRequestProperty("User-Agent", "MoeRunAndroid/34.0")
+                        setRequestProperty("User-Agent", "MoeRunAndroid/35.0")
                     }
                     if (conn.responseCode == 200) {
                         val text = conn.inputStream.bufferedReader().use { it.readText() }
@@ -128,10 +160,10 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        val hasUpdate = apkVer > 34
+                        val hasUpdate = apkVer > 35
                         val out = JSONObject()
                             .put("ok", true)
-                            .put("currentVersion", 34)
+                            .put("currentVersion", 35)
                             .put("latestVersion", apkVer)
                             .put("hasUpdate", hasUpdate)
                             .put("name", apkName)
@@ -169,7 +201,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun drainBuffer(): String = GpsForegroundService.drainBufferJson()
+        fun drainBuffer(): String = GpsForegroundService.drainBufferJson(this@MainActivity)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

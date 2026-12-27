@@ -1,18 +1,10 @@
-# Moe Run v34 — Tắt Màn Hình / Tắt Máy Vẫn Chạy Liên Tục & Bù Quãng Đường Tự Động (Google Chrome + APK)
+# Yêu cầu nâng cấp Moe Run v35
 
-## Yêu cầu người dùng
-- Đang dùng **Google (Chrome)** để xài app → tối ưu cho Chrome & APK: **tắt điện thoại / tắt màn hình vẫn tiếp tục chạy cho tới khi bấm `KẾT THÚC`**, và **khi mở lại phải giữ/bù đúng quãng đường**.
-
-## Thay đổi chính (`v34` / `moe-run-offline-v34`)
-1. **Tự tiếp tục chạy (`autoContinue: true`) khi tắt máy / đóng tab (`tracker.js`, `app.js`):**
-   - `serializeState()` lưu `wasRunning` và `savedAtWall`.
-   - `restoreState(saved, { autoContinue: true })` cộng đúng khoảng thời gian tắt máy vào `elapsedMs`, giữ nguyên `lastAccepted.ts` và tự chạy tiếp (`state === 'running'`) trừ khi trước đó người dùng bấm `TẠM DỪNG`.
-2. **Bù quãng đường ngay khi mở lại máy (`ingestSample`):**
-   - Sau khoảng ngưng nền ≥10s, tạm nới sai số `maxAccuracyM` lên `75m` (vẫn chặn spike `>12 m/s`) để chốt GPS đầu tiên khi mở khóa lập tức cộng đúng quãng đường đã chạy.
-3. **Thống kê trực tiếp trên màn hình khóa Google Chrome (`BackgroundKeepAlive.updateStats`):**
-   - Cập nhật `navigator.mediaSession.metadata` mỗi 2s với `km`, `thời gian`, `pace`.
-4. **Native Android `GpsForegroundService.kt` tự cộng quãng đường & chống kill nền:**
-   - Tự tích lũy `nativeDistanceM` ngay trong Foreground Service kể cả khi WebView ngủ, tự cập nhật notification `Moe Run · X.XX km (HH:MM:SS)`, đổi trả về `START_REDELIVER_INTENT`.
-5. **Hướng dẫn Google Chrome (iPhone & Android):**
-   - Bổ sung mục **🌐 Google Chrome** trong `#dlg-gps-help` (quyền Vị trí + Pin Không hạn chế).
-- Bump `v34` trên Web, SW, Admin, Android APK (`versionCode = 34`) và GitHub Actions (`38` tests).
+- **Nguồn báo cáo thực tế:** Người dùng vừa đi chạy ngoài trời về phát hiện khi tắt màn hình điện thoại thì ứng dụng nối **đường thẳng** cắt qua nhà thay vì đi đúng con đường thực tế đã chạy, dẫn tới thiếu quãng đường (km).
+- **Giải pháp toàn diện 3 lớp (100% offline trên ổ `D:`, `0 node_modules`):**
+  1. **Offline A* Road-Graph Matcher (`app/router.js`):** Xây dựng đồ thị đường phố vô hướng trực tiếp từ bản đồ vector OSM offline có sẵn (`nhatrang-map.json.gz` & `bmt-map.json.gz`), tham khảo kiến trúc mã nguồn mở GitHub (`abrensch/brouter`, `osmandapp/OsmAnd`, `OpenTracksApp/OpenTracks`, `FitoTrack`). Khi có khoảng đứt GPS (`gap >= 8s` hoặc khoảng nhảy `>= 35m`), tự động chạy A* tìm đường phố thực nối giữa 2 điểm, chèn đủ khúc cua và cộng **đúng quãng đường thực (km)** thay vì đường chim bay.
+  2. **Sửa cả buổi chạy cũ trong Lịch sử:** Bổ sung nút **`Khớp đường`** trên từng buổi chạy GPS trong Lịch sử để tái tạo lại đường cong theo phố thực, tính lại km, pace, tốc độ TB, calo và rTSS.
+  3. **Phòng ngừa từ gốc (Web iPhone/Chrome + Native Android APK v35):**
+     - Web (iPhone Safari / Google Chrome): Nổi bật nút **`🔒 Bỏ túi`** (khóa đen tuyền OLED giữ `WakeLock` + tiết kiệm pin tối đa) và giải thích trung thực giới hạn phần cứng iOS khi bấm nút nguồn.
+     - Native Android APK (`v35`): Nâng cấp `GpsForegroundService.kt` lưu bền bộ đệm tọa độ xuống đĩa (`gps_fix_buffer.jsonl`, tối đa 14.400 điểm ~4 giờ) chống mất khúc cua khi Android giải phóng WebView lúc tắt màn hình, và thêm quyền + nút **`🔋 Tắt tối ưu pin Android`** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+- **Ràng buộc:** 100% lưu trên ổ `D:`, `0 node_modules`, không URL ngoài không nằm trong allowlist `v13`, precache `./router.js` và nâng `CACHE_NAME` lên `moe-run-offline-v35`, mọi từ viết tắt tiếng Việt dễ hiểu.

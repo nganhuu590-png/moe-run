@@ -496,8 +496,13 @@ export class RunTracker {
     this.lastSlopeGradePct = 0;
     this.lastSlopeWarnMs = 0;
     this.lastLiveNotifyMs = 0;
+    this.roadMatcher = typeof options.roadMatcher === 'function' ? options.roadMatcher : null;
     this.bindNativeGpsHooks();
     this.resetData();
+  }
+
+  setRoadMatcher(fn) {
+    this.roadMatcher = typeof fn === 'function' ? fn : null;
   }
 
   setTreadmillMode(enabled) {
@@ -696,6 +701,7 @@ export class RunTracker {
     this.goalHalfAnnounced = false;
     this.goalDoneAnnounced = false;
     this.lastIntervalPhaseKey = null;
+    this.roadSnappedGaps = 0;
     this.kalman?.reset();
   }
 
@@ -877,6 +883,61 @@ export class RunTracker {
         distM = haversineMeters(this.lastAccepted.lat, this.lastAccepted.lng, lat, lng);
         const dtSec = Math.max(0.4, (sample.ts - this.lastAccepted.ts) / 1000);
         spdMps = distM / dtSec;
+      }
+    }
+
+    // Offline A* road-graph matching: reconstruct real curved streets across screen-off / alley gaps
+    if (!this.demoMode && !this.treadmillMode && this.roadMatcher && this.lastAccepted) {
+      const prevPt = this.lastAccepted;
+      const dtSecGap = Math.max(0.4, (sample.ts - prevPt.ts) / 1000);
+      if (isWakeGap || distM >= 35 || dtSecGap >= 8) {
+        let matched = null;
+        try {
+          matched = this.roadMatcher(prevPt, { lat, lng });
+        } catch {
+          matched = null;
+        }
+        if (
+          matched &&
+          matched.matched &&
+          Array.isArray(matched.points) &&
+          matched.points.length >= 3 &&
+          Number.isFinite(matched.distanceM) &&
+          matched.distanceM >= distM * 0.95
+        ) {
+          const roadSpdMps = matched.distanceM / dtSecGap;
+          if (roadSpdMps <= this.gpsOpts.maxSpeedMps) {
+            const baseDistM = this.distanceM;
+            let segCum = 0;
+            for (let i = 1; i < matched.points.length - 1; i++) {
+              const prevMp = matched.points[i - 1];
+              const mp = matched.points[i];
+              segCum += haversineMeters(prevMp[0], prevMp[1], mp[0], mp[1]);
+              const frac = Math.min(1, segCum / Math.max(1, matched.distanceM));
+              const eleVal =
+                Number.isFinite(prevPt.ele) && Number.isFinite(sample.ele)
+                  ? prevPt.ele + (sample.ele - prevPt.ele) * frac
+                  : null;
+              this.points.push({
+                lat: mp[0],
+                lng: mp[1],
+                ts: Math.round(prevPt.ts + (sample.ts - prevPt.ts) * frac),
+                acc: sample.accuracy ?? 0,
+                speed: roadSpdMps,
+                ele: eleVal,
+                cumDist: baseDistM + segCum,
+                snapped: true,
+              });
+            }
+            distM = matched.distanceM;
+            spdMps = roadSpdMps;
+            this.roadSnappedGaps += 1;
+            this.onStatus({
+              type: 'road_matched',
+              message: `🛣️ Đã khớp đường thực (${Math.round(matched.distanceM)}m theo khúc cua)`,
+            });
+          }
+        }
       }
     }
 

@@ -53,6 +53,7 @@ import {
   shareOrDownloadRunCard,
 } from './charts.js';
 import { OfflineVectorMap, CITIES, detectCityForLatLng } from './map.js';
+import { OfflineRoadRouter, snapTrackGapsToRoads } from './router.js';
 import {
   THEME_KEY,
   VOICE_KEY,
@@ -60,6 +61,7 @@ import {
   migrateLegacyStorage,
   loadHistory,
   saveRun,
+  updateRun,
   deleteRun,
   clearHistory,
   loadProfile,
@@ -376,6 +378,7 @@ const el = {
   gpsHelpStatus: $('gps-help-status'),
   gpsDebugCoords: $('gps-debug-coords'),
   btnGpsRequestNow: $('btn-gps-request-now'),
+  btnAndroidBattery: $('btn-android-battery'),
   rankupOverlay: $('rankup-overlay'),
   rankupBadgeSvg: $('rankup-badge-svg'),
   rankupTitle: $('rankup-title'),
@@ -450,6 +453,8 @@ let metronomeBpm = loadMetronomeBpm();
 const metronome = new CadenceMetronome({ bpm: metronomeBpm });
 let currentCityId = loadCityId();
 const cityDataCache = new Map();
+const cityRouterCache = new Map();
+let activeRouter = null;
 let autoDetectedCityOnce = false;
 let pocketLocked = false;
 let renderedSplitCount = -1;
@@ -2175,6 +2180,80 @@ function renderHistory() {
       showTab('run');
     });
 
+    const btnSnap = !r.demo && Array.isArray(r.points) && r.points.length >= 2
+      ? document.createElement('button')
+      : null;
+    if (btnSnap) {
+      btnSnap.type = 'button';
+      btnSnap.className = 'chip-btn';
+      btnSnap.textContent = r.roadMatched ? 'Khớp ✓' : 'Khớp đường';
+      btnSnap.title = 'Tái tạo lại đường cong theo phố thực (A* Offline) & cập nhật km';
+      btnSnap.addEventListener('click', async () => {
+        btnSnap.disabled = true;
+        btnSnap.textContent = 'Đang khớp...';
+        try {
+          const detected = detectCityForLatLng(r.points[0][0], r.points[0][1]) || currentCityId;
+          const router = await ensureRouterForCity(detected);
+          if (!router || !router.ready) {
+            el.histImportNote.className = 'callout warn';
+            el.histImportNote.textContent = 'Chưa nạp được đồ thị đường phố offline để khớp.';
+            el.histImportNote.hidden = false;
+            return;
+          }
+          const res = snapTrackGapsToRoads(r.points, router);
+          if (res.changed) {
+            const elapsedSec = Math.max(1, (r.durationMs || 0) / 1000);
+            const newDistM = Math.round(res.newDistanceM * 10) / 10;
+            const avgSpeedKmh = (newDistM / 1000) / (elapsedSec / 3600);
+            const avgPaceSec = newDistM >= 10 ? Math.round(elapsedSec / (newDistM / 1000)) : 0;
+            const cal = calculateCalories({
+              weightKg: profile.weightKg,
+              heightCm: profile.heightCm,
+              age: profile.age,
+              sex: profile.sex,
+              distanceKm: newDistM / 1000,
+              speedKmh: Math.max(3.0, avgSpeedKmh || 8.0),
+            });
+            const rTSS = calculateRunTSS({
+              durationMs: r.durationMs,
+              distanceM: newDistM,
+              thresholdSpeedKmh: profile.thresholdSpeedKmh || 11.5,
+            });
+            const updated = {
+              ...r,
+              distanceM: newDistM,
+              avgSpeedKmh: Math.round(avgSpeedKmh * 100) / 100,
+              avgPaceSec,
+              caloriesGross: cal.grossKcal,
+              caloriesNet: cal.netKcal,
+              rTSS,
+              points: res.points,
+              roadMatched: true,
+            };
+            updateRun(updated);
+            renderHistory();
+            map.setReviewRoute(updated.points);
+            el.reviewBannerText.textContent = `${formatDistance(updated.distanceM)} km · Đã khớp đường thực`;
+            el.reviewBanner.hidden = false;
+            el.histImportNote.className = 'callout ok';
+            el.histImportNote.textContent = `🛣️ Đã khớp ${res.gapsMatched} đoạn theo đường thực: ${formatDistance(r.distanceM)} km → ${formatDistance(updated.distanceM)} km!`;
+            el.histImportNote.hidden = false;
+          } else {
+            el.histImportNote.className = 'callout';
+            el.histImportNote.textContent = 'Đường chạy này đã khớp sát đường phố thực, không có đoạn thẳng bị cắt.';
+            el.histImportNote.hidden = false;
+          }
+        } catch (err) {
+          el.histImportNote.className = 'callout danger';
+          el.histImportNote.textContent = `Lỗi khớp đường: ${err?.message || 'không xác định'}`;
+          el.histImportNote.hidden = false;
+        } finally {
+          btnSnap.disabled = false;
+          btnSnap.textContent = r.roadMatched ? 'Khớp ✓' : 'Khớp đường';
+        }
+      });
+    }
+
     const btnGpx = document.createElement('button');
     btnGpx.type = 'button';
     btnGpx.className = 'chip-btn';
@@ -2227,7 +2306,8 @@ function renderHistory() {
       renderHistory();
     });
 
-    actions.append(btnView, btnCard, btnSticker, btnGpx, btnDel);
+    if (btnSnap) actions.append(btnView, btnSnap, btnCard, btnSticker, btnGpx, btnDel);
+    else actions.append(btnView, btnCard, btnSticker, btnGpx, btnDel);
     li.append(head, stats);
     if (r.rpe || r.elevationGainM > 0) {
       const meta = document.createElement('div');
@@ -2626,6 +2706,15 @@ el.gpsBadge?.addEventListener('keydown', (e) => {
   }
 });
 el.btnGpsRequestNow?.addEventListener('click', () => requestGpsPermissionAndLock({ openHelpOnFail: false }));
+if (el.btnAndroidBattery) {
+  el.btnAndroidBattery.hidden = !hasNativeAndroidGps();
+  el.btnAndroidBattery.addEventListener('click', () => {
+    try {
+      window.MoeNativeGps?.requestBatteryUnrestricted?.();
+      setGpsHelpStatus('Đã mở cài đặt Pin Android — hãy chọn "Không hạn chế" cho Moe Run để khóa máy vẫn ghi đủ từng khúc cua!', 'ok');
+    } catch { /* ignore */ }
+  });
+}
 
 el.btnTreadmill?.addEventListener('click', async () => {
   const next = !tracker.treadmillMode;
@@ -2829,6 +2918,9 @@ function startRunImmediate() {
   if (tracker.demoMode || tracker.lastPosition) {
     map.setFollowGps(true);
     el.btnGpsCenter.classList.add('following');
+  }
+  if (!tracker.demoMode && !tracker.treadmillMode && !hasNativeAndroidGps()) {
+    el.statusNote.textContent = 'Đang chạy GPS · Bấm 🔒 Bỏ túi OLED thay nút nguồn để ghi đủ từng khúc cua!';
   }
 }
 
@@ -3509,6 +3601,38 @@ if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElemen
   }
 }
 
+async function fetchOfflineCityData(meta) {
+  let data = cityDataCache.get(meta.id);
+  if (!data) {
+    const res = await fetch(meta.dataFile);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = await res.arrayBuffer();
+    const u8 = new Uint8Array(buf);
+    let text;
+    // Detect gzip magic bytes 0x1f 0x8b (handles both raw .gz and transparent CDN decompression)
+    if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([u8]).stream().pipeThrough(ds);
+      text = await new Response(stream).text();
+    } else {
+      text = new TextDecoder('utf-8').decode(u8);
+    }
+    data = JSON.parse(text);
+    cityDataCache.set(meta.id, data);
+  }
+  return data;
+}
+
+async function ensureRouterForCity(cityId = 'nhatrang') {
+  const meta = CITIES[cityId] || CITIES.nhatrang;
+  const cached = cityRouterCache.get(meta.id);
+  if (cached && cached.ready) return cached;
+  const data = await fetchOfflineCityData(meta);
+  const router = new OfflineRoadRouter().loadFromMapData(data);
+  cityRouterCache.set(meta.id, router);
+  return router;
+}
+
 async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = {}) {
   const meta = CITIES[cityId] || CITIES.nhatrang;
   currentCityId = meta.id;
@@ -3538,26 +3662,18 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
   }
 
   try {
-    let data = cityDataCache.get(meta.id);
-    if (!data) {
+    if (!cityDataCache.has(meta.id)) {
       el.mapCaption.textContent = `Đang nạp ${meta.shortName}...`;
-      const res = await fetch(meta.dataFile);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = await res.arrayBuffer();
-      const u8 = new Uint8Array(buf);
-      let text;
-      // Detect gzip magic bytes 0x1f 0x8b (handles both raw .gz and transparent CDN decompression)
-      if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b && typeof DecompressionStream !== 'undefined') {
-        const ds = new DecompressionStream('gzip');
-        const stream = new Blob([u8]).stream().pipeThrough(ds);
-        text = await new Response(stream).text();
-      } else {
-        text = new TextDecoder('utf-8').decode(u8);
-      }
-      data = JSON.parse(text);
-      cityDataCache.set(meta.id, data);
     }
+    const data = await fetchOfflineCityData(meta);
     map.loadData(data, meta);
+    let router = cityRouterCache.get(meta.id);
+    if (!router) {
+      router = new OfflineRoadRouter().loadFromMapData(data);
+      cityRouterCache.set(meta.id, router);
+    }
+    activeRouter = router;
+    tracker.setRoadMatcher((p1, p2) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng) : null));
     el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · Offline`;
     if (userInitiated) {
       el.statusNote.textContent = `Đã chuyển bản đồ offline: ${meta.name}`;

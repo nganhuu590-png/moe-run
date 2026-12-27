@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { OfflineRoadRouter, snapTrackGapsToRoads } from '../app/router.js';
 import {
   haversineMeters,
   filterGpsSample,
@@ -332,7 +333,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v34'), 'Expected SW cache moe-run-offline-v34');
+  assert.ok(swText.includes('moe-run-offline-v35'), 'Expected SW cache moe-run-offline-v35');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1157,7 +1158,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v34'), 'Expected v34 badge in index.html');
+  assert.ok(html.includes('v35'), 'Expected v35 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1400,7 +1401,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 34'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 35'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2033,4 +2034,84 @@ test('v34 Continuous screen-off/phone-off auto-resume, wake-up distance bridge, 
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missing, [], `Missing DOM IDs after v34: ${missing.join(', ')}`);
+});
+
+test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved distance & zero-loss Android buffer', () => {
+  // 1. Load real bundled offline maps (NT & BMT) and verify graph construction + L-shaped street routing
+  const ntRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/nhatrang-map.json.gz'))).toString('utf8'));
+  const ntRouter = new OfflineRoadRouter().loadFromMapData(ntRaw);
+  assert.ok(ntRouter.ready && ntRouter.nodeCount > 5000 && ntRouter.edgeCount > 5000, `Unexpected NT graph size: ${ntRouter.nodeCount}n/${ntRouter.edgeCount}e`);
+
+  const tNt0 = performance.now();
+  // Diagonal jump from Trần Phú beachfront into Lê Thánh Tôn / Hùng Vương inland grid (forces street turn!)
+  const ntMatch = ntRouter.routeBetween(12.2388, 109.1967, 12.2452, 109.1912);
+  const ntMs = performance.now() - tNt0;
+  assert.equal(ntMatch.matched, true, `NT A* failed: ${ntMatch.reason}`);
+  assert.ok(ntMatch.points.length >= 4, `Expected multi-vertex curved path in NT, got ${ntMatch.points.length}`);
+  assert.ok(ntMatch.distanceM > ntMatch.chordM * 1.02, `Expected road distance (${ntMatch.distanceM}) > chord (${ntMatch.chordM})`);
+  assert.ok(ntMs < 150, `Expected fast NT A* (<150ms), took ${ntMs.toFixed(1)}ms`);
+
+  const bmtRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/bmt-map.json.gz'))).toString('utf8'));
+  const bmtRouter = new OfflineRoadRouter().loadFromMapData(bmtRaw);
+  assert.ok(bmtRouter.ready && bmtRouter.nodeCount > 5000 && bmtRouter.edgeCount > 5000, `Unexpected BMT graph size: ${bmtRouter.nodeCount}n/${bmtRouter.edgeCount}e`);
+
+  const tBmt0 = performance.now();
+  // Diagonal jump from Ngã Sáu BMT along Nguyễn Tất Thành (curved roundabout + road turn)
+  const bmtMatch = bmtRouter.routeBetween(12.6797, 108.0447, 12.6836, 108.0480);
+  const bmtMs = performance.now() - tBmt0;
+  assert.equal(bmtMatch.matched, true, `BMT A* failed: ${bmtMatch.reason}`);
+  assert.ok(bmtMatch.points.length >= 4, `Expected multi-vertex curved path in BMT, got ${bmtMatch.points.length}`);
+  assert.ok(bmtMatch.distanceM > bmtMatch.chordM * 1.02, `Expected road distance (${bmtMatch.distanceM}) > chord (${bmtMatch.chordM})`);
+  assert.ok(bmtMs < 150, `Expected fast BMT A* (<150ms), took ${bmtMs.toFixed(1)}ms`);
+
+  // 2. RunTracker with roadMatcher inserts real intermediate curve vertices & accumulates true road distance
+  let mono = 0;
+  let wall = 1700040000000;
+  const straightChordM = haversineMeters(12.2388, 109.1967, 12.2452, 109.1912);
+  const trk = new RunTracker({
+    nowFn: () => mono,
+    wallClockFn: () => wall,
+    useKalman: false,
+    roadMatcher: (p1, p2) => ntRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng),
+  });
+  trk.start();
+  trk.ingestSample({ lat: 12.2388, lng: 109.1967, accuracy: 6, speed: 3.0, ts: wall });
+  // Simulate 280s screen-off gap ending around a street corner
+  mono += 280_000;
+  wall += 280_000;
+  const gapRes = trk.ingestSample({ lat: 12.2452, lng: 109.1912, accuracy: 45, speed: 2.8, ts: wall });
+  assert.equal(gapRes.accepted, true);
+  assert.ok(trk.points.length >= 4, `Expected snapped road curve points in RunTracker, got ${trk.points.length}`);
+  assert.ok(trk.points.some((p) => p.snapped === true), 'Expected intermediate snapped vertices');
+  assert.ok(trk.distanceM > straightChordM * 1.02, `Expected true road distance (${trk.distanceM}) > straight chord (${straightChordM})`);
+  assert.equal(trk.roadSnappedGaps, 1);
+  trk.destroy();
+
+  // 3. snapTrackGapsToRoads repairs saved sparse straight-line history runs
+  const oldSparse = [
+    [12.2388, 109.1967, 0, 3.0],
+    [12.2452, 109.1912, 280, 3.0],
+  ];
+  const repaired = snapTrackGapsToRoads(oldSparse, ntRouter);
+  assert.equal(repaired.changed, true);
+  assert.equal(repaired.gapsMatched, 1);
+  assert.ok(repaired.addedPoints >= 2);
+  assert.ok(repaired.newDistanceM > repaired.oldDistanceM * 1.02);
+  assert.ok(repaired.points.length > oldSparse.length);
+
+  // 4. SW precache, Android disk buffer + battery bridge & v35 DOM integrity
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("'./router.js'"), 'sw.js must precache ./router.js');
+  const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
+  const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "35.0"'));
+  const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(html.includes('🔒 Bỏ túi') && html.includes('id="btn-android-battery"'));
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV35 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV35, [], `Missing DOM IDs after v35: ${missingV35.join(', ')}`);
 });
