@@ -28,6 +28,10 @@ class GpsForegroundService : Service(), LocationListener {
         const val NOTIFICATION_ID = 2701
         const val ACTION_START = "com.nganmoe.moerun.action.START_GPS"
         const val ACTION_STOP = "com.nganmoe.moerun.action.STOP_GPS"
+        const val ACTION_UPDATE_STATS = "com.nganmoe.moerun.action.UPDATE_STATS"
+        const val EXTRA_DIST = "dist_km"
+        const val EXTRA_DURATION = "duration"
+        const val EXTRA_PACE = "pace"
         private const val MAX_BUFFERED_FIXES = 3600
 
         private val fixBuffer = ConcurrentLinkedQueue<String>()
@@ -89,6 +93,13 @@ class GpsForegroundService : Service(), LocationListener {
                 stopSelf()
                 return START_NOT_STICKY
             }
+            ACTION_UPDATE_STATS -> {
+                val dist = intent.getStringExtra(EXTRA_DIST) ?: "0.00"
+                val dur = intent.getStringExtra(EXTRA_DURATION) ?: "00:00:00"
+                val pace = intent.getStringExtra(EXTRA_PACE) ?: "--:--"
+                updateNotificationStats(dist, dur, pace)
+                return START_STICKY
+            }
             else -> {
                 startInForeground()
                 startSatelliteTracking()
@@ -112,7 +123,7 @@ class GpsForegroundService : Service(), LocationListener {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(title: String = "Moe Run · GPS vệ tinh đang chạy", content: String = "Đo quãng đường 100% offline — chạm để mở lại app"): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -122,13 +133,22 @@ class GpsForegroundService : Service(), LocationListener {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("Moe Run · GPS vệ tinh đang chạy")
-            .setContentText("Đo quãng đường 100% offline — chạm để mở lại app")
+            .setContentTitle(title)
+            .setContentText(content)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingOpen)
             .build()
+    }
+
+    private fun updateNotificationStats(distKm: String, duration: String, pace: String) {
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val notif = buildNotification(
+            "Moe Run · $distKm km ($dur)",
+            "Tốc độ $pace /km · GPS vệ tinh offline"
+        )
+        mgr.notify(NOTIFICATION_ID, notif)
     }
 
     private fun startInForeground() {

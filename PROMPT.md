@@ -1,32 +1,35 @@
-# Yêu cầu Moe Run `v27` — App Android (`.apk`) Cài Thẳng Offline 100% · GPS Vệ Tinh Nền Tắt Màn Hình · Tự Động Build Cloud Trên GitHub Actions
+# Yêu cầu Moe Run `v28` — Trọn Bộ 14 Tính Năng Mới (2, 3, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20)
 
 ## 1. Mục tiêu
-Biến Moe Run thành **ứng dụng Android `.apk` thật** cài thẳng vào máy (đóng gói sẵn toàn bộ bản đồ offline TP. Nha Trang + TP. Buôn Ma Thuột + 50 ảnh Gym — **không bao giờ lo web không mở được khi mất mạng**), dùng **dịch vụ nền GPS vệ tinh phần cứng (`LocationManager.GPS_PROVIDER`)** chạy mượt cả khi bật chế độ máy bay và tắt màn hình, đồng thời nâng cấp tự động qua **GitHub Actions** từ chung 1 mã nguồn `app/`.
+Triển khai trọn bộ **14 tính năng thực chiến** cho cả **Web/PWA (`https://nganmoerun.web.app`)** và **App Android `.apk` (`MoeRun-v28-android.apk`)**, giữ giao diện gọn gàng (tính năng phụ đóng gọn trong `<details>`), `0 node_modules`, và **100% offline-first**.
 
 ## 2. Ràng buộc bất biến
-- 100% lưu trên ổ `D:` (`D:\appchaybo\duanaaa\` & `D:\appchaybo\vietprompt\`), **`0 node_modules`**, không cài Java/Android SDK nặng trên Windows.
-- Một nguồn sự thật duy nhất (`app/`): Gradle `syncWebAssets` tự chép `app/` vào `android/app/src/main/assets/www/` khi build APK; đồng thời giữ nguyên Web/PWA **`https://nganmoerun.web.app`**.
-- Xóa cache cũ, nâng `CACHE_NAME` lên `moe-run-offline-v27`, `versionCode = 27`, `versionName = "27.0"`.
-- Mọi viết tắt hiển thị tiếng Việt rõ ràng; chỉ trích nguồn Google Scholar có mã DOI thật & repo GitHub uy tín.
+- 100% lưu trên ổ `D:` (`D:\appchaybo\duanaaa\` & `D:\appchaybo\vietprompt\`), `0 node_modules`.
+- Không thêm bất kỳ URL `https://` ngoài danh sách cho phép trong `app/` (100% offline integrity).
+- Xóa cache cũ, nâng `CACHE_NAME` lên `moe-run-offline-v28`, `versionCode = 28`, `versionName = "28.0"`.
+- Quy tắc bảo mật `firestore.rules` phải do subagent chuyên trách `firestore-rules-author` biên soạn.
 
 ## 3. Ưu tiên tránh xung đột
-`(1) Offline 100% trong gói APK + GPS vệ tinh phần cứng không rớt khi tắt màn hình` → `(2) Chung 1 mã nguồn app/ cho cả APK & Web` → `(3) Tự động build & phát hành APK trên GitHub Actions, 0 rác trên máy`.
+`(1) Offline 100% & GPS/APK ổn định` → `(2) Giao diện gọn, không nhồi chữ thừa` → `(3) Đủ 14 tính năng hoạt động thật & có unit test`.
 
-## 4. Chức năng cốt lõi
-- **Dự án Native Android Kotlin (`D:\appchaybo\duanaaa\android\`):**
-  - `WebViewAssetLoader` nạp `https://appassets.androidplatform.net/assets/www/index.html` trực tiếp từ bộ nhớ APK (không bao giờ bị xóa cache).
-  - `GpsForegroundService.kt`: dịch vụ nền `foregroundServiceType="location"`, `PARTIAL_WAKE_LOCK`, thông báo im lặng, đọc trực tiếp `LocationManager.GPS_PROVIDER` (100% offline), định dạng JSON chuẩn `Locale.US`, hàng đợi đệm `ConcurrentLinkedQueue` (3600 điểm) không mất tọa độ khi khóa màn hình.
-  - `MainActivity.kt`: cầu nối `@JavascriptInterface` `MoeNativeGps` (`isAvailable`, `startTracking`, `stopTracking`, `drainBuffer`, `requestPermissions`, `getAppVersion`), xin quyền runtime Android 8–14 (`ACCESS_FINE_LOCATION`, `POST_NOTIFICATIONS`).
-- **Tích hợp `app/` (`tracker.js`, `app.js`, `science.js`, `index.html`, `sw.js`):**
-  - `RunTracker` tự phát hiện `hasNativeAndroidGps()`, ưu tiên GPS vệ tinh Android native (fallback `navigator.geolocation` trên web), tự xả bộ đệm `drainNativeGpsBuffer()` khi mở lại màn hình.
-  - Bổ sung `navigator.storage?.persist?.()` cho bản Web/PWA; nhãn `App Offline ✓` khi chạy trong APK.
-  - Bổ sung trích dẫn khoa học #28 (**Paziewski et al., 2019 — *GPS Solutions*, DOI: `10.1007/s10291-019-0892-5`**) và 2 repo mã nguồn mở (`OpenTracksApp/OpenTracks`, `jannis3005/FitoTrack` — tổng **20 repo GitHub**).
-  - Cập nhật hộp hướng dẫn cài đặt `#dlg-install` giới thiệu rõ 2 cách cài 100% offline (App Android `.apk` + Cài Home Screen).
-- **GitHub Actions (`.github/workflows/build-android-apk.yml`):**
-  - Tự chạy `node --test`, cài JDK 17 + Android SDK + Gradle 8.7 trên cloud, build `:app:assembleRelease` với keystore cố định (cache/secret để nâng cấp đè mượt không mất dữ liệu), upload artifact & phát hành **`MoeRun-v27-android.apk`** tại Release `android-latest`.
+## 4. 14 Chức năng cốt lõi
+- **#2 Cung đường gợi ý sẵn (Nha Trang & BMT 3K/5K/10K)** vẽ vạch chỉ dẫn trên bản đồ offline.
+- **#3 Bản đồ độ dốc & cảnh báo leo dốc** (`⚡` đổi chế độ `Tốc độ` → `Độ dốc` → `Tắt`, cảnh báo khi dốc ≥6%).
+- **#5 Chế độ chạy máy không cần GPS** (`TreadmillPedometer` cảm biến bước chân + nút bước thủ công).
+- **#10 Hẹn nhịp bíp Tempo (`2-1-1`, `3-1-1`, `1-1-3`) & tự nhảy bài Gym kế tiếp**.
+- **#11 Hiệu ứng ăn mừng thăng hạng toàn màn hình** (`#rankup-overlay` SVG badge + sparks + âm thanh).
+- **#12 Nhiệm vụ tuần (`Weekly Quests`)** — 3 thử thách reset Thứ 2, cộng điểm thưởng Thể hình.
+- **#13 Huy chương thành tích (`Achievements`)** — 8 mốc huy chương sưu tầm.
+- **#14 Nhật ký ảnh biến đổi vóc dáng (riêng tư 100% trong máy)** có thanh kéo so sánh Trước ↔ Sau.
+- **#15 Xuất Sticker PNG nền trong suốt** (kèm tuyến chạy, chỉ số, bậc thể hình) để đăng Story Zalo/Facebook.
+- **#16 Kiểm tra & tải bản APK mới ngay trong app Android** (`GitHub Releases android-latest`).
+- **#17 Kết nối cảm biến nhịp tim Bluetooth (`BLE Heart Rate 0x2A37`)** đối chiếu trực tiếp 5 vùng nhịp tim Tanaka.
+- **#18 Widget màn hình chính Android & thống kê trực tiếp trên thông báo khóa máy**.
+- **#19 Đồng bộ đám mây 2 chiều Cloud Firestore** (`pullAccountFromCloud` + `syncAccountToCloud` + `firestore.rules`).
+- **#20 Nút SOS khẩn cấp offline** gửi SMS kèm tọa độ GPS hiện tại cho người thân (không cần 4G/Wi-Fi).
 
 ## 5. Tiêu chí nghiệm thu
-- `node --check` sạch 100%, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` đạt **`31/31 pass`**, `0 node_modules`.
-- Kiểm chứng đầy đủ cấu trúc Kotlin/Gradle/Manifest/Workflow & giả lập cầu `MoeNativeGps` trong unit test.
-- Đóng gói `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/` (`BACKSLASH_COUNT=0`), deploy `v27` lên `https://nganmoerun.web.app`, kiểm chứng trình duyệt `0` lỗi console/network.
-- Cập nhật `HANDOFF.md`, `REPORT.md`, commit git, thử `git push origin main` và bắn tóm tắt về Zalo.
+- `node --check` sạch 100%, `node --test D:\appchaybo\duanaaa\tests\tracker.test.mjs` đạt **`32/32 pass`**, `0 node_modules`.
+- Đóng gói `D:\appchaybo\moe-run-app.zip` chuẩn POSIX `/`, deploy **`https://nganmoerun.web.app`** (+ `firestore.rules` nếu API đã bật).
+- Push `main` lên `https://github.com/nganhuu590-png/moe-run`, **GitHub Actions** build thành công **`MoeRun-v28-android.apk`**.
+- Cập nhật `HANDOFF.md`, `REPORT.md`, kiểm chứng trình duyệt và gửi link APK + web về Zalo.

@@ -274,7 +274,10 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-export function renderRunCardCanvas(record, canvas = null) {
+export function renderRunCardCanvas(record, canvas = null, options = {}) {
+  const transparent = Boolean(options?.transparent);
+  const rankBadgeText = options?.rankBadgeText || '';
+  const gymSummary = options?.gymSummary || '';
   const W = 1080;
   const H = 1350;
   const c = canvas || (typeof document !== 'undefined' ? document.createElement('canvas') : null);
@@ -283,30 +286,34 @@ export function renderRunCardCanvas(record, canvas = null) {
   c.height = H;
   const ctx = c.getContext('2d');
 
-  // Obsidian background + subtle crimson/volt glows
-  ctx.fillStyle = '#050507';
-  ctx.fillRect(0, 0, W, H);
+  if (transparent) {
+    if (typeof ctx.clearRect === 'function') ctx.clearRect(0, 0, W, H);
+  } else {
+    // Obsidian background + subtle crimson/volt glows
+    ctx.fillStyle = '#050507';
+    ctx.fillRect(0, 0, W, H);
 
-  const glowRed = ctx.createRadialGradient(W * 0.85, H * 0.12, 20, W * 0.85, H * 0.12, 520);
-  glowRed.addColorStop(0, 'rgba(255, 42, 60, 0.24)');
-  glowRed.addColorStop(1, 'rgba(255, 42, 60, 0)');
-  ctx.fillStyle = glowRed;
-  ctx.fillRect(0, 0, W, H);
+    const glowRed = ctx.createRadialGradient(W * 0.85, H * 0.12, 20, W * 0.85, H * 0.12, 520);
+    glowRed.addColorStop(0, 'rgba(255, 42, 60, 0.24)');
+    glowRed.addColorStop(1, 'rgba(255, 42, 60, 0)');
+    ctx.fillStyle = glowRed;
+    ctx.fillRect(0, 0, W, H);
 
-  const glowVolt = ctx.createRadialGradient(W * 0.15, H * 0.88, 20, W * 0.15, H * 0.88, 480);
-  glowVolt.addColorStop(0, 'rgba(198, 255, 0, 0.14)');
-  glowVolt.addColorStop(1, 'rgba(198, 255, 0, 0)');
-  ctx.fillStyle = glowVolt;
-  ctx.fillRect(0, 0, W, H);
+    const glowVolt = ctx.createRadialGradient(W * 0.15, H * 0.88, 20, W * 0.15, H * 0.88, 480);
+    glowVolt.addColorStop(0, 'rgba(198, 255, 0, 0.14)');
+    glowVolt.addColorStop(1, 'rgba(198, 255, 0, 0)');
+    ctx.fillStyle = glowVolt;
+    ctx.fillRect(0, 0, W, H);
 
-  // Subtle tactical grid
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
-  ctx.lineWidth = 1;
-  for (let x = 60; x < W; x += 60) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-  }
-  for (let y = 60; y < H; y += 60) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    // Subtle tactical grid
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.lineWidth = 1;
+    for (let x = 60; x < W; x += 60) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 60; y < H; y += 60) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
   }
 
   // Brand header
@@ -343,9 +350,9 @@ export function renderRunCardCanvas(record, canvas = null) {
   // Route box
   const rx = 68, ry = 186, rw = W - 136, rh = 560;
   roundRectPath(ctx, rx, ry, rw, rh, 28);
-  ctx.fillStyle = '#0d0f14';
+  ctx.fillStyle = transparent ? 'rgba(13, 15, 20, 0.58)' : '#0d0f14';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
+  ctx.strokeStyle = transparent ? 'rgba(198, 255, 0, 0.35)' : 'rgba(255, 255, 255, 0.11)';
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -484,21 +491,25 @@ export function renderRunCardCanvas(record, canvas = null) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillStyle = '#6b7280';
-  ctx.fillText('MOE RUN · DARK GYMMER · 100% OFFLINE', W / 2, H - 36);
+  ctx.fillStyle = transparent ? '#c6ff00' : '#6b7280';
+  const footerParts = ['MOE RUN'];
+  if (rankBadgeText) footerParts.push(rankBadgeText);
+  if (gymSummary) footerParts.push(gymSummary);
+  if (!rankBadgeText && !gymSummary) footerParts.push('DARK GYMMER · 100% OFFLINE');
+  ctx.fillText(footerParts.join(' · '), W / 2, H - 36);
 
   return c;
 }
 
-export async function shareOrDownloadRunCard(record) {
-  const canvas = renderRunCardCanvas(record);
+export async function shareOrDownloadRunCard(record, options = {}) {
+  const canvas = renderRunCardCanvas(record, null, options);
   if (!canvas) return { ok: false, mode: 'unsupported' };
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) return { ok: false, mode: 'blob_error' };
 
   const d = new Date(record.startedAt || Date.now());
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const filename = `moe-run-card-${stamp}.png`;
+  const filename = options?.transparent ? `moe-run-sticker-${stamp}.png` : `moe-run-card-${stamp}.png`;
 
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
     try {

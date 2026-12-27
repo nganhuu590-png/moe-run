@@ -19,6 +19,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -43,7 +46,106 @@ class MainActivity : AppCompatActivity() {
         fun isAvailable(): Boolean = true
 
         @JavascriptInterface
-        fun getAppVersion(): String = "27.0"
+        fun getAppVersion(): String = "28.0"
+
+        @JavascriptInterface
+        fun updateLiveStats(distKm: String, duration: String, pace: String) {
+            if (!GpsForegroundService.isTracking) return
+            runOnUiThread {
+                try {
+                    val intent = Intent(this@MainActivity, GpsForegroundService::class.java).apply {
+                        action = GpsForegroundService.ACTION_UPDATE_STATS
+                        putExtra(GpsForegroundService.EXTRA_DIST, distKm)
+                        putExtra(GpsForegroundService.EXTRA_DURATION, duration)
+                        putExtra(GpsForegroundService.EXTRA_PACE, pace)
+                    }
+                    startService(intent)
+                } catch (_: Throwable) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun updateWidget(weeklyKm: String, rankLabel: String, nextGym: String) {
+            runOnUiThread {
+                try {
+                    MoeRunWidgetProvider.updateAllWidgets(this@MainActivity, weeklyKm, rankLabel, nextGym)
+                } catch (_: Throwable) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun sendSosSms(phone: String, body: String) {
+            runOnUiThread {
+                try {
+                    val clean = phone.replace(Regex("[^\\d+]"), "")
+                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).apply {
+                        putExtra("sms_body", body)
+                    }
+                    startActivity(intent)
+                } catch (_: Throwable) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun openApkDownload(url: String) {
+            if (!url.startsWith("https://github.com/nganhuu590-png/moe-run/")) return
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Throwable) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun checkUpdate() {
+            Thread {
+                var resultJson = "{\"ok\":false,\"error\":\"Không kết nối được GitHub\"}"
+                try {
+                    val conn = (URL("https://api.github.com/repos/nganhuu590-png/moe-run/releases/tags/android-latest").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "MoeRunAndroid/28.0")
+                    }
+                    if (conn.responseCode == 200) {
+                        val text = conn.inputStream.bufferedReader().use { it.readText() }
+                        val obj = JSONObject(text)
+                        val assets = obj.optJSONArray("assets")
+                        var apkName = ""
+                        var apkUrl = ""
+                        var apkVer = 0
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val a = assets.getJSONObject(i)
+                                val nm = a.optString("name")
+                                if (nm.endsWith(".apk")) {
+                                    apkName = nm
+                                    apkUrl = a.optString("browser_download_url")
+                                    val m = Regex("v(\\d+)").find(nm)
+                                    apkVer = m?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                                    break
+                                }
+                            }
+                        }
+                        val hasUpdate = apkVer > 28
+                        val out = JSONObject()
+                            .put("ok", true)
+                            .put("currentVersion", 28)
+                            .put("latestVersion", apkVer)
+                            .put("hasUpdate", hasUpdate)
+                            .put("name", apkName)
+                            .put("url", apkUrl)
+                        resultJson = out.toString()
+                    }
+                    conn.disconnect()
+                } catch (_: Throwable) {}
+                runOnUiThread {
+                    val escaped = resultJson.replace("\\", "\\\\").replace("'", "\\'")
+                    webView.evaluateJavascript("window.__MOE_UPDATE_RESULT && window.__MOE_UPDATE_RESULT('$escaped');", null)
+                }
+            }.start()
+        }
 
         @JavascriptInterface
         fun requestPermissions() {

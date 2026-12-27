@@ -2562,6 +2562,348 @@ progress.goal-progress.rank-hr-bar::-moz-progress-bar { background: var(--info);
   color: var(--text);
 }
 
+/* === v28: Preset Routes, Treadmill, BLE HR, Quests, Achievements, Progress Photos, SOS & Rank-Up === */
+.run-tools-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tool-select {
+  flex: 1;
+  min-width: 132px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 7px;
+}
+
+.hr-live-note {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 42, 60, 0.14);
+  border: 1px solid rgba(255, 42, 60, 0.35);
+  color: var(--text);
+  font-weight: 800;
+}
+
+.quests-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.quest-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
+.quest-row.done {
+  border-color: rgba(198, 255, 0, 0.45);
+  background: rgba(198, 255, 0, 0.08);
+}
+
+.quest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 800;
+}
+
+.quest-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.quest-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--info);
+  transition: width 0.25s ease;
+}
+
+.quest-row.done .quest-fill {
+  background: var(--volt);
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  opacity: 0.52;
+  filter: grayscale(0.8);
+}
+
+.ach-card.unlocked {
+  opacity: 1;
+  filter: none;
+  border-color: rgba(198, 255, 0, 0.45);
+  background: rgba(198, 255, 0, 0.08);
+}
+
+.ach-ico {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+
+.ach-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ach-body strong {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.ach-body small {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+
+.progress-photo-panel {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.photo-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.photo-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.photo-compare-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 360px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #050507;
+}
+
+.photo-compare-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.photo-after-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 50%);
+}
+
+.photo-compare-slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0.25;
+  cursor: ew-resize;
+  z-index: 4;
+}
+
+.photo-tag {
+  position: absolute;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 900;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.photo-tag.left { left: 8px; }
+.photo-tag.right { right: 8px; color: var(--volt); }
+
+.photo-thumb-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+}
+
+.photo-thumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 68px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  font-size: 9px;
+  text-align: center;
+}
+
+.photo-thumb img {
+  display: block;
+  width: 68px;
+  height: 82px;
+  object-fit: cover;
+}
+
+.photo-thumb span {
+  display: block;
+  padding: 2px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.photo-thumb-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.apk-update-box {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.rankup-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 5, 8, 0.88);
+  backdrop-filter: blur(10px);
+}
+
+.rankup-card {
+  position: relative;
+  width: min(360px, 100%);
+  padding: 24px 20px;
+  border-radius: 18px;
+  border: 1.5px solid var(--volt);
+  background: radial-gradient(circle at 50% 18%, rgba(198, 255, 0, 0.22), #0d0f14 68%);
+  text-align: center;
+  overflow: hidden;
+  animation: rankup-pop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rankup-burst {
+  position: absolute;
+  inset: -40%;
+  background: conic-gradient(from 0deg, transparent, rgba(198, 255, 0, 0.16), transparent, rgba(255, 42, 60, 0.14), transparent);
+  animation: rank-aura-spin 7s linear infinite;
+  pointer-events: none;
+}
+
+.rankup-badge-svg {
+  position: relative;
+  z-index: 2;
+  width: 110px;
+  height: 110px;
+  margin: 0 auto 10px;
+  filter: drop-shadow(0 0 18px rgba(198, 255, 0, 0.55));
+}
+
+.rankup-kicker {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: var(--volt);
+}
+
+.rankup-card h2 {
+  position: relative;
+  z-index: 2;
+  margin: 6px 0 4px;
+  font-size: 22px;
+}
+
+.rankup-card p {
+  position: relative;
+  z-index: 2;
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.rankup-card .cta-btn {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+}
+
+@keyframes rankup-pop {
+  0% { transform: scale(0.76); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rankup-card,
+  .rankup-burst {
+    animation: none !important;
+  }
+}
+
 /* Desktop & Tablet Responsive Layout (v22) */
 @media (min-width: 900px) {
   .app-shell {

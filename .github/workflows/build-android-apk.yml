@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (31 checks)
+      - name: Run unit tests (32 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,26 +88,27 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v27-android.apk"
-          ls -lh MoeRun-v27-android.apk
+          cp "$APK_SRC" "MoeRun-v28-android.apk"
+          ls -lh MoeRun-v28-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v27-android-apk
-          path: MoeRun-v27-android.apk
+          name: MoeRun-v28-android-apk
+          path: MoeRun-v28-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v27)"
+          name: "Moe Run Android APK (Latest Offline v28)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
-            - Toàn bộ bản đồ đường & hẻm TP. Nha Trang + TP. Buôn Ma Thuột
-            - 50 ảnh người thật tập Gym PPL + Bụng
-            - Dịch vụ nền **GPS vệ tinh phần cứng** (`LocationManager.GPS_PROVIDER`) chạy mượt cả khi bật chế độ máy bay & tắt màn hình
-            - Cài đè bản mới lên bản cũ không mất lịch sử chạy/Gym!
-          files: MoeRun-v27-android.apk
+            - Toàn bộ bản đồ đường & hẻm TP. Nha Trang + TP. Buôn Ma Thuột (+ 6 cung đường gợi ý 3K/5K/10K)
+            - 50 ảnh người thật tập Gym PPL + Bụng + hẹn nhịp bíp Tempo
+            - Dịch vụ nền **GPS vệ tinh phần cứng** (`LocationManager.GPS_PROVIDER`) + **Widget màn hình chính** + **thống kê trực tiếp trên màn hình khóa**
+            - **SOS khẩn cấp offline (SMS GPS)**, **Cảm biến nhịp tim Bluetooth (BLE)**, **Chế độ chạy máy không GPS**
+            - **Nhiệm vụ tuần, 8 Huy chương, Ăn mừng thăng hạng, Ảnh tiến độ vóc dáng riêng tư, Sticker PNG trong suốt, Kiểm tra cập nhật APK trong app**
+          files: MoeRun-v28-android.apk
           make_latest: true

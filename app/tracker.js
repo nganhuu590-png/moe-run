@@ -10,6 +10,7 @@ import {
   evaluateRunGoal,
   evaluateIntervalProgress,
 } from './science.js';
+import { estimateStrideMeters, evaluateSlopeGrade } from './features.js';
 
 const EARTH_RADIUS_M = 6371008.8;
 const DEG_TO_RAD = Math.PI / 180;
@@ -469,8 +470,74 @@ export class RunTracker {
 
     this.demoRoute = buildInterpolatedRoute(DEMO_ROUTE_TRAN_PHU);
     this.nativeTrackingActive = false;
+    this.treadmillMode = false;
+    this.stepCount = 0;
+    this.lastSlopeGradePct = 0;
+    this.lastSlopeWarnMs = 0;
+    this.lastLiveNotifyMs = 0;
     this.bindNativeGpsHooks();
     this.resetData();
+  }
+
+  setTreadmillMode(enabled) {
+    if (this.state !== 'idle') return false;
+    this.treadmillMode = Boolean(enabled);
+    if (this.treadmillMode) {
+      this.demoMode = false;
+      this.stopGpsWatch();
+      this.onStatus({ type: 'treadmill_ready', message: 'Chế độ Máy chạy (không cần GPS) sẵn sàng' });
+    } else if (!this.demoMode) {
+      this.startPassiveWatch();
+    }
+    this.emit();
+    return true;
+  }
+
+  ingestTreadmillStep(ts = this.wallClockFn(), heightCm = this.profile.heightCm) {
+    if (this.state !== 'running' || !this.treadmillMode) return false;
+    this.updateElapsed();
+    const strideM = estimateStrideMeters(heightCm, true);
+    this.stepCount += 1;
+    this.distanceM += strideM;
+    this.lastMoveMono = this.nowFn();
+    const elapsedSec = Math.max(1, this.elapsedMs / 1000);
+    const avgMps = this.distanceM / elapsedSec;
+    this.currentSpeedKmh = Math.min(24, Math.max(0, avgMps * 3.6));
+    if (this.currentSpeedKmh > this.maxSpeedKmh) this.maxSpeedKmh = this.currentSpeedKmh;
+    const doneKm = Math.floor(this.distanceM / 1000);
+    if (doneKm > this.lastSplitKm) {
+      const splitMs = Math.max(1000, this.elapsedMs - this.lastSplitElapsedMs);
+      const splitSec = Math.round(splitMs / 1000);
+      const split = {
+        km: doneKm,
+        elapsedMs: Math.round(this.elapsedMs),
+        splitSec,
+        paceSec: splitSec,
+        speedKmh: Math.round((3600 / Math.max(1, splitSec)) * 10) / 10,
+      };
+      this.splits.push(split);
+      this.lastSplitKm = doneKm;
+      this.lastSplitElapsedMs = this.elapsedMs;
+      this.onSplit(split);
+    }
+    this.checkGoalMilestones();
+    this.checkIntervalPhase();
+    this.emit();
+    return true;
+  }
+
+  syncNativeLiveStats() {
+    if (!hasNativeAndroidGps() || typeof window.MoeNativeGps.updateLiveStats !== 'function') return;
+    if (this.state !== 'running') return;
+    const now = this.nowFn();
+    if (this.lastLiveNotifyMs && now - this.lastLiveNotifyMs < 2000) return;
+    this.lastLiveNotifyMs = now;
+    try {
+      const distStr = formatDistance(this.distanceM);
+      const durStr = formatDuration(this.elapsedMs);
+      const paceStr = formatPace(this.currentSpeedKmh >= 0.5 ? 3600 / this.currentSpeedKmh : 0);
+      window.MoeNativeGps.updateLiveStats(distStr, durStr, paceStr);
+    } catch { /* ignore */ }
   }
 
   bindNativeGpsHooks() {
@@ -811,6 +878,15 @@ export class RunTracker {
     };
 
     this.points.push(pt);
+    if (Number.isFinite(pt.ele) && this.points.length >= 2) {
+      const slope = evaluateSlopeGrade(this.points);
+      this.lastSlopeGradePct = slope.gradePct;
+      if (slope.steepWarning && this.nowFn() - this.lastSlopeWarnMs >= 25_000) {
+        this.lastSlopeWarnMs = this.nowFn();
+        this.onStatus({ type: 'steep_slope', message: `⛰️ ${slope.label}` });
+      }
+    }
+    this.syncNativeLiveStats();
     this.lastAccepted = pt;
     this.lastPosition = { ...sample, lat, lng };
 
@@ -935,7 +1011,7 @@ export class RunTracker {
       this.gpsAccuracy = 4;
       this.ingestSample({ lat: first[0], lng: first[1], accuracy: 4, speed: 0, ts });
       this.startDemoLoop();
-    } else {
+    } else if (!this.treadmillMode) {
       this.startPassiveWatch();
     }
 
@@ -996,6 +1072,9 @@ export class RunTracker {
     return {
       v: 1,
       demoMode: this.demoMode,
+      treadmillMode: this.treadmillMode,
+      stepCount: this.stepCount,
+      lastSlopeGradePct: this.lastSlopeGradePct,
       demoRouteKey: this.demoRouteKey,
       startedAtWall: this.startedAtWall,
       elapsedMs: Math.round(this.elapsedMs),
@@ -1257,6 +1336,9 @@ export class RunTracker {
       goalConfig: { ...this.goalConfig },
       intervalId: this.intervalId,
       demoMode: this.demoMode,
+      treadmillMode: this.treadmillMode,
+      stepCount: this.stepCount,
+      lastSlopeGradePct: this.lastSlopeGradePct,
       demoRouteKey: this.demoRouteKey,
       distanceM: this.distanceM,
       elapsedMs: this.elapsedMs,

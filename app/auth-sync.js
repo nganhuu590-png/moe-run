@@ -498,6 +498,47 @@ export async function syncAccountToCloud({
   }
 }
 
+export async function pullAccountFromCloud({
+  account = loadAccount(),
+  cfg = loadFirebaseConfig(),
+  idToken = sessionIdToken,
+  fetchFn = globalThis.fetch,
+} = {}) {
+  if (!account || account.provider !== 'google') return { ok: false, status: 'local_only' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, status: 'offline' };
+  if (!cfg || !cfg.projectId || !idToken || typeof fetchFn !== 'function') {
+    return { ok: false, status: 'not_ready' };
+  }
+  const baseDoc = `${FIRESTORE_API_BASE}/${encodeURIComponent(cfg.projectId)}/databases/(default)/documents`;
+  try {
+    const res = await fetchFn(`${baseDoc}/users/${encodeURIComponent(account.uid)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    if (res.status === 404) return { ok: true, status: 'empty', data: null };
+    if (res.status === 403) return { ok: false, status: 'firestore_disabled', code: 403 };
+    if (!res.ok) return { ok: false, status: 'http_error', code: res.status };
+    const doc = await res.json();
+    const raw = fromFirestoreFields(doc?.fields || {});
+    const safeParse = (txt, fallback) => {
+      try { return txt ? JSON.parse(txt) : fallback; } catch { return fallback; }
+    };
+    return {
+      ok: true,
+      status: 'pulled',
+      data: {
+        updatedAt: raw.updatedAt || null,
+        profile: safeParse(raw.profileJson, null),
+        plan: safeParse(raw.planJson, null),
+        gymState: safeParse(raw.gymJson, null),
+        runs: safeParse(raw.historyJson, []),
+      },
+    };
+  } catch (err) {
+    return { ok: false, status: 'network_error', error: err?.message || 'Network error' };
+  }
+}
+
 export async function fetchLeaderboardFromCloud({
   cfg = loadFirebaseConfig(),
   idToken = sessionIdToken,

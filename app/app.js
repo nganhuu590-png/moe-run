@@ -102,8 +102,25 @@ import {
   restoreGoogleSession,
   isInAppBrowser,
   syncAccountToCloud,
+  pullAccountFromCloud,
   fetchLeaderboardFromCloud,
 } from './auth-sync.js';
+import {
+  getPresetRoutesForCity,
+  TreadmillPedometer,
+  GymTempoCoach,
+  checkRankUpTransition,
+  computeWeeklyQuests,
+  computeAchievements,
+  loadProgressPhotos,
+  saveProgressPhoto,
+  deleteProgressPhoto,
+  classifyHrZone,
+  BleHeartRateMonitor,
+  loadSosContact,
+  saveSosContact,
+  buildSosSmsUri,
+} from './features.js';
 
 migrateLegacyStorage();
 
@@ -136,6 +153,12 @@ const el = {
   btnCityBmt: $('btn-city-bmt'),
   btnFitCity: $('btn-fit-city'),
   demoRouteBar: $('demo-route-bar'),
+  selPresetRoute: $('sel-preset-route'),
+  btnTreadmill: $('btn-treadmill'),
+  btnTreadmillStep: $('btn-treadmill-step'),
+  btnBleHr: $('btn-ble-hr'),
+  btnSos: $('btn-sos'),
+  bleHrStatus: $('ble-hr-status'),
   bodyRecheckBanner: $('body-recheck-banner'),
   bodyRecheckText: $('body-recheck-text'),
   btnRecheckNow: $('btn-recheck-now'),
@@ -220,6 +243,8 @@ const el = {
   gymSplitScience: $('gym-split-science'),
   gymStageTitle: $('gym-stage-title'),
   gymStageTempo: $('gym-stage-tempo'),
+  gymTempoPhase: $('gym-tempo-phase'),
+  btnGymTempo: $('btn-gym-tempo'),
   btnGymPlay: $('btn-gym-play'),
   btnGymSpeed: $('btn-gym-speed'),
   gymPhotoStage: $('gym-photo-stage'),
@@ -235,6 +260,7 @@ const el = {
   gym1rmBadge: $('gym-1rm-badge'),
   gymVolumeBadge: $('gym-volume-badge'),
   gymSetRows: $('gym-set-rows'),
+  inpGymAutonext: $('inp-gym-autonext'),
   gymTimerVal: $('gym-timer-val'),
   btnGymTimerStop: $('btn-gym-timer-stop'),
   gymWarmupBox: $('gym-warmup-box'),
@@ -250,6 +276,15 @@ const el = {
   glossaryList: $('glossary-list'),
   refsList: $('refs-list'),
   ossList: $('oss-list'),
+  inpProgressPhoto: $('inp-progress-photo'),
+  selPhotoBefore: $('sel-photo-before'),
+  selPhotoAfter: $('sel-photo-after'),
+  photoCompareWrap: $('photo-compare-wrap'),
+  imgPhotoBefore: $('img-photo-before'),
+  photoAfterClip: $('photo-after-clip'),
+  imgPhotoAfter: $('img-photo-after'),
+  inpPhotoCompare: $('inp-photo-compare'),
+  progressPhotoList: $('progress-photo-list'),
   // Analytics
   btnSeedDemo: $('btn-seed-demo'),
   anCtl: $('an-ctl'),
@@ -279,6 +314,10 @@ const el = {
   rankTierLabel: $('rank-tier-label'),
   rankTierProgress: $('rank-tier-progress'),
   physiqueTierTable: $('physique-tier-table'),
+  questsBonusBadge: $('quests-bonus-badge'),
+  weeklyQuestsBox: $('weekly-quests-box'),
+  achCount: $('ach-count'),
+  achievementsGrid: $('achievements-grid'),
   inlineLbBadge: $('inline-lb-badge'),
   inlineLbSortBar: $('inline-lb-sort-bar'),
   inlineLeaderboardList: $('inline-leaderboard-list'),
@@ -305,6 +344,19 @@ const el = {
   dlgClear: $('dlg-confirm-clear'),
   dlgInstall: $('dlg-install'),
   btnPromptInstall: $('btn-prompt-install'),
+  btnCheckApkUpdate: $('btn-check-apk-update'),
+  apkUpdateStatus: $('apk-update-status'),
+  dlgSos: $('dlg-sos'),
+  inpSosName: $('inp-sos-name'),
+  inpSosPhone: $('inp-sos-phone'),
+  sosPreview: $('sos-preview'),
+  btnSosSave: $('btn-sos-save'),
+  btnSosSend: $('btn-sos-send'),
+  rankupOverlay: $('rankup-overlay'),
+  rankupBadgeSvg: $('rankup-badge-svg'),
+  rankupTitle: $('rankup-title'),
+  rankupSub: $('rankup-sub'),
+  btnRankupClose: $('btn-rankup-close'),
   // Account & Leaderboard dialog
   dlgAccount: $('dlg-account'),
   accInAppWarn: $('acc-inapp-warn'),
@@ -383,6 +435,98 @@ let unlockRaf = 0;
 let deferredInstallPrompt = null;
 let pendingStopAction = false;
 let currentTab = 'run';
+let lastHrBpm = 0;
+let activeGymTempoStr = '2-1-1';
+let gymAutoNextEnabled = false;
+try { gymAutoNextEnabled = localStorage.getItem('moe_run_gym_autonext_v1') === '1'; } catch { /* ignore */ }
+let mapColorModeIdx = 0; // 0: speed, 1: slope, 2: solid
+const MAP_COLOR_MODES = ['speed', 'slope', 'solid'];
+let lastRunCardContext = { rankBadgeText: '', gymSummary: '' };
+const treadmillPedometer = new TreadmillPedometer({
+  onStep: () => {
+    if (tracker.treadmillMode && tracker.state === 'running') {
+      tracker.ingestTreadmillStep(Date.now(), profile.heightCm);
+    }
+  },
+});
+const gymTempoCoach = new GymTempoCoach({
+  onPhase: (label) => {
+    if (!el.gymTempoPhase) return;
+    el.gymTempoPhase.hidden = !label;
+    el.gymTempoPhase.textContent = label || '';
+  },
+});
+const bleHrMonitor = new BleHeartRateMonitor({
+  onBpm: (bpm) => {
+    lastHrBpm = bpm;
+    updateBleHrUi();
+  },
+  onState: (st) => {
+    if (el.btnBleHr) {
+      el.btnBleHr.classList.toggle('active', Boolean(st.connected));
+      el.btnBleHr.setAttribute('aria-pressed', String(Boolean(st.connected)));
+      el.btnBleHr.textContent = st.connected ? '❤️ HR ✓' : '❤️ HR';
+    }
+    updateBleHrUi();
+  },
+});
+
+function updateBleHrUi() {
+  if (!el.bleHrStatus) return;
+  if (!bleHrMonitor.connected && !lastHrBpm) {
+    el.bleHrStatus.hidden = true;
+    el.bleHrStatus.textContent = '';
+    return;
+  }
+  const z = classifyHrZone(lastHrBpm, profile.age);
+  el.bleHrStatus.hidden = false;
+  el.bleHrStatus.textContent = lastHrBpm > 0
+    ? `❤️ Nhịp tim: ${lastHrBpm} bpm · ${z.key} (${z.label}) · ${z.pct}% HRmax (${z.hrMax})`
+    : '❤️ Đã kết nối Bluetooth HR — đang chờ nhịp tim...';
+}
+
+function populatePresetRouteSelect(cityId = currentCityId) {
+  if (!el.selPresetRoute) return;
+  const routes = getPresetRoutesForCity(cityId);
+  const prev = el.selPresetRoute.value;
+  el.selPresetRoute.innerHTML = '<option value="">Cung gợi ý: Tắt</option>';
+  for (const r of routes) {
+    const opt = document.createElement('option');
+    opt.value = r.id;
+    opt.textContent = r.label;
+    el.selPresetRoute.append(opt);
+  }
+  if (routes.some((r) => r.id === prev)) {
+    el.selPresetRoute.value = prev;
+  } else {
+    el.selPresetRoute.value = '';
+    map.setGuideRoute(null);
+  }
+}
+
+function updateHeatmapLegend() {
+  const mode = MAP_COLOR_MODES[mapColorModeIdx];
+  if (!el.heatmapLegend) return;
+  el.heatmapLegend.hidden = mode === 'solid';
+  if (mode === 'slope') {
+    el.heatmapLegend.innerHTML = `
+      <span class="hm-dot" style="background:#38bdf8"></span>Xuống
+      <span class="hm-dot" style="background:#c6ff00"></span>Bằng
+      <span class="hm-dot" style="background:#ff8a00"></span>3–6%
+      <span class="hm-dot" style="background:#ff2a3c"></span>≥6%
+    `;
+    el.btnHeatmap.title = 'Màu bản đồ: Độ dốc (bấm đổi)';
+  } else {
+    el.heatmapLegend.innerHTML = `
+      <span class="hm-dot" style="background:#38bdf8"></span>&lt;8
+      <span class="hm-dot" style="background:#c6ff00"></span>8–10.5
+      <span class="hm-dot" style="background:#ff8a00"></span>10.5–13
+      <span class="hm-dot" style="background:#ff2a3c"></span>13+
+    `;
+    el.btnHeatmap.title = 'Màu bản đồ: Tốc độ (bấm đổi)';
+  }
+  el.btnHeatmap.classList.toggle('active-opt', mode !== 'solid');
+}
 
 function applyTheme(theme) {
   currentTheme = theme === 'light' ? 'light' : 'dark';
@@ -621,7 +765,10 @@ function renderTelemetry(snap) {
   el.valCalories.textContent = String(snap.caloriesGross || 0);
   el.valCaloriesNet.textContent = String(snap.caloriesNet || 0);
 
-  if (snap.demoMode) {
+  if (snap.treadmillMode) {
+    el.gpsBadge.textContent = `MÁY CHẠY · ${snap.stepCount || 0} bước`;
+    el.gpsBadge.className = 'badge badge-info';
+  } else if (snap.demoMode) {
     el.gpsBadge.textContent = 'DEMO ±4m';
     el.gpsBadge.className = 'badge badge-info';
   } else if (snap.gpsError) {
@@ -669,6 +816,14 @@ function renderTelemetry(snap) {
   el.btnResume.hidden = !paused || pocketLocked;
   el.btnStop.hidden = idle || pocketLocked;
   el.btnUnlock.hidden = idle || !pocketLocked;
+  if (el.btnTreadmill) {
+    el.btnTreadmill.disabled = !idle;
+    el.btnTreadmill.classList.toggle('active', Boolean(snap.treadmillMode));
+    el.btnTreadmill.setAttribute('aria-pressed', String(Boolean(snap.treadmillMode)));
+  }
+  if (el.btnTreadmillStep) {
+    el.btnTreadmillStep.hidden = !(snap.treadmillMode && running);
+  }
   el.btnDemo.disabled = !idle;
   el.btnDemo.classList.toggle('active', snap.demoMode);
   el.btnDemo.setAttribute('aria-pressed', String(snap.demoMode));
@@ -748,9 +903,14 @@ function renderTelemetry(snap) {
 
   if (running) {
     const rName = DEMO_ROUTES[snap.demoRouteKey]?.label || 'Trần Phú';
-    el.statusNote.textContent = snap.demoMode
-      ? `DEMO x8: ${rName}`
-      : 'GPS vệ tinh offline đang ghi nhận...';
+    el.statusNote.textContent = snap.treadmillMode
+      ? `Máy chạy trong nhà: ${snap.stepCount || 0} bước (không cần GPS)`
+      : snap.demoMode
+        ? `DEMO x8: ${rName}`
+        : Math.abs(snap.lastSlopeGradePct || 0) >= 6
+          ? `⚠️ Dốc ${snap.lastSlopeGradePct > 0 ? '+' : ''}${snap.lastSlopeGradePct}% — giảm nhịp bước!`
+          : 'GPS vệ tinh offline đang ghi nhận...';
+    tracker.syncNativeLiveStats();
   } else if (paused) {
     el.statusNote.textContent = snap.recovered
       ? `Đã khôi phục buổi chạy dở (${formatDistance(snap.distanceM)} km) — bấm TIẾP TỤC`
@@ -1044,6 +1204,13 @@ function startGymPhotoLoop() {
 
 function stopGymPlayback() {
   stopGymPhotoLoop();
+  if (gymTempoCoach.running) {
+    gymTempoCoach.stop();
+    if (el.btnGymTempo) {
+      el.btnGymTempo.classList.remove('active');
+      el.btnGymTempo.setAttribute('aria-pressed', 'false');
+    }
+  }
 }
 
 function syncGymStageControls() {
@@ -1164,7 +1331,21 @@ function renderGymSetLogger(ex) {
       doneBtn.setAttribute('aria-pressed', String(nextDone));
       gymState = saveGymProgress(gymState);
       updateVolBadge();
-      if (nextDone) startGymRestTimer(ex.restSec || 60);
+      if (nextDone) {
+        startGymRestTimer(ex.restSec || 60);
+        if (gymAutoNextEnabled && rows.every((r) => r && r.done)) {
+          const prog = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId) || GYM_PPL_SPLITS[0];
+          const curIdx = prog.exercises.findIndex((x) => x.id === ex.id);
+          const nextEx = curIdx >= 0 ? prog.exercises[curIdx + 1] : null;
+          if (nextEx) {
+            selectedGymExId = nextEx.id;
+            setTimeout(() => {
+              renderGymView();
+              el.statusNote.textContent = `Đã chuyển sang bài tiếp theo: ${nextEx.name}`;
+            }, 350);
+          }
+        }
+      }
     });
 
     div.append(num, wWrap, rWrap, doneBtn);
@@ -1188,6 +1369,8 @@ function renderGymScienceBox() {
 
 function renderGymStage(ex) {
   if (!ex) return;
+  activeGymTempoStr = ex.tempo || '2-1-1';
+  if (el.inpGymAutonext) el.inpGymAutonext.checked = gymAutoNextEnabled;
   if (el.gymStageTitle) el.gymStageTitle.textContent = ex.name;
   if (el.gymStageTempo) {
     const tempoRaw = ex.tempo || '2-1-1';
@@ -1479,8 +1662,136 @@ function renderAnalytics() {
   ).join('');
 }
 
+function renderProgressPhotos() {
+  if (!el.progressPhotoList || !el.selPhotoBefore || !el.selPhotoAfter) return;
+  const photos = loadProgressPhotos();
+  const prevB = el.selPhotoBefore.value;
+  const prevA = el.selPhotoAfter.value;
+  el.selPhotoBefore.innerHTML = '';
+  el.selPhotoAfter.innerHTML = '';
+  for (const p of photos) {
+    const label = `${p.date} · ${p.weightKg}kg`;
+    const o1 = document.createElement('option');
+    o1.value = p.id;
+    o1.textContent = label;
+    const o2 = o1.cloneNode(true);
+    el.selPhotoBefore.append(o1);
+    el.selPhotoAfter.append(o2);
+  }
+  if (photos.length >= 2) {
+    el.selPhotoBefore.value = photos.some((p) => p.id === prevB) ? prevB : photos[photos.length - 1].id;
+    el.selPhotoAfter.value = photos.some((p) => p.id === prevA) ? prevA : photos[0].id;
+  } else if (photos.length === 1) {
+    el.selPhotoBefore.value = photos[0].id;
+    el.selPhotoAfter.value = photos[0].id;
+  }
+  const updateCompareImgs = () => {
+    if (!el.photoCompareWrap) return;
+    if (!photos.length) {
+      el.photoCompareWrap.hidden = true;
+      return;
+    }
+    const b = photos.find((x) => x.id === el.selPhotoBefore.value) || photos[photos.length - 1];
+    const a = photos.find((x) => x.id === el.selPhotoAfter.value) || photos[0];
+    if (el.imgPhotoBefore) el.imgPhotoBefore.src = b.dataUrl;
+    if (el.imgPhotoAfter) el.imgPhotoAfter.src = a.dataUrl;
+    el.photoCompareWrap.hidden = false;
+    const pct = Number(el.inpPhotoCompare?.value ?? 50);
+    if (el.photoAfterClip) el.photoAfterClip.style.clipPath = `inset(0 0 0 ${pct}%)`;
+  };
+  el.selPhotoBefore.onchange = updateCompareImgs;
+  el.selPhotoAfter.onchange = updateCompareImgs;
+  updateCompareImgs();
+
+  el.progressPhotoList.innerHTML = '';
+  for (const p of photos) {
+    const card = document.createElement('div');
+    card.className = 'photo-thumb';
+    const img = document.createElement('img');
+    img.src = p.dataUrl;
+    img.alt = p.date;
+    const cap = document.createElement('span');
+    cap.textContent = `${p.date.slice(5)} · ${p.weightKg}kg`;
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'photo-thumb-del';
+    del.textContent = '×';
+    del.title = 'Xóa ảnh này';
+    del.addEventListener('click', () => {
+      deleteProgressPhoto(p.id);
+      renderProgressPhotos();
+    });
+    card.append(img, cap, del);
+    el.progressPhotoList.append(card);
+  }
+}
+
+function renderQuestsAndAchievements(runs, physiqueInfo) {
+  const qRes = computeWeeklyQuests(runs, gymState);
+  if (el.questsBonusBadge) {
+    el.questsBonusBadge.textContent = `+${qRes.bonusScore} điểm thưởng (${qRes.doneCount}/${qRes.quests.length})`;
+  }
+  if (el.weeklyQuestsBox) {
+    el.weeklyQuestsBox.innerHTML = qRes.quests.map((q) => `
+      <div class="quest-row${q.done ? ' done' : ''}">
+        <div class="quest-head">
+          <span>${q.emoji} ${q.title}</span>
+          <span>${q.done ? '✓ Xong' : `${q.current}/${q.target} ${q.unit}`} (+${q.rewardPts}đ)</span>
+        </div>
+        <div class="quest-track"><div class="quest-fill" style="width:${q.pct}%"></div></div>
+      </div>
+    `).join('');
+  }
+  const achRes = computeAchievements(runs, gymState, profile, physiqueInfo);
+  if (el.achCount) el.achCount.textContent = `${achRes.unlockedCount}/${achRes.total}`;
+  if (el.achievementsGrid) {
+    el.achievementsGrid.innerHTML = achRes.list.map((a) => `
+      <div class="ach-card${a.unlocked ? ' unlocked' : ''}">
+        <span class="ach-ico">${a.emoji}</span>
+        <div class="ach-body">
+          <strong>${a.title}</strong>
+          <small>${a.desc}</small>
+        </div>
+      </div>
+    `).join('');
+  }
+  // Sync native Android Home Screen Widget (#18)
+  if (hasNativeAndroidGps() && typeof window.MoeNativeGps.updateWidget === 'function') {
+    try {
+      const nextGym = GYM_PPL_SPLITS.find((p) => p.id === gymState.programId)?.short || 'Gym PPL';
+      window.MoeNativeGps.updateWidget(
+        `${qRes.weekKm.toFixed(1)} km`,
+        `${physiqueInfo.tier.emoji} ${physiqueInfo.tier.name}`,
+        nextGym
+      );
+    } catch { /* ignore */ }
+  }
+  return qRes;
+}
+
+function showRankUpCelebration(tierObj) {
+  if (!el.rankupOverlay || !tierObj) return;
+  if (el.rankupBadgeSvg) el.rankupBadgeSvg.innerHTML = renderRankBadgeSvg(tierObj.tier);
+  if (el.rankupTitle) el.rankupTitle.textContent = `${tierObj.emoji} ${tierObj.name} · Bậc ${tierObj.tier}/10`;
+  if (el.rankupSub) el.rankupSub.textContent = `${tierObj.title} — Tiếp tục giữ phong độ nhé!`;
+  el.rankupOverlay.hidden = false;
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate([100, 50, 120, 50, 200]); } catch { /* ignore */ }
+  }
+  playCountdownBeep(1046, 0.25);
+}
+
 function renderRankAndAccount(list = loadHistory()) {
   const physiqueInfo = computePhysiqueProfile({ runs: list, gymState, profile });
+  lastRunCardContext = {
+    rankBadgeText: `${physiqueInfo.tier.emoji} ${physiqueInfo.tier.name}`,
+    gymSummary: `${physiqueInfo.gymSessions} buổi Gym · ${physiqueInfo.physiqueScore}đ`,
+  };
+  const rankCheck = checkRankUpTransition(physiqueInfo.tier.tier);
+  if (rankCheck.rankedUp) {
+    showRankUpCelebration(physiqueInfo.tier);
+  }
+  renderQuestsAndAchievements(list, physiqueInfo);
   const acc = loadAccount();
   const syncState = loadSyncState();
   const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
@@ -1645,7 +1956,28 @@ function renderLeaderboardRows() {
 }
 
 async function triggerAutoSync({ silent = true } = {}) {
-  const runs = loadHistory();
+  let runs = loadHistory();
+  // #19 Two-way Firestore sync: pull remote first & merge superset of runs + max gym sessions
+  const pullRes = await pullAccountFromCloud();
+  if (pullRes.ok && pullRes.data) {
+    const cloudRuns = Array.isArray(pullRes.data.runs) ? pullRes.data.runs : [];
+    const byId = new Map();
+    for (const r of [...cloudRuns, ...runs]) {
+      if (r && r.id) byId.set(r.id, r);
+    }
+    const merged = Array.from(byId.values()).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+    if (merged.length > runs.length) {
+      try { localStorage.setItem('moe_run_history_v1', JSON.stringify(merged)); } catch { /* ignore */ }
+      runs = merged;
+    }
+    const cloudGym = pullRes.data.gymState;
+    if (cloudGym && (Number(cloudGym.sessionsCount) || 0) > (Number(gymState.sessionsCount) || 0)) {
+      gymState = saveGymProgress({
+        ...gymState,
+        sessionsCount: Number(cloudGym.sessionsCount) || 0,
+      });
+    }
+  }
   const physiqueInfo = computePhysiqueProfile({ runs, gymState, profile });
   const res = await syncAccountToCloud({
     profile,
@@ -1818,6 +2150,26 @@ function renderHistory() {
       }
     });
 
+    const btnSticker = document.createElement('button');
+    btnSticker.type = 'button';
+    btnSticker.className = 'chip-btn';
+    btnSticker.textContent = 'Sticker';
+    btnSticker.title = 'Xuất sticker trong suốt PNG chèn lên ảnh/Story';
+    btnSticker.addEventListener('click', async () => {
+      const res = await shareOrDownloadRunCard(r, {
+        transparent: true,
+        rankBadgeText: lastRunCardContext.rankBadgeText,
+        gymSummary: lastRunCardContext.gymSummary,
+      });
+      if (res.ok && res.mode !== 'cancelled') {
+        el.histImportNote.className = 'callout ok';
+        el.histImportNote.textContent = res.mode === 'share'
+          ? 'Đã mở chia sẻ Sticker trong suốt PNG.'
+          : 'Đã lưu Sticker trong suốt PNG để chèn lên Story/ảnh.';
+        el.histImportNote.hidden = false;
+      }
+    });
+
     const btnDel = document.createElement('button');
     btnDel.type = 'button';
     btnDel.className = 'chip-btn danger';
@@ -1827,7 +2179,7 @@ function renderHistory() {
       renderHistory();
     });
 
-    actions.append(btnView, btnCard, btnGpx, btnDel);
+    actions.append(btnView, btnCard, btnSticker, btnGpx, btnDel);
     li.append(head, stats);
     if (r.rpe || r.elevationGainM > 0) {
       const meta = document.createElement('div');
@@ -2092,10 +2444,186 @@ bindHoldToUnlock(el.btnUnlock);
 bindHoldToUnlock(el.btnBlackoutUnlock);
 
 el.btnHeatmap.addEventListener('click', () => {
-  const next = !map.heatmapMode;
-  map.setHeatmapMode(next);
-  el.btnHeatmap.classList.toggle('active-opt', next);
-  el.heatmapLegend.hidden = !next;
+  mapColorModeIdx = (mapColorModeIdx + 1) % MAP_COLOR_MODES.length;
+  map.setColorMode(MAP_COLOR_MODES[mapColorModeIdx]);
+  updateHeatmapLegend();
+});
+
+el.selPresetRoute?.addEventListener('change', () => {
+  const id = el.selPresetRoute.value;
+  if (!id) {
+    map.setGuideRoute(null);
+    return;
+  }
+  const route = getPresetRoutesForCity(currentCityId).find((r) => r.id === id);
+  if (route) {
+    map.setGuideRoute(route);
+    el.statusNote.textContent = `Cung gợi ý: ${route.label}`;
+  }
+});
+
+el.btnTreadmill?.addEventListener('click', async () => {
+  const next = !tracker.treadmillMode;
+  tracker.setTreadmillMode(next);
+  if (next) {
+    const ok = await treadmillPedometer.start();
+    el.statusNote.textContent = ok
+      ? 'Máy chạy: đã bật cảm biến bước chân (bấm BẮT ĐẦU)'
+      : 'Máy chạy: cảm biến chưa sẵn sàng — dùng nút +1 bước khi chạy';
+  } else {
+    treadmillPedometer.stop();
+  }
+});
+
+el.btnTreadmillStep?.addEventListener('click', () => {
+  if (tracker.treadmillMode && tracker.state === 'running') {
+    tracker.ingestTreadmillStep(Date.now(), profile.heightCm);
+  }
+});
+
+el.btnBleHr?.addEventListener('click', async () => {
+  if (bleHrMonitor.connected) {
+    bleHrMonitor.disconnect();
+    el.statusNote.textContent = 'Đã ngắt cảm biến nhịp tim Bluetooth';
+    return;
+  }
+  try {
+    await bleHrMonitor.connect();
+    el.statusNote.textContent = 'Đã kết nối cảm biến nhịp tim Bluetooth LE ✓';
+  } catch (err) {
+    el.statusNote.textContent = err?.message || 'Chưa kết nối được Bluetooth HR';
+  }
+});
+
+el.btnGymTempo?.addEventListener('click', () => {
+  if (gymTempoCoach.running) {
+    gymTempoCoach.stop();
+    el.btnGymTempo.classList.remove('active');
+    el.btnGymTempo.setAttribute('aria-pressed', 'false');
+  } else {
+    gymTempoCoach.start(activeGymTempoStr);
+    el.btnGymTempo.classList.add('active');
+    el.btnGymTempo.setAttribute('aria-pressed', 'true');
+  }
+});
+
+el.inpGymAutonext?.addEventListener('change', () => {
+  gymAutoNextEnabled = Boolean(el.inpGymAutonext.checked);
+  try { localStorage.setItem('moe_run_gym_autonext_v1', gymAutoNextEnabled ? '1' : '0'); } catch { /* ignore */ }
+});
+
+el.inpProgressPhoto?.addEventListener('change', async () => {
+  const file = el.inpProgressPhoto.files?.[0];
+  el.inpProgressPhoto.value = '';
+  if (!file) return;
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 480;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = () => reject(new Error('Không đọc được ảnh'));
+        img.src = String(reader.result || '');
+      };
+      reader.onerror = () => reject(new Error('Không mở được file ảnh'));
+      reader.readAsDataURL(file);
+    });
+    const hM = (Number(profile.heightCm) || 170) / 100;
+    const bmi = Math.round(((Number(profile.weightKg) || 65) / (hM * hM)) * 10) / 10;
+    saveProgressPhoto({ dataUrl, weightKg: profile.weightKg, heightCm: profile.heightCm, bmi });
+    renderProgressPhotos();
+    el.statusNote.textContent = 'Đã lưu ảnh tiến độ riêng tư trên máy ✓';
+  } catch (err) {
+    el.statusNote.textContent = err?.message || 'Lỗi lưu ảnh tiến độ';
+  }
+});
+
+el.inpPhotoCompare?.addEventListener('input', () => {
+  if (el.photoAfterClip) {
+    el.photoAfterClip.style.clipPath = `inset(0 0 0 ${Number(el.inpPhotoCompare.value)}%)`;
+  }
+});
+
+el.btnRankupClose?.addEventListener('click', () => {
+  if (el.rankupOverlay) el.rankupOverlay.hidden = true;
+});
+
+function refreshSosPreview() {
+  if (!el.sosPreview) return;
+  const info = buildSosSmsUri(el.inpSosPhone?.value || '', tracker.lastPosition, CITIES[currentCityId]?.name || 'TP. Nha Trang');
+  el.sosPreview.textContent = `Nội dung SMS: "${info.body}"`;
+}
+
+el.btnSos?.addEventListener('click', () => {
+  const c = loadSosContact();
+  if (el.inpSosName) el.inpSosName.value = c.name;
+  if (el.inpSosPhone) el.inpSosPhone.value = c.phone;
+  refreshSosPreview();
+  if (el.dlgSos && !el.dlgSos.open) el.dlgSos.showModal();
+});
+
+el.inpSosPhone?.addEventListener('input', refreshSosPreview);
+
+el.btnSosSave?.addEventListener('click', () => {
+  const saved = saveSosContact({ name: el.inpSosName?.value || '', phone: el.inpSosPhone?.value || '' });
+  if (el.inpSosPhone) el.inpSosPhone.value = saved.phone;
+  refreshSosPreview();
+  el.statusNote.textContent = saved.phone ? `Đã lưu liên hệ SOS: ${saved.name || saved.phone}` : 'Chưa nhập số điện thoại SOS';
+});
+
+el.btnSosSend?.addEventListener('click', () => {
+  const saved = saveSosContact({ name: el.inpSosName?.value || '', phone: el.inpSosPhone?.value || '' });
+  const info = buildSosSmsUri(saved.phone, tracker.lastPosition, CITIES[currentCityId]?.name || 'TP. Nha Trang');
+  if (hasNativeAndroidGps() && typeof window.MoeNativeGps.sendSosSms === 'function') {
+    window.MoeNativeGps.sendSosSms(info.phone, info.body);
+  } else {
+    const a = document.createElement('a');
+    a.href = info.uri;
+    a.click();
+  }
+  el.dlgSos?.close();
+});
+
+window.__MOE_UPDATE_RESULT = (rawJson) => {
+  if (!el.apkUpdateStatus) return;
+  try {
+    const d = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+    if (!d.ok) {
+      el.apkUpdateStatus.textContent = `⚠️ ${d.error || 'Chưa kiểm tra được bản cập nhật'}`;
+      return;
+    }
+    if (d.hasUpdate && d.url) {
+      el.apkUpdateStatus.innerHTML = `🚀 Có bản mới: <strong>${d.name}</strong> (hiện tại v${d.currentVersion}) `;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip-btn active';
+      btn.textContent = 'Tải APK';
+      btn.addEventListener('click', () => window.MoeNativeGps?.openApkDownload?.(d.url));
+      el.apkUpdateStatus.append(btn);
+    } else {
+      el.apkUpdateStatus.textContent = `✅ Đang dùng bản APK mới nhất (v${d.currentVersion})`;
+    }
+  } catch {
+    el.apkUpdateStatus.textContent = '⚠️ Không đọc được phản hồi cập nhật';
+  }
+};
+
+el.btnCheckApkUpdate?.addEventListener('click', () => {
+  if (!el.apkUpdateStatus) return;
+  if (hasNativeAndroidGps() && typeof window.MoeNativeGps.checkUpdate === 'function') {
+    el.apkUpdateStatus.textContent = 'Đang kiểm tra bản APK mới từ GitHub...';
+    window.MoeNativeGps.checkUpdate();
+  } else {
+    el.apkUpdateStatus.textContent = 'Đang dùng bản Web (tự cập nhật). Bản APK Android tải tại: github.com/nganhuu590-png/moe-run/releases/latest';
+  }
 });
 
 function cancelCountdown() {
@@ -2603,6 +3131,7 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
       tracker.setDemoRoute(firstCityRoute.id);
     }
     syncDemoRouteButtons(meta.id);
+    populatePresetRouteSelect(meta.id);
     if (tracker.demoMode && userInitiated && firstCityRoute) {
       const wp = firstCityRoute.waypoints[0];
       map.focusCenter(wp[0] + 0.006, wp[1], 14.5);
@@ -2684,6 +3213,9 @@ applyVoiceUi();
 applyMetronomeUi();
 applyGoalSetupUi();
 populateStaticPlanControls();
+populatePresetRouteSelect(currentCityId);
+updateHeatmapLegend();
+renderProgressPhotos();
 loadOfflineCity(currentCityId);
 navigator.storage?.persist?.().catch(() => {});
 registerSw();

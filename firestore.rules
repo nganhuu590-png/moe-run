@@ -1,0 +1,244 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Moe Run - Firebase project: nganmoerun)
+// ===============================================================
+//
+// Database: (default) Standard edition
+// Client transport: Firestore REST API v1 (Bearer Firebase Auth ID token)
+//   - Write path: PATCH /users/{uid} and PATCH /leaderboard/{uid} (full fields map)
+//   - Query path: POST :runQuery on collection `leaderboard`
+//                 orderBy `score` DESC, limit 20
+//
+// Collection: /users/{uid}
+// Document ID: Firebase Auth UID ({uid})
+// Access: Owner-only read, create, update, delete. No cross-user access.
+// Fields (all 21 required, no extraneous fields allowed):
+//   - uid: string (required, immutable, must equal path {uid} and request.auth.uid)
+//   - displayName: string (required, 1..64 chars)
+//   - totalKm: int | float (required, 0..100000)
+//   - totalHours: int | float (required, 0..50000)
+//   - gymDoneCount: int | float (required, 0..10000)
+//   - gymSessions: int | float (required, 0..50000)
+//   - bmi: int | float (required, 0..100)
+//   - physiqueTag: string (required, 0..48 chars)
+//   - physiqueScore: int | float (required, 0..500000)
+//   - cardioScore: int | float (required, 0..500000)
+//   - gymScore: int | float (required, 0..500000)
+//   - score: int | float (required, 0..500000)
+//   - rankTier: int | float (required, 1..10)
+//   - rankName: string (required, 1..48 chars)
+//   - rankEmoji: string (required, 0..16 chars)
+//   - levelId: string (required, 1..40 chars)
+//   - updatedAt: string (required, 1..48 chars, ISO 8601 format)
+//   - profileJson: string (required, 0..4000 chars)
+//   - planJson: string (required, 0..4000 chars)
+//   - gymJson: string (required, 0..16000 chars)
+//   - historyJson: string (required, 0..200000 chars)
+//
+// Collection: /leaderboard/{uid}
+// Document ID: Firebase Auth UID ({uid})
+// Access: Authenticated get; authenticated list (bounded limit <= 100);
+//         owner-only create, update, delete.
+// Separation note: Contains NO email, photoURL, or raw JSON blobs.
+// Fields (all 13 required, no extraneous fields allowed):
+//   - uid: string (required, immutable, must equal path {uid} and request.auth.uid)
+//   - displayName: string (required, 1..64 chars)
+//   - totalKm: int | float (required, 0..100000)
+//   - totalHours: int | float (required, 0..50000)
+//   - gymDoneCount: int | float (required, 0..10000)
+//   - gymSessions: int | float (required, 0..50000)
+//   - bmi: int | float (required, 0..100)
+//   - physiqueTag: string (required, 0..48 chars)
+//   - score: int | float (required, 0..500000)
+//   - rankTier: int | float (required, 1..10)
+//   - rankName: string (required, 1..48 chars)
+//   - rankEmoji: string (required, 0..16 chars)
+//   - updatedAt: string (required, 1..48 chars, ISO 8601 format)
+//
+// All other paths and subcollections: Denied by default.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path identified by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the existing document belongs to the authenticated user
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure the document's uid matches the authenticated user on create
+    function uidUnchanged() {
+      return request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure the document's uid cannot be modified on update
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+
+    // Ensure listed immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate exact schema keys (all required fields present, no extraneous keys)
+    function hasExactKeys(data, keys) {
+      return data.keys().hasAll(keys) && data.keys().hasOnly(keys);
+    }
+
+    // Validate a string field with explicit inclusive min/max length bounds
+    function isBoundedString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate an int or float field within inclusive bounds (rejects NaN/Inf)
+    function isNumberInRange(value, minVal, maxVal) {
+      return (value is int || value is float) &&
+        value >= minVal &&
+        value <= maxVal;
+    }
+
+    // Validate ISO 8601 timestamp string format (format-only check, max 48 chars)
+    function isValidDateString(dateStr) {
+      return isBoundedString(dateStr, 1, 48) &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})$");
+    }
+
+    // ===============================================================
+    // Domain Validators (must be called in BOTH create and update)
+    // ===============================================================
+
+    // Shared fitness summary metric checks used by both /users and /leaderboard
+    function isValidSharedFitnessFields(data, uid) {
+      return data.uid is string &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isBoundedString(data.displayName, 1, 64) &&
+        isBoundedString(data.physiqueTag, 0, 48) &&
+        isBoundedString(data.rankName, 1, 48) &&
+        isBoundedString(data.rankEmoji, 0, 16) &&
+        isValidDateString(data.updatedAt) &&
+        isNumberInRange(data.totalKm, 0, 100000) &&
+        isNumberInRange(data.totalHours, 0, 50000) &&
+        isNumberInRange(data.gymDoneCount, 0, 10000) &&
+        isNumberInRange(data.gymSessions, 0, 50000) &&
+        isNumberInRange(data.bmi, 0, 100) &&
+        isNumberInRange(data.score, 0, 500000) &&
+        isNumberInRange(data.rankTier, 1, 10);
+    }
+
+    // Validate /users/{uid} full payload from app/auth-sync.js buildCloudPayload()
+    function isValidUserDoc(data, uid) {
+      return hasExactKeys(data, [
+          'uid',
+          'displayName',
+          'totalKm',
+          'totalHours',
+          'gymDoneCount',
+          'gymSessions',
+          'bmi',
+          'physiqueTag',
+          'physiqueScore',
+          'cardioScore',
+          'gymScore',
+          'score',
+          'rankTier',
+          'rankName',
+          'rankEmoji',
+          'levelId',
+          'updatedAt',
+          'profileJson',
+          'planJson',
+          'gymJson',
+          'historyJson'
+        ]) &&
+        isValidSharedFitnessFields(data, uid) &&
+        isBoundedString(data.levelId, 1, 40) &&
+        isBoundedString(data.profileJson, 0, 4000) &&
+        isBoundedString(data.planJson, 0, 4000) &&
+        isBoundedString(data.gymJson, 0, 16000) &&
+        isBoundedString(data.historyJson, 0, 200000) &&
+        isNumberInRange(data.physiqueScore, 0, 500000) &&
+        isNumberInRange(data.cardioScore, 0, 500000) &&
+        isNumberInRange(data.gymScore, 0, 500000);
+    }
+
+    // Validate /leaderboard/{uid} public-to-authenticated summary payload
+    function isValidLeaderboardDoc(data, uid) {
+      return hasExactKeys(data, [
+          'uid',
+          'displayName',
+          'totalKm',
+          'totalHours',
+          'gymDoneCount',
+          'gymSessions',
+          'bmi',
+          'physiqueTag',
+          'score',
+          'rankTier',
+          'rankName',
+          'rankEmoji',
+          'updatedAt'
+        ]) &&
+        isValidSharedFitnessFields(data, uid);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private per-user profile, training plan, gym state, and run history
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUserDoc(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidUserDoc(request.resource.data, uid);
+      allow delete: if isOwner(uid) && isDocOwner();
+    }
+
+    // Shared leaderboard summary (no email, photoURL, or raw JSON blobs).
+    // Authenticated users may fetch individual entries or list up to 100 docs.
+    match /leaderboard/{uid} {
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated() &&
+        request.query.limit != null &&
+        request.query.limit <= 100;
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidLeaderboardDoc(request.resource.data, uid);
+      allow update: if isOwner(uid) &&
+        isDocOwner() &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['uid']) &&
+        isValidLeaderboardDoc(request.resource.data, uid);
+      allow delete: if isOwner(uid) && isDocOwner();
+    }
+
+    // Default deny all other collections, documents, and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

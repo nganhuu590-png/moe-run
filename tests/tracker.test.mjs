@@ -112,6 +112,29 @@ import {
   signOutAccount,
 } from '../app/auth-sync.js';
 import { normalizeVi, CITIES, detectCityForLatLng } from '../app/map.js';
+import {
+  PRESET_ROUTES,
+  getPresetRoutesForCity,
+  colorForGradePct,
+  evaluateSlopeGrade,
+  estimateStrideMeters,
+  TreadmillPedometer,
+  parseTempoSpec,
+  GymTempoCoach,
+  checkRankUpTransition,
+  computeWeeklyQuests,
+  computeAchievements,
+  loadProgressPhotos,
+  saveProgressPhoto,
+  deleteProgressPhoto,
+  parseHeartRateMeasurement,
+  classifyHrZone,
+  BleHeartRateMonitor,
+  loadSosContact,
+  saveSosContact,
+  buildSosSmsUri,
+} from '../app/features.js';
+import { pullAccountFromCloud } from '../app/auth-sync.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP_DIR = path.join(ROOT_DIR, 'app');
@@ -296,7 +319,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v27'), 'Expected SW cache moe-run-offline-v27');
+  assert.ok(swText.includes('moe-run-offline-v28'), 'Expected SW cache moe-run-offline-v28');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1121,7 +1144,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v27'), 'Expected v27 badge in index.html');
+  assert.ok(html.includes('v28'), 'Expected v28 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1364,7 +1387,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 27'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 28'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1373,4 +1396,157 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
   assert.ok(mainKt.includes('WebViewAssetLoader') && mainKt.includes('"MoeNativeGps"'));
   const wf = fs.readFileSync(path.join(root, '.github/workflows/build-android-apk.yml'), 'utf8');
   assert.ok(wf.includes('node --test') && wf.includes('assembleRelease') && wf.includes('upload-artifact') && wf.includes('action-gh-release'));
+});
+
+test('v28 All 14 features: preset routes, slope, treadmill, tempo, rank-up, quests, achievements, photos, sticker, APK updater, BLE HR, widget, 2-way sync, SOS', async () => {
+  // #2 Preset routes
+  assert.equal(PRESET_ROUTES.length, 6);
+  assert.equal(getPresetRoutesForCity('nhatrang').length, 3);
+  assert.equal(getPresetRoutesForCity('bmt').length, 3);
+
+  // #3 Slope grade coloring & warning
+  assert.equal(colorForGradePct(-5), '#38bdf8');
+  assert.equal(colorForGradePct(0), '#c6ff00');
+  assert.equal(colorForGradePct(4.5), '#ff8a00');
+  assert.equal(colorForGradePct(7.2), '#ff2a3c');
+  const slopeRes = evaluateSlopeGrade([
+    { cumDist: 0, ele: 10 },
+    { cumDist: 30, ele: 12.4 },
+  ]);
+  assert.equal(slopeRes.gradePct, 8);
+  assert.equal(slopeRes.steepWarning, true);
+
+  // #5 Treadmill pedometer mode in RunTracker
+  assert.ok(estimateStrideMeters(170, true) >= 0.7 && estimateStrideMeters(170, true) <= 0.85);
+  const ped = new TreadmillPedometer();
+  assert.equal(ped.running, false);
+  const tmTracker = new RunTracker({ useKalman: false });
+  assert.equal(tmTracker.setTreadmillMode(true), true);
+  tmTracker.start();
+  for (let i = 0; i < 10; i++) tmTracker.ingestTreadmillStep(Date.now() + i * 500, 175);
+  assert.equal(tmTracker.getSnapshot().stepCount, 10);
+  assert.ok(tmTracker.getSnapshot().distanceM > 7 && tmTracker.getSnapshot().distanceM < 9);
+  tmTracker.stop();
+  tmTracker.destroy();
+
+  // #10 Gym Tempo Coach parser
+  assert.deepEqual(parseTempoSpec('3-1-2'), [3, 1, 2]);
+  assert.deepEqual(parseTempoSpec('invalid'), [2, 1, 1]);
+  const tc = new GymTempoCoach();
+  tc.stop();
+
+  // #11-#14 Mock localStorage for Rank-Up, Quests, Achievements & Progress Photos
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    assert.equal(checkRankUpTransition(2).rankedUp, false); // initial commit sets baseline 2
+    const up = checkRankUpTransition(3);
+    assert.equal(up.rankedUp, true);
+    assert.equal(up.prevTier, 2);
+    assert.equal(up.newTier, 3);
+
+    const now = new Date();
+    const early = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 6, 15).getTime();
+    const q = computeWeeklyQuests(
+      [{ startedAt: early, distanceM: 12_500, avgSpeedKmh: 10.5 }],
+      { sessionsCount: 3 },
+      now.getTime()
+    );
+    assert.equal(q.doneCount, 3);
+    assert.equal(q.bonusScore, 400);
+
+    const ach = computeAchievements(
+      [{ startedAt: early, distanceM: 10_500, avgSpeedKmh: 10.5 }],
+      { sessionsCount: 5, setLogs: { ps1: [{ kg: 50, reps: 8, done: true }] } },
+      { weightKg: 65, heightCm: 170 },
+      { bmi: 22.1, tier: { tier: 7 } }
+    );
+    assert.equal(ach.total, 8);
+    assert.ok(ach.unlockedCount >= 6);
+
+    saveProgressPhoto({ dataUrl: 'data:image/jpeg;base64,abc', weightKg: 65, heightCm: 170, bmi: 22.5 });
+    assert.equal(loadProgressPhotos().length, 1);
+    const id = loadProgressPhotos()[0].id;
+    deleteProgressPhoto(id);
+    assert.equal(loadProgressPhotos().length, 0);
+
+    // #20 SOS SMS URI builder
+    saveSosContact({ name: 'Me', phone: '0901-234-567' });
+    assert.equal(loadSosContact().phone, '0901234567');
+    const sos = buildSosSmsUri('0901234567', { lat: 12.2388, lng: 109.1967 }, 'TP. Nha Trang');
+    assert.ok(sos.uri.startsWith('sms:0901234567?body=') && sos.body.includes('12.238800'));
+
+    // #19 pullAccountFromCloud mock
+    const pulled = await pullAccountFromCloud({
+      account: { uid: 'u1', provider: 'google' },
+      cfg: { projectId: 'nganmoerun' },
+      idToken: 'tok',
+      fetchFn: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          fields: {
+            updatedAt: { stringValue: '2026-12-27T00:00:00Z' },
+            historyJson: { stringValue: JSON.stringify([{ id: 'c1', distanceM: 5000 }]) },
+            gymJson: { stringValue: JSON.stringify({ sessionsCount: 4 }) },
+          },
+        }),
+      }),
+    });
+    assert.equal(pulled.ok, true);
+    assert.equal(pulled.data.runs.length, 1);
+    assert.equal(pulled.data.gymState.sessionsCount, 4);
+  } finally {
+    delete globalThis.localStorage;
+  }
+
+  // #15 Transparent Story Sticker PNG export
+  let cleared = false;
+  const mockCtx = {
+    clearRect() { cleared = true; },
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {},
+    stroke() {}, fill() {}, arc() {}, roundRect() {}, save() {}, restore() {},
+    fillText() {}, measureText: (s) => ({ width: String(s).length * 14 }),
+  };
+  renderRunCardCanvas(
+    { routeName: 'Trần Phú', distanceM: 5000, durationMs: 1500_000, avgSpeedKmh: 12, avgPaceSec: 300, caloriesGross: 340, points: [[12.2388, 109.1967, 0, 3.2], [12.2488, 109.1967, 300, 3.4]] },
+    { width: 0, height: 0, getContext: () => mockCtx },
+    { transparent: true, rankBadgeText: '💪 Sơ Cấp', gymSummary: '3 buổi Gym' }
+  );
+  assert.equal(cleared, true, 'Transparent Story Sticker mode must clearRect');
+
+  // #17 Bluetooth LE Heart Rate parser (8-bit & 16-bit) & Tanaka zones
+  const dv8 = new DataView(new Uint8Array([0x00, 148]).buffer);
+  assert.equal(parseHeartRateMeasurement(dv8), 148);
+  const dv16 = new DataView(new Uint8Array([0x01, 0x05, 0x01]).buffer); // 261 little-endian
+  assert.equal(parseHeartRateMeasurement(dv16), 261);
+  assert.equal(classifyHrZone(150, 26).key, 'Z3');
+  const ble = new BleHeartRateMonitor();
+  assert.equal(typeof ble.isSupported(), 'boolean');
+
+  // #16, #18, #19, #20 Android native & Firestore rules integrity
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'firestore.rules')));
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'firestore.indexes.json')));
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MoeRunWidgetProvider.kt')));
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'android/app/src/main/res/layout/widget_moe_run.xml')));
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'android/app/src/main/res/xml/moe_run_widget_info.xml')));
+  const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
+  for (const fn of ['updateLiveStats', 'updateWidget', 'sendSosSms', 'checkUpdate', 'openApkDownload']) {
+    assert.ok(mainKt.includes(fn), `Missing native bridge method ${fn}`);
+  }
+  const fgsKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  assert.ok(fgsKt.includes('ACTION_UPDATE_STATS') && fgsKt.includes('updateNotificationStats'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  for (const id of ['sel-preset-route', 'btn-treadmill', 'btn-ble-hr', 'btn-sos', 'btn-gym-tempo', 'inp-gym-autonext', 'inp-progress-photo', 'weekly-quests-box', 'achievements-grid', 'btn-check-apk-update', 'dlg-sos', 'rankup-overlay']) {
+    assert.ok(html.includes(`id="${id}"`), `Missing v28 element #${id} in index.html`);
+  }
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `Missing DOM IDs after v28: ${missing.join(', ')}`);
 });

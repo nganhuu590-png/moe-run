@@ -167,6 +167,8 @@ export class OfflineVectorMap {
     this.compareRoutes = null; // { aPts, bPts }
     this.lifetimeRoutes = null; // [[[lat, lng, ...], ...]]
     this.ghostPos = null; // { lat, lng }
+    this.guideRoute = null; // { label, waypoints: [[lat,lng], ...] }
+    this.colorMode = 'speed'; // 'speed' | 'slope' | 'solid'
     this.heatmapMode = true;
     this.searchIndex = [];
     this.searchPin = null; // { name, lat, lng }
@@ -295,7 +297,26 @@ export class OfflineVectorMap {
 
   setHeatmapMode(enabled) {
     this.heatmapMode = Boolean(enabled);
+    this.colorMode = this.heatmapMode ? 'speed' : 'solid';
     this.requestRender();
+  }
+
+  setColorMode(mode) {
+    this.colorMode = ['speed', 'slope', 'solid'].includes(mode) ? mode : 'speed';
+    this.heatmapMode = this.colorMode !== 'solid';
+    this.requestRender();
+  }
+
+  setGuideRoute(route) {
+    if (!route || !Array.isArray(route.waypoints) || route.waypoints.length < 2) {
+      this.guideRoute = null;
+      this.requestRender();
+      return;
+    }
+    this.guideRoute = route;
+    this.followGps = false;
+    const wp = route.waypoints[0];
+    this.focusCenter(wp[0], wp[1], 14.2);
   }
 
   setGps(pos) {
@@ -694,6 +715,12 @@ export class OfflineVectorMap {
       ctx.restore();
     }
 
+    // Scenic preset guide route (#2)
+    if (this.guideRoute && Array.isArray(this.guideRoute.waypoints) && this.guideRoute.waypoints.length >= 2) {
+      const gPts = this.guideRoute.waypoints.map(([lat, lng]) => ({ lat, lng, speed: 0 }));
+      this.drawRouteLatLng(ctx, gPts, '#38bdf8', 'rgba(56,189,248,0.20)', th, sx, sy, false, true, false);
+    }
+
     // Compare dual routes mode (A solid orange, B dashed cyan)
     if (this.compareRoutes) {
       if (this.compareRoutes.bPts.length >= 2) {
@@ -807,8 +834,9 @@ export class OfflineVectorMap {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    const hasSpeeds = useHeatmap && pts.some((p) => (p.speed || 0) > 0.4);
-    if (hasSpeeds && !dashed) {
+    const hasSpeeds = useHeatmap && this.colorMode === 'speed' && pts.some((p) => (p.speed || 0) > 0.4);
+    const hasSlope = useHeatmap && this.colorMode === 'slope' && pts.some((p) => Number.isFinite(p.ele));
+    if ((hasSpeeds || hasSlope) && !dashed) {
       // Halo pass
       ctx.beginPath();
       ctx.moveTo(sx(lonToWorldX(pts[0].lng)), sy(latToWorldY(pts[0].lat)));
@@ -819,11 +847,17 @@ export class OfflineVectorMap {
       ctx.lineWidth = 9;
       ctx.stroke();
 
-      // Colored segments by speed km/h
+      // Colored segments by speed km/h OR elevation slope grade %
       ctx.lineWidth = 5;
       for (let i = 1; i < pts.length; i++) {
-        const kmh = (pts[i].speed || 0) * 3.6;
-        ctx.strokeStyle = colorForSpeedKmh(kmh);
+        if (hasSlope && Number.isFinite(pts[i].ele) && Number.isFinite(pts[i - 1].ele)) {
+          const d = Math.max(1, (pts[i].cumDist || 0) - (pts[i - 1].cumDist || 0));
+          const g = ((pts[i].ele - pts[i - 1].ele) / d) * 100;
+          ctx.strokeStyle = g < -3 ? '#38bdf8' : g < 3 ? '#c6ff00' : g < 6 ? '#ff8a00' : '#ff2a3c';
+        } else {
+          const kmh = (pts[i].speed || 0) * 3.6;
+          ctx.strokeStyle = colorForSpeedKmh(kmh);
+        }
         ctx.beginPath();
         ctx.moveTo(sx(lonToWorldX(pts[i - 1].lng)), sy(latToWorldY(pts[i - 1].lat)));
         ctx.lineTo(sx(lonToWorldX(pts[i].lng)), sy(latToWorldY(pts[i].lat)));
