@@ -9,13 +9,16 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import java.io.File
@@ -48,6 +51,10 @@ class GpsForegroundService : Service(), LocationListener {
 
         @Volatile
         var nativeDistanceM: Double = 0.0
+            private set
+
+        @Volatile
+        var usedSatellites: Int = 0
             private set
 
         @Volatile
@@ -123,12 +130,13 @@ class GpsForegroundService : Service(), LocationListener {
             val spdPart = if (spd < 0.0 || spd.isNaN() || spd.isInfinite()) "null" else String.format(Locale.US, "%.2f", spd)
             return String.format(
                 Locale.US,
-                "{\"lat\":%.6f,\"lng\":%.6f,\"acc\":%.1f,\"spd\":%s,\"ele\":%s,\"ts\":%d}",
+                "{\"lat\":%.6f,\"lng\":%.6f,\"acc\":%.1f,\"spd\":%s,\"ele\":%s,\"sat\":%d,\"ts\":%d}",
                 loc.latitude,
                 loc.longitude,
                 acc,
                 spdPart,
                 elePart,
+                usedSatellites,
                 loc.time
             )
         }
@@ -136,6 +144,15 @@ class GpsForegroundService : Service(), LocationListener {
 
     private var locationManager: LocationManager? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private val gnssCallback: GnssStatus.Callback = object : GnssStatus.Callback() {
+        override fun onSatelliteStatusChanged(status: GnssStatus) {
+            var used = 0
+            for (i in 0 until status.satelliteCount) {
+                if (status.usedInFix(i)) used++
+            }
+            usedSatellites = used
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -246,10 +263,13 @@ class GpsForegroundService : Service(), LocationListener {
                 lm.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     1000L,
-                    1.5f,
+                    0f,
                     this,
                     Looper.getMainLooper()
                 )
+                try {
+                    lm.registerGnssStatusCallback(gnssCallback, Handler(Looper.getMainLooper()))
+                } catch (_: Throwable) {}
                 isTracking = true
             }
         } catch (_: SecurityException) {
@@ -261,8 +281,12 @@ class GpsForegroundService : Service(), LocationListener {
 
     private fun stopSatelliteTracking() {
         isTracking = false
+        usedSatellites = 0
         lastValidLoc = null
         startWallMs = 0L
+        try {
+            locationManager?.unregisterGnssStatusCallback(gnssCallback)
+        } catch (_: Throwable) {}
         try {
             locationManager?.removeUpdates(this)
         } catch (_: Throwable) {}
@@ -274,14 +298,21 @@ class GpsForegroundService : Service(), LocationListener {
     }
 
     override fun onLocationChanged(location: Location) {
+        // Reject stale cached fixes older than 5 seconds (true 1Hz GNSS only)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+            val ageNs = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
+            if (ageNs > 5_000_000_000L) return
+        }
         val acc = if (location.hasAccuracy()) location.accuracy.toDouble() else 999.0
-        if (acc <= 50.0) {
-            val prev = lastValidLoc
+        val prev = lastValidLoc
+        val gapSec = if (prev != null) ((location.time - prev.time) / 1000.0).coerceAtLeast(0.4) else 0.0
+        val maxAccAllowed = if (gapSec >= 10.0) 65.0 else 30.0
+        if (acc <= maxAccAllowed) {
             if (prev != null) {
                 val distM = prev.distanceTo(location).toDouble()
-                val dtSec = ((location.time - prev.time) / 1000.0).coerceAtLeast(0.4)
-                val spd = distM / dtSec
-                if (distM >= 2.0 && spd <= 12.0) {
+                val spd = distM / gapSec
+                val repSpd = if (location.hasSpeed()) location.speed.toDouble() else spd
+                if (distM >= 2.0 && spd <= 12.0 && (repSpd >= 0.5 || distM >= 4.0)) {
                     nativeDistanceM += distM
                     lastValidLoc = location
                 }

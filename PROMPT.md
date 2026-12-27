@@ -1,10 +1,10 @@
-# Yêu cầu nâng cấp Moe Run v35
+# Yêu cầu nâng cấp Moe Run v36 — Độ Chính Xác Tối Đa (HMM Multi-Candidate A* + Adaptive Kalman + GNSS 1Hz)
 
-- **Nguồn báo cáo thực tế:** Người dùng vừa đi chạy ngoài trời về phát hiện khi tắt màn hình điện thoại thì ứng dụng nối **đường thẳng** cắt qua nhà thay vì đi đúng con đường thực tế đã chạy, dẫn tới thiếu quãng đường (km).
-- **Giải pháp toàn diện 3 lớp (100% offline trên ổ `D:`, `0 node_modules`):**
-  1. **Offline A* Road-Graph Matcher (`app/router.js`):** Xây dựng đồ thị đường phố vô hướng trực tiếp từ bản đồ vector OSM offline có sẵn (`nhatrang-map.json.gz` & `bmt-map.json.gz`), tham khảo kiến trúc mã nguồn mở GitHub (`abrensch/brouter`, `osmandapp/OsmAnd`, `OpenTracksApp/OpenTracks`, `FitoTrack`). Khi có khoảng đứt GPS (`gap >= 8s` hoặc khoảng nhảy `>= 35m`), tự động chạy A* tìm đường phố thực nối giữa 2 điểm, chèn đủ khúc cua và cộng **đúng quãng đường thực (km)** thay vì đường chim bay.
-  2. **Sửa cả buổi chạy cũ trong Lịch sử:** Bổ sung nút **`Khớp đường`** trên từng buổi chạy GPS trong Lịch sử để tái tạo lại đường cong theo phố thực, tính lại km, pace, tốc độ TB, calo và rTSS.
-  3. **Phòng ngừa từ gốc (Web iPhone/Chrome + Native Android APK v35):**
-     - Web (iPhone Safari / Google Chrome): Nổi bật nút **`🔒 Bỏ túi`** (khóa đen tuyền OLED giữ `WakeLock` + tiết kiệm pin tối đa) và giải thích trung thực giới hạn phần cứng iOS khi bấm nút nguồn.
-     - Native Android APK (`v35`): Nâng cấp `GpsForegroundService.kt` lưu bền bộ đệm tọa độ xuống đĩa (`gps_fix_buffer.jsonl`, tối đa 14.400 điểm ~4 giờ) chống mất khúc cua khi Android giải phóng WebView lúc tắt màn hình, và thêm quyền + nút **`🔋 Tắt tối ưu pin Android`** (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
-- **Ràng buộc:** 100% lưu trên ổ `D:`, `0 node_modules`, không URL ngoài không nằm trong allowlist `v13`, precache `./router.js` và nâng `CACHE_NAME` lên `moe-run-offline-v35`, mọi từ viết tắt tiếng Việt dễ hiểu.
+- **Yêu cầu người dùng:** Cần độ chính xác đo quãng đường (km) và vẽ đường chạy **chính xác nhất**, xử lý kỹ các tình huống cua gấp 90°, ngõ cụt, nhiễu đứng yên đèn đỏ, gai GPS 1 điểm và dốc.
+- **Cơ sở khoa học & mã nguồn mở:** Newson & Krumm (2009, ACM SIGSPATIAL — HMM Map Matching), Ranacher et al. (2016, IJGIS — GPS Distance Overestimation), Paziewski et al. (2019 — Smartphone GNSS), `OpenTracks`, `FitoTrack`, `BRouter`, `GraphHopper`.
+- **5 nâng cấp kỹ thuật chính (100% offline trên ổ `D:`, `0 node_modules`):**
+  1. **Chiếu vuông góc lên đoạn đường + Multi-Candidate Top-4 A\* (`app/router.js`):** Khử hoàn toàn sai số quay ngược về đầu đỉnh khi snap; xét đồng thời Top-4 cạnh đường quanh điểm đầu & điểm cuối có phạt emission + hướng chạy (`prevBearingDeg`) để thoát bẫy ngõ cụt.
+  2. **Lọc gai GPS (`cleanTrackOutliers`) & Chấm điểm độ chính xác (`evaluateTrackPrecision`):** Hiển thị minh bạch độ tin cậy từng buổi chạy (`%` + `±m` + cảnh báo đoạn đứt sóng).
+  3. **Adaptive Corner-Preserving Kalman + Chống trôi đứng yên + Cộng dốc 3D (`app/tracker.js`):** Cua gấp `>= 35°` tự mở `qEff` không cắt góc; đứng yên (`< 0.7 m/s`) tự siết chống cộng nhích mét; cộng `Math.hypot(distM, dEle)` khi chạy dốc thật.
+  4. **Hạ ngưỡng khớp đường thực xuống `25m / 7s`** và bổ sung 2 bài báo gốc vào `SCIENTIFIC_REFERENCES` (30 bài).
+  5. **Native Android APK `v36` (GNSS 1Hz thật):** `requestLocationUpdates(GPS_PROVIDER, 1000L, 0f)`, lọc bỏ vị trí cache cũ `> 5s`, đếm số vệ tinh thật qua `GnssStatus.Callback`, truyền `"sat"` lên giao diện.

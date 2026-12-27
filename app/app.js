@@ -53,7 +53,7 @@ import {
   shareOrDownloadRunCard,
 } from './charts.js';
 import { OfflineVectorMap, CITIES, detectCityForLatLng } from './map.js';
-import { OfflineRoadRouter, snapTrackGapsToRoads } from './router.js';
+import { OfflineRoadRouter, snapTrackGapsToRoads, evaluateTrackPrecision } from './router.js';
 import {
   THEME_KEY,
   VOICE_KEY,
@@ -806,8 +806,9 @@ function renderTelemetry(snap) {
     el.statusNote.textContent = snap.gpsError;
   } else if (Number.isFinite(snap.gpsAccuracy)) {
     const acc = Math.round(snap.gpsAccuracy);
-    el.gpsBadge.textContent = `GPS ±${acc}m`;
-    el.gpsBadge.className = acc <= 25 ? 'badge badge-ok' : 'badge badge-warn';
+    const satTxt = Number.isFinite(snap.satCount) && snap.satCount > 0 ? `🛰️ ${snap.satCount} · ` : 'GPS ';
+    el.gpsBadge.textContent = `${satTxt}±${acc}m`;
+    el.gpsBadge.className = acc <= 15 ? 'badge badge-ok' : (acc <= 30 ? 'badge badge-info' : 'badge badge-warn');
   } else {
     el.gpsBadge.textContent = 'GPS: chờ';
     el.gpsBadge.className = 'badge badge-muted';
@@ -2229,14 +2230,18 @@ function renderHistory() {
               rTSS,
               points: res.points,
               roadMatched: true,
+              snappedGaps: res.gapsMatched,
+              precisionPct: res.precisionAfter.scorePct,
+              precisionLabel: res.precisionAfter.label,
             };
             updateRun(updated);
             renderHistory();
             map.setReviewRoute(updated.points);
-            el.reviewBannerText.textContent = `${formatDistance(updated.distanceM)} km · Đã khớp đường thực`;
+            el.reviewBannerText.textContent = `${formatDistance(updated.distanceM)} km · Độ chính xác ~${updated.precisionPct}%`;
             el.reviewBanner.hidden = false;
             el.histImportNote.className = 'callout ok';
-            el.histImportNote.textContent = `🛣️ Đã khớp ${res.gapsMatched} đoạn theo đường thực: ${formatDistance(r.distanceM)} km → ${formatDistance(updated.distanceM)} km!`;
+            const outlierTxt = res.outliersRemoved > 0 ? `, lọc ${res.outliersRemoved} gai GPS` : '';
+            el.histImportNote.textContent = `🛣️ Đã khớp ${res.gapsMatched} đoạn A*${outlierTxt}: ${formatDistance(r.distanceM)} km → ${formatDistance(updated.distanceM)} km (Độ chính xác ~${updated.precisionPct}%)!`;
             el.histImportNote.hidden = false;
           } else {
             el.histImportNote.className = 'callout';
@@ -2309,10 +2314,16 @@ function renderHistory() {
     if (btnSnap) actions.append(btnView, btnSnap, btnCard, btnSticker, btnGpx, btnDel);
     else actions.append(btnView, btnCard, btnSticker, btnGpx, btnDel);
     li.append(head, stats);
-    if (r.rpe || r.elevationGainM > 0) {
+    if (r.rpe || r.elevationGainM > 0 || (!r.demo && Array.isArray(r.points) && r.points.length >= 2)) {
       const meta = document.createElement('div');
       meta.className = 'hist-meta-tags';
       const parts = [];
+      if (!r.demo && Array.isArray(r.points) && r.points.length >= 2) {
+        const prec = r.precisionLabel
+          ? { label: r.precisionLabel }
+          : evaluateTrackPrecision(r.points, { avgAccuracyM: r.avgAccuracyM, snappedGaps: r.snappedGaps || 0 });
+        parts.push(r.avgAccuracyM ? `${prec.label} · TB ±${r.avgAccuracyM}m` : prec.label);
+      }
       if (r.rpe) parts.push(`Độ mệt ${r.rpe}/10`);
       if (r.elevationGainM > 0) parts.push(`↗ +${r.elevationGainM}m`);
       if (r.gapKmh > 0 && r.elevationGainM > 0) parts.push(`Quy đổi bằng ${r.gapKmh.toFixed(1)} km/h`);
@@ -3673,7 +3684,7 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
       cityRouterCache.set(meta.id, router);
     }
     activeRouter = router;
-    tracker.setRoadMatcher((p1, p2) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng) : null));
+    tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
     el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · Offline`;
     if (userInitiated) {
       el.statusNote.textContent = `Đã chuyển bản đồ offline: ${meta.name}`;

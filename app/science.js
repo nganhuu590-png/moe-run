@@ -586,6 +586,8 @@ export const SCIENTIFIC_REFERENCES = [
   { authors: 'Jäger, R., Kerksick, C. M. et al. (ISSN)', year: '2017', title: 'International Society of Sports Nutrition Position Stand: protein and exercise.', venue: 'J Int Soc Sports Nutr 14:20 · DOI: 10.1186/s12970-017-0177-8' },
   { authors: 'Brzycki, M.', year: '1993', title: 'Strength Testing—Predicting a One-Rep Max from Reps-to-Fatigue.', venue: 'J Phys Educ Recreat Dance 64(1):88–90 · DOI: 10.1080/07303084.1993.10606684' },
   { authors: 'Paziewski, J., Sieradzki, R. & Baryla, R.', year: '2019', title: 'Signal characterization and assessment of code GNSS positioning with low-power consumption smartphones.', venue: 'GPS Solutions 23:98 · DOI: 10.1007/s10291-019-0892-5' },
+  { authors: 'Newson, P. & Krumm, J.', year: '2009', title: 'Hidden Markov Map Matching Through Noise and Sparseness.', venue: 'Proc. ACM SIGSPATIAL 2009 · DOI: 10.1145/1653771.1653818' },
+  { authors: 'Ranacher, P., Brunauer, R., Trutschnig, W., Van der Spek, S. & Reich, S.', year: '2016', title: 'Why GPS makes distances bigger than they are.', venue: 'Int J Geogr Inf Sci 30(2):316–333 · DOI: 10.1080/13658816.2015.1086924' },
 ];
 
 // --- 8. Banister (1975) CTL/ATL/TSB & Gabbett (2016) ACWR ---

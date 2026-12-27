@@ -11,6 +11,7 @@ import {
   evaluateIntervalProgress,
 } from './science.js';
 import { estimateStrideMeters, evaluateSlopeGrade } from './features.js';
+import { computeBearingDeg, angularDiffDeg, evaluateTrackPrecision } from './router.js';
 
 const EARTH_RADIUS_M = 6371008.8;
 const DEG_TO_RAD = Math.PI / 180;
@@ -94,7 +95,7 @@ export class GpsKalmanFilter {
     this.ts = 0;
   }
 
-  update(lat, lng, accuracy = 10, ts = Date.now()) {
+  update(lat, lng, accuracy = 10, ts = Date.now(), motionOpts = null) {
     const acc = Math.max(3, Number.isFinite(accuracy) ? accuracy : 10);
     if (this.variance < 0 || ts <= this.ts || (ts - this.ts) / 1000 > this.maxGapSec) {
       this.lat = lat;
@@ -104,7 +105,18 @@ export class GpsKalmanFilter {
       return { lat, lng, accuracy: acc };
     }
     const dtSec = (ts - this.ts) / 1000;
-    this.variance += dtSec * this.qMps * this.qMps;
+    let qEff = this.qMps;
+    if (motionOpts && typeof motionOpts === 'object') {
+      const hdgChange = Number(motionOpts.headingChangeDeg);
+      const spd = Number(motionOpts.speedMps);
+      // Preserve sharp 90° street corners when signal is strong; tighten smoothing when stationary
+      if (Number.isFinite(hdgChange) && hdgChange >= 35 && acc <= 15) {
+        qEff = Math.max(this.qMps, 5.5);
+      } else if (Number.isFinite(spd) && spd >= 0 && spd < 0.7) {
+        qEff = Math.min(this.qMps, 1.4);
+      }
+    }
+    this.variance += dtSec * qEff * qEff;
     const r = acc * acc;
     const k = this.variance / (this.variance + r);
     this.lat += k * (lat - this.lat);
@@ -591,6 +603,9 @@ export class RunTracker {
     let count = 0;
     for (const f of items) {
       if (!f || !Number.isFinite(f.lat) || !Number.isFinite(f.lng)) continue;
+      if (Number.isFinite(f.sat) && f.sat >= 0) {
+        this.nativeSatCount = Math.round(f.sat);
+      }
       this.handleRawPosition({
         coords: {
           latitude: f.lat,
@@ -702,6 +717,10 @@ export class RunTracker {
     this.goalDoneAnnounced = false;
     this.lastIntervalPhaseKey = null;
     this.roadSnappedGaps = 0;
+    this.accSum = 0;
+    this.accCount = 0;
+    this.lastBearingDeg = null;
+    this.nativeSatCount = null;
     this.kalman?.reset();
   }
 
@@ -875,8 +894,28 @@ export class RunTracker {
     let distM = res.distM || 0;
     let spdMps = res.speedMps ?? 0;
 
+    if (Number.isFinite(sample.accuracy) && sample.accuracy > 0) {
+      this.accSum += sample.accuracy;
+      this.accCount += 1;
+    }
+
+    const rawBearing =
+      this.lastAccepted && distM >= 4
+        ? computeBearingDeg(this.lastAccepted.lat, this.lastAccepted.lng, sample.lat, sample.lng)
+        : null;
+    const headingChangeDeg =
+      rawBearing !== null && this.lastBearingDeg !== null
+        ? angularDiffDeg(rawBearing, this.lastBearingDeg)
+        : 0;
+
     if (this.useKalman && !this.demoMode) {
-      const sm = this.kalman.update(sample.lat, sample.lng, sample.accuracy ?? 10, sample.ts);
+      const sm = this.kalman.update(
+        sample.lat,
+        sample.lng,
+        sample.accuracy ?? 10,
+        sample.ts,
+        { speedMps: res.speedMps, headingChangeDeg }
+      );
       lat = sm.lat;
       lng = sm.lng;
       if (this.lastAccepted) {
@@ -886,14 +925,40 @@ export class RunTracker {
       }
     }
 
-    // Offline A* road-graph matching: reconstruct real curved streets across screen-off / alley gaps
+    // Suppress micro-drift when standing still (e.g. waiting at traffic lights — Ranacher 2016)
+    if (
+      !this.demoMode &&
+      !isWakeGap &&
+      this.lastAccepted &&
+      distM < 1.2 &&
+      (!Number.isFinite(sample.speed) || sample.speed < 0.6)
+    ) {
+      distM = 0;
+      spdMps = 0;
+    }
+
+    // Include 3D slope distance on genuine hills (prevents undercounting steep Nha Trang / BMT climbs)
+    if (
+      !this.demoMode &&
+      this.lastAccepted &&
+      distM >= 4 &&
+      Number.isFinite(this.lastAccepted.ele) &&
+      Number.isFinite(sample.ele)
+    ) {
+      const dEle = sample.ele - this.lastAccepted.ele;
+      if (Math.abs(dEle) >= 1.5 && Math.abs(dEle) / distM <= 0.35) {
+        distM = Math.hypot(distM, dEle);
+      }
+    }
+
+    // Offline HMM-style Multi-Candidate A* road-graph matching across screen-off / alley gaps
     if (!this.demoMode && !this.treadmillMode && this.roadMatcher && this.lastAccepted) {
       const prevPt = this.lastAccepted;
       const dtSecGap = Math.max(0.4, (sample.ts - prevPt.ts) / 1000);
-      if (isWakeGap || distM >= 35 || dtSecGap >= 8) {
+      if (isWakeGap || distM >= 25 || dtSecGap >= 7) {
         let matched = null;
         try {
-          matched = this.roadMatcher(prevPt, { lat, lng });
+          matched = this.roadMatcher(prevPt, { lat, lng }, { prevBearingDeg: this.lastBearingDeg });
         } catch {
           matched = null;
         }
@@ -901,33 +966,35 @@ export class RunTracker {
           matched &&
           matched.matched &&
           Array.isArray(matched.points) &&
-          matched.points.length >= 3 &&
+          matched.points.length >= 2 &&
           Number.isFinite(matched.distanceM) &&
-          matched.distanceM >= distM * 0.95
+          matched.distanceM >= distM * 0.92
         ) {
           const roadSpdMps = matched.distanceM / dtSecGap;
           if (roadSpdMps <= this.gpsOpts.maxSpeedMps) {
             const baseDistM = this.distanceM;
-            let segCum = 0;
-            for (let i = 1; i < matched.points.length - 1; i++) {
-              const prevMp = matched.points[i - 1];
-              const mp = matched.points[i];
-              segCum += haversineMeters(prevMp[0], prevMp[1], mp[0], mp[1]);
-              const frac = Math.min(1, segCum / Math.max(1, matched.distanceM));
-              const eleVal =
-                Number.isFinite(prevPt.ele) && Number.isFinite(sample.ele)
-                  ? prevPt.ele + (sample.ele - prevPt.ele) * frac
-                  : null;
-              this.points.push({
-                lat: mp[0],
-                lng: mp[1],
-                ts: Math.round(prevPt.ts + (sample.ts - prevPt.ts) * frac),
-                acc: sample.accuracy ?? 0,
-                speed: roadSpdMps,
-                ele: eleVal,
-                cumDist: baseDistM + segCum,
-                snapped: true,
-              });
+            if (matched.points.length >= 3) {
+              let segCum = 0;
+              for (let i = 1; i < matched.points.length - 1; i++) {
+                const prevMp = matched.points[i - 1];
+                const mp = matched.points[i];
+                segCum += haversineMeters(prevMp[0], prevMp[1], mp[0], mp[1]);
+                const frac = Math.min(1, segCum / Math.max(1, matched.distanceM));
+                const eleVal =
+                  Number.isFinite(prevPt.ele) && Number.isFinite(sample.ele)
+                    ? prevPt.ele + (sample.ele - prevPt.ele) * frac
+                    : null;
+                this.points.push({
+                  lat: mp[0],
+                  lng: mp[1],
+                  ts: Math.round(prevPt.ts + (sample.ts - prevPt.ts) * frac),
+                  acc: sample.accuracy ?? 0,
+                  speed: roadSpdMps,
+                  ele: eleVal,
+                  cumDist: baseDistM + segCum,
+                  snapped: true,
+                });
+              }
             }
             distM = matched.distanceM;
             spdMps = roadSpdMps;
@@ -939,6 +1006,10 @@ export class RunTracker {
           }
         }
       }
+    }
+
+    if (rawBearing !== null && distM >= 4) {
+      this.lastBearingDeg = rawBearing;
     }
 
     if (this.lastAccepted && distM > 0) {
@@ -1355,6 +1426,15 @@ export class RunTracker {
         return base;
       }),
     };
+    const avgAccuracyM = this.accCount > 0 ? Math.round((this.accSum / this.accCount) * 10) / 10 : null;
+    const prec = evaluateTrackPrecision(rec.points, {
+      avgAccuracyM,
+      snappedGaps: this.roadSnappedGaps || 0,
+    });
+    if (avgAccuracyM !== null) rec.avgAccuracyM = avgAccuracyM;
+    rec.snappedGaps = this.roadSnappedGaps || 0;
+    rec.precisionPct = prec.scorePct;
+    rec.precisionLabel = prec.label;
     if (eleStats.hasElevation) {
       rec.elevationGainM = eleStats.ascentM;
       rec.elevationLossM = eleStats.descentM;
@@ -1484,6 +1564,7 @@ export class RunTracker {
       splits: this.splits,
       lastPosition: this.lastPosition,
       gpsAccuracy: this.gpsAccuracy,
+      satCount: this.nativeSatCount,
       gpsError: this.gpsError,
     };
   }

@@ -4,7 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { OfflineRoadRouter, snapTrackGapsToRoads } from '../app/router.js';
+import {
+  OfflineRoadRouter,
+  snapTrackGapsToRoads,
+  projectPointToSegment,
+  computeBearingDeg,
+  angularDiffDeg,
+  cleanTrackOutliers,
+  evaluateTrackPrecision,
+} from '../app/router.js';
 import {
   haversineMeters,
   filterGpsSample,
@@ -300,7 +308,7 @@ test('6 levels each have concise built-in plan, 3 golden rules, 8 refs, BMI cap'
     assert.ok(Array.isArray(lv.plan) && lv.plan.length >= 4, `Level ${lv.id} missing concise plan`);
   }
   assert.equal(RUNNING_METHODS.length, 3);
-  assert.equal(SCIENTIFIC_REFERENCES.length, 28);
+  assert.equal(SCIENTIFIC_REFERENCES.length, 30);
   assert.ok(recommendSpeedForProfile({ weightKg: 98, heightCm: 170, levelId: 'intermediate_10k', goal: 'fatloss' }).easyKmh <= 7.0);
 });
 
@@ -333,7 +341,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v35'), 'Expected SW cache moe-run-offline-v35');
+  assert.ok(swText.includes('moe-run-offline-v36'), 'Expected SW cache moe-run-offline-v36');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1158,7 +1166,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v35'), 'Expected v35 badge in index.html');
+  assert.ok(html.includes('v36'), 'Expected v36 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1401,7 +1409,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 35'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 36'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2105,7 +2113,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "35.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "36.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2114,4 +2122,88 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV35 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV35, [], `Missing DOM IDs after v35: ${missingV35.join(', ')}`);
+});
+
+test('v36 Ultra-precision GPS: perpendicular projection, Top-4 multi-candidate A* (BMT cul-de-sac escape), adaptive corner Kalman, stationary drift rejection, 3D slope & GNSS 1Hz', () => {
+  // 1. Exact perpendicular segment projection (< 0.1m) & bearing math
+  const proj = projectPointToSegment(12.2400, 109.1970, 12.2390, 109.1965, 12.2410, 109.1965);
+  assert.ok(proj.t > 0.48 && proj.t < 0.52, `Expected midpoint projection, got t=${proj.t}`);
+  assert.ok(Math.abs(proj.distM - haversineMeters(12.2400, 109.1970, proj.lat, proj.lng)) < 0.5);
+  assert.ok(Math.abs(computeBearingDeg(12.24, 109.19, 12.25, 109.19)) < 1);
+  assert.equal(Math.round(angularDiffDeg(350, 10)), 20);
+
+  // 2. Multi-Candidate Top-4 A* escapes the hard BMT cul-de-sac that v35 rejected!
+  const ntRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/nhatrang-map.json.gz'))).toString('utf8'));
+  const ntRouter = new OfflineRoadRouter().loadFromMapData(ntRaw);
+  const tNt0 = performance.now();
+  const ntMatch = ntRouter.routeBetween(12.2388, 109.1967, 12.2452, 109.1912, { prevBearingDeg: 0 });
+  const ntMs = performance.now() - tNt0;
+  assert.equal(ntMatch.matched, true, `NT Top-4 A* failed: ${ntMatch.reason}`);
+  assert.ok(ntMatch.distanceM >= ntMatch.chordM * 1.0 && ntMatch.distanceM <= ntMatch.chordM * 1.8);
+  assert.ok(ntMs < 150, `NT A* too slow: ${ntMs.toFixed(1)}ms`);
+
+  const bmtRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/bmt-map.json.gz'))).toString('utf8'));
+  const bmtRouter = new OfflineRoadRouter().loadFromMapData(bmtRaw);
+  const tBmt0 = performance.now();
+  // Previously failed with detour_too_long (4.15km) when snapping only to nearest single node!
+  const bmtHard = bmtRouter.routeBetween(12.6797, 108.0447, 12.6852, 108.0410);
+  const bmtMs = performance.now() - tBmt0;
+  assert.equal(bmtHard.matched, true, `BMT cul-de-sac Top-4 A* failed: ${bmtHard.reason}`);
+  assert.ok(bmtHard.distanceM >= bmtHard.chordM * 1.0 && bmtHard.distanceM <= bmtHard.chordM * 2.2, `Unexpected BMT hard dist: ${bmtHard.distanceM} vs chord ${bmtHard.chordM}`);
+  assert.ok(bmtMs < 150, `BMT hard A* too slow: ${bmtMs.toFixed(1)}ms`);
+
+  // 3. Adaptive corner-preserving Kalman tracks 90° corner tighter than stationary mode
+  const kfCorner = new GpsKalmanFilter({ qMps: 3.0, maxGapSec: 15 });
+  const kfSlow = new GpsKalmanFilter({ qMps: 3.0, maxGapSec: 15 });
+  kfCorner.update(12.2400, 109.1965, 8, 1000, { speedMps: 3.0, headingChangeDeg: 0 });
+  kfSlow.update(12.2400, 109.1965, 8, 1000, { speedMps: 0.2, headingChangeDeg: 0 });
+  const cRes = kfCorner.update(12.2400, 109.1972, 8, 3000, { speedMps: 3.0, headingChangeDeg: 90 });
+  const sRes = kfSlow.update(12.2400, 109.1972, 8, 3000, { speedMps: 0.2, headingChangeDeg: 0 });
+  assert.ok(cRes.lng > sRes.lng, 'Corner-adaptive Kalman must follow sharp 90° turn closer than stationary mode');
+
+  // 4. RunTracker rejects stationary micro-drift, adds 3D slope distance & saves precision metadata
+  let mono = 0;
+  let wall = 1700050000000;
+  const trk = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  trk.start();
+  trk.ingestSample({ lat: 12.2388, lng: 109.1967, accuracy: 6, speed: 0.1, ele: 10, ts: wall });
+  // Standing still with small 0.9m drift -> must NOT accumulate distance
+  mono += 2000; wall += 2000;
+  const driftRes = trk.ingestSample({ lat: 12.238808, lng: 109.1967, accuracy: 5, speed: 0.1, ele: 10, ts: wall });
+  assert.equal(driftRes.accepted, false, 'Jitter below floor should be rejected');
+  // Genuine uphill climb ~100m horizontal + 12m climb -> 3D hypot > horizontal
+  const horizM = haversineMeters(12.2388, 109.1967, 12.2397, 109.1967);
+  mono += 35_000; wall += 35_000;
+  trk.ingestSample({ lat: 12.2397, lng: 109.1967, accuracy: 6, speed: 3.0, ele: 22, ts: wall });
+  assert.ok(trk.distanceM > horizM + 0.5, `Expected 3D slope distance (${trk.distanceM}) > horizontal (${horizM})`);
+  const rec = trk.buildSessionRecord();
+  assert.ok(Number.isFinite(rec.precisionPct) && rec.precisionPct >= 50 && rec.precisionPct <= 99);
+  assert.ok(rec.precisionLabel && rec.precisionLabel.length > 5);
+  assert.equal(rec.avgAccuracyM, 6);
+  trk.destroy();
+
+  // 5. Outlier rejection & precision evaluation
+  const noisy = [
+    [12.2388, 109.1967, 0, 3.0],
+    [12.2395, 109.1975, 1, 3.0], // single-point spike (~115m jump and back!)
+    [12.23885, 109.1967, 2, 3.0],
+    [12.23890, 109.1967, 4, 3.0],
+  ];
+  const cleaned = cleanTrackOutliers(noisy);
+  assert.equal(cleaned.removedCount, 1);
+  assert.equal(cleaned.points.length, 3);
+  const gapPrec = evaluateTrackPrecision([[12.2388, 109.1967, 0, 3.0], [12.2410, 109.1967, 90, 3.0]]);
+  assert.equal(gapPrec.grade, 'low');
+  assert.ok(gapPrec.unmatchedGapCount >= 1);
+
+  // 6. Android GNSS 1Hz + GnssStatus satellite count + stale-fix rejection & DOM integrity
+  const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  assert.ok(fgs.includes('0f') && fgs.includes('GnssStatus.Callback') && fgs.includes('usedSatellites') && fgs.includes('elapsedRealtimeNanos'));
+  const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
+  assert.ok(mainKt.includes('getSatelliteCount()'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV36 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV36, [], `Missing DOM IDs after v36: ${missingV36.join(', ')}`);
 });
