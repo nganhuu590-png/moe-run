@@ -168,6 +168,7 @@ export class OfflineVectorMap {
     this.lifetimeRoutes = null; // [[[lat, lng, ...], ...]]
     this.ghostPos = null; // { lat, lng }
     this.guideRoute = null; // { label, waypoints: [[lat,lng], ...] }
+    this.proofOverlay = null; // { straightPts: [[lat,lng],[lat,lng]], roadPts: [[lat,lng],...] }
     this.colorMode = 'speed'; // 'speed' | 'slope' | 'solid'
     this.heatmapMode = true;
     this.searchIndex = [];
@@ -386,6 +387,24 @@ export class OfflineVectorMap {
     this.reviewRoute = null;
     this.compareRoutes = null;
     this.lifetimeRoutes = null;
+    this.proofOverlay = null;
+    this.requestRender();
+  }
+
+  setProofOverlay(proof) {
+    if (!proof || !Array.isArray(proof.roadPts) || proof.roadPts.length < 2) {
+      this.proofOverlay = null;
+      this.requestRender();
+      return;
+    }
+    this.reviewRoute = null;
+    this.compareRoutes = null;
+    this.proofOverlay = proof;
+    const all = [
+      ...(Array.isArray(proof.straightPts) ? proof.straightPts : []),
+      ...proof.roadPts,
+    ];
+    this.fitLatLngs(all);
     this.requestRender();
   }
 
@@ -736,6 +755,51 @@ export class OfflineVectorMap {
 
     if (this.activeRoute && this.activeRoute.length >= 1) {
       this.drawRouteLatLng(ctx, this.activeRoute, th.route, th.routeHalo, th, sx, sy, true, false, this.heatmapMode);
+    }
+
+    // Proof-First Visual A* Overlay: dashed red chord vs solid Neon Volt street curve + turn dots
+    if (this.proofOverlay && Array.isArray(this.proofOverlay.roadPts) && this.proofOverlay.roadPts.length >= 2) {
+      const straight = Array.isArray(this.proofOverlay.straightPts) ? this.proofOverlay.straightPts : [];
+      if (straight.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sx(lonToWorldX(straight[0][1])), sy(latToWorldY(straight[0][0])));
+        for (let i = 1; i < straight.length; i++) {
+          ctx.lineTo(sx(lonToWorldX(straight[i][1])), sy(latToWorldY(straight[i][0])));
+        }
+        ctx.strokeStyle = 'rgba(255, 42, 60, 0.92)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([9, 7]);
+        ctx.stroke();
+        ctx.restore();
+      }
+      const roadPts = this.proofOverlay.roadPts;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx(lonToWorldX(roadPts[0][1])), sy(latToWorldY(roadPts[0][0])));
+      for (let i = 1; i < roadPts.length; i++) {
+        ctx.lineTo(sx(lonToWorldX(roadPts[i][1])), sy(latToWorldY(roadPts[i][0])));
+      }
+      ctx.strokeStyle = 'rgba(198, 255, 0, 0.30)';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+      ctx.strokeStyle = '#c6ff00';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      for (let i = 1; i < roadPts.length - 1; i++) {
+        const vx = sx(lonToWorldX(roadPts[i][1]));
+        const vy = sy(latToWorldY(roadPts[i][0]));
+        ctx.beginPath();
+        ctx.arc(vx, vy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#c6ff00';
+        ctx.fill();
+        ctx.strokeStyle = '#050507';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     if (this.gps && Number.isFinite(this.gps.lat) && Number.isFinite(this.gps.lng)) {

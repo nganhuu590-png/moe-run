@@ -721,7 +721,25 @@ export class RunTracker {
     this.accCount = 0;
     this.lastBearingDeg = null;
     this.nativeSatCount = null;
+    this.gpsAudit = {
+      rawFixes: 0,
+      acceptedFixes: 0,
+      rejected: { low_accuracy: 0, jitter: 0, spike: 0, too_frequent: 0, invalid: 0 },
+      stationarySuppressed: 0,
+      slope3dBonusM: 0,
+      roadSnappedGaps: 0,
+      roadSnappedBonusM: 0,
+      recentFixes: [],
+    };
     this.kalman?.reset();
+  }
+
+  _pushAuditFix(entry) {
+    if (!this.gpsAudit) return;
+    this.gpsAudit.recentFixes.unshift(entry);
+    if (this.gpsAudit.recentFixes.length > 8) {
+      this.gpsAudit.recentFixes.length = 8;
+    }
   }
 
   setDemoMode(enabled) {
@@ -884,7 +902,19 @@ export class RunTracker {
       ? { ...this.gpsOpts, maxAccuracyM: Math.max(this.gpsOpts.maxAccuracyM, 75) }
       : this.gpsOpts;
     const res = filterGpsSample(this.lastAccepted, sample, optsForFix);
+    this.gpsAudit.rawFixes += 1;
     if (!res.accepted) {
+      const rKey = res.reason || 'invalid';
+      this.gpsAudit.rejected[rKey] = (this.gpsAudit.rejected[rKey] || 0) + 1;
+      this._pushAuditFix({
+        ts: sample.ts,
+        lat: sample.lat,
+        lng: sample.lng,
+        acc: Math.round(sample.accuracy ?? 0),
+        speedKmh: 0,
+        ele: Number.isFinite(sample.ele) ? Math.round(sample.ele * 10) / 10 : null,
+        status: `reject:${rKey}`,
+      });
       this.emit();
       return res;
     }
@@ -935,6 +965,7 @@ export class RunTracker {
     ) {
       distM = 0;
       spdMps = 0;
+      this.gpsAudit.stationarySuppressed += 1;
     }
 
     // Include 3D slope distance on genuine hills (prevents undercounting steep Nha Trang / BMT climbs)
@@ -947,10 +978,13 @@ export class RunTracker {
     ) {
       const dEle = sample.ele - this.lastAccepted.ele;
       if (Math.abs(dEle) >= 1.5 && Math.abs(dEle) / distM <= 0.35) {
+        const prev2d = distM;
         distM = Math.hypot(distM, dEle);
+        this.gpsAudit.slope3dBonusM += Math.max(0, distM - prev2d);
       }
     }
 
+    let snappedNow = false;
     // Offline HMM-style Multi-Candidate A* road-graph matching across screen-off / alley gaps
     if (!this.demoMode && !this.treadmillMode && this.roadMatcher && this.lastAccepted) {
       const prevPt = this.lastAccepted;
@@ -996,9 +1030,13 @@ export class RunTracker {
                 });
               }
             }
+            const rawChordForAudit = distM;
             distM = matched.distanceM;
             spdMps = roadSpdMps;
             this.roadSnappedGaps += 1;
+            this.gpsAudit.roadSnappedGaps += 1;
+            this.gpsAudit.roadSnappedBonusM += Math.max(0, matched.distanceM - rawChordForAudit);
+            snappedNow = true;
             this.onStatus({
               type: 'road_matched',
               message: `🛣️ Đã khớp đường thực (${Math.round(matched.distanceM)}m theo khúc cua)`,
@@ -1035,6 +1073,16 @@ export class RunTracker {
     };
 
     this.points.push(pt);
+    this.gpsAudit.acceptedFixes += 1;
+    this._pushAuditFix({
+      ts: sample.ts,
+      lat,
+      lng,
+      acc: Math.round(sample.accuracy ?? 0),
+      speedKmh: Math.round(spdMps * 36) / 10,
+      ele: Number.isFinite(sample.ele) ? Math.round(sample.ele * 10) / 10 : null,
+      status: snappedNow ? 'snapped' : 'ok',
+    });
     if (Number.isFinite(pt.ele) && this.points.length >= 2) {
       const slope = evaluateSlopeGrade(this.points);
       this.lastSlopeGradePct = slope.gradePct;
@@ -1435,6 +1483,18 @@ export class RunTracker {
     rec.snappedGaps = this.roadSnappedGaps || 0;
     rec.precisionPct = prec.scorePct;
     rec.precisionLabel = prec.label;
+    const rej = this.gpsAudit?.rejected || {};
+    rec.audit = {
+      rawFixes: this.gpsAudit?.rawFixes || this.points.length,
+      acceptedFixes: this.gpsAudit?.acceptedFixes || this.points.length,
+      rejectedTotal: Object.values(rej).reduce((s, v) => s + (Number(v) || 0), 0),
+      rejectedSpikes: rej.spike || 0,
+      rejectedJitter: rej.jitter || 0,
+      stationarySuppressed: this.gpsAudit?.stationarySuppressed || 0,
+      snappedGaps: this.roadSnappedGaps || 0,
+      snappedBonusM: Math.round((this.gpsAudit?.roadSnappedBonusM || 0) * 10) / 10,
+      slope3dBonusM: Math.round((this.gpsAudit?.slope3dBonusM || 0) * 10) / 10,
+    };
     if (eleStats.hasElevation) {
       rec.elevationGainM = eleStats.ascentM;
       rec.elevationLossM = eleStats.descentM;
@@ -1566,6 +1626,13 @@ export class RunTracker {
       gpsAccuracy: this.gpsAccuracy,
       satCount: this.nativeSatCount,
       gpsError: this.gpsError,
+      gpsAudit: this.gpsAudit
+        ? {
+            ...this.gpsAudit,
+            rejected: { ...this.gpsAudit.rejected },
+            recentFixes: this.gpsAudit.recentFixes.slice(),
+          }
+        : null,
     };
   }
 

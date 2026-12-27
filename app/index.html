@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=36">
+  <link rel="stylesheet" href="./styles.css?v=37">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v36</span>
+            <span id="version-badge" class="badge badge-volt">v37</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -120,6 +120,7 @@
           <button id="btn-treadmill" class="chip-btn" type="button" aria-pressed="false" title="Đo bước chân trong nhà không cần GPS">Máy chạy</button>
           <button id="btn-treadmill-step" class="chip-btn active" type="button" hidden title="Chạm mô phỏng 1 bước chân trên máy chạy">+1 bước</button>
           <button id="btn-ble-hr" class="chip-btn" type="button" aria-pressed="false" title="Kết nối vòng/dây đeo nhịp tim Bluetooth LE (HR)">❤️ HR</button>
+          <button id="btn-open-proof" class="chip-btn" type="button" title="Tự chạy kiểm chứng GPS, A* &amp; công thức khoa học 100% offline">🔬 Kiểm chứng</button>
           <button id="btn-sos" class="chip-btn danger" type="button" title="Gửi tin nhắn SMS khẩn cấp kèm tọa độ GPS offline">SOS</button>
         </div>
         <div id="ble-hr-status" class="mini-help-note hr-live-note" hidden></div>
@@ -152,7 +153,10 @@
         </div>
 
         <div class="metric-hero">
-          <span class="metric-label">QUÃNG ĐƯỜNG</span>
+          <div class="hero-label-row">
+            <span class="metric-label">QUÃNG ĐƯỜNG</span>
+            <span id="live-zone-badge" class="badge badge-info" hidden>E · Nhẹ</span>
+          </div>
           <div class="metric-hero-val">
             <span id="val-distance">0.00</span>
             <span class="metric-unit">KM</span>
@@ -447,7 +451,7 @@
           </details>
 
           <details class="refs-details">
-            <summary>Nguồn khoa học (28 công trình Google Scholar DOI) &amp; 20 repo GitHub</summary>
+            <summary>Nguồn khoa học (30 công trình Google Scholar DOI) &amp; 20 repo GitHub</summary>
             <ol id="refs-list" class="refs-list"></ol>
             <div class="oss-head">Cảm hứng Open-Source (GitHub)</div>
             <ul id="oss-list" class="refs-list"></ul>
@@ -456,8 +460,17 @@
       </article>
     </section>
 
-    <!-- Tab 4: Analytics (slimmed) -->
+    <!-- Tab 4: Analytics (Pro Dashboard v37) -->
     <section id="view-analytics" class="view view-scroll" aria-label="Phân tích" hidden>
+      <article class="glass-card proof-cta-card">
+        <div class="card-head">
+          <h2>KIỂM CHỨNG &amp; BẰNG CHỨNG KHOA HỌC</h2>
+          <span class="badge badge-ok">100% Offline</span>
+        </div>
+        <div class="mini-help-note" style="margin-bottom:7px">Tự chạy 6 bài kiểm tra WGS84, A* trên bản đồ phố thật, lọc gai GPS, Kalman giữ góc cua 90°, cộng dốc 3D &amp; công thức sinh lý có DOI ngay trên máy bạn.</div>
+        <button id="btn-analytics-proof" class="cta-btn cta-volt" type="button" style="width:100%;min-height:40px;font-size:13px">🔬 Mở Phòng Kiểm Chứng (6 bài test)</button>
+      </article>
+
       <article class="glass-card">
         <div class="card-head">
           <h2>THỂ LỰC &amp; MỆT MỎI</h2>
@@ -494,11 +507,39 @@
 
       <article class="glass-card">
         <div class="card-head">
+          <h2>LỊCH NHIỆT 16 TUẦN · CHUỖI NGÀY</h2>
+          <span id="an-active-days" class="badge badge-info">0 ngày</span>
+        </div>
+        <div class="kpi-grid kpi-grid-3" style="margin-bottom:7px">
+          <div class="kpi-box"><span class="metric-label">Chuỗi hiện tại</span><strong id="an-streak-cur" class="accent-volt">0</strong><small>ngày liên tiếp</small></div>
+          <div class="kpi-box"><span class="metric-label">Chuỗi dài nhất</span><strong id="an-streak-max">0</strong><small>ngày kỷ lục</small></div>
+          <div class="kpi-box"><span class="metric-label">Eddington (E)</span><strong id="an-eddington" class="accent-red">0 km</strong><small>E ngày ≥ E km</small></div>
+        </div>
+        <canvas id="chart-heatmap" class="chart-canvas chart-sm"></canvas>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
+          <h2>SO SÁNH 2 BUỔI CHẠY (A vs B)</h2>
+          <button id="btn-cmp-map" class="chip-btn active" type="button">Xem trên bản đồ</button>
+        </div>
+        <div class="form-grid" style="margin-bottom:6px">
+          <label class="field"><span>Buổi A (Đỏ)</span><select id="sel-cmp-a"></select></label>
+          <label class="field"><span>Buổi B (Xanh)</span><select id="sel-cmp-b"></select></label>
+        </div>
+        <div id="cmp-summary" class="callout" style="margin-bottom:6px">Cần ít nhất 2 buổi chạy để so sánh split từng km.</div>
+        <canvas id="chart-split-compare" class="chart-canvas chart-sm"></canvas>
+      </article>
+
+      <article class="glass-card">
+        <div class="card-head">
           <h2>KM / TUẦN &amp; DỰ ĐOÁN</h2>
           <span id="an-vdot-badge" class="badge badge-volt">VDOT --</span>
         </div>
         <canvas id="chart-weekly" class="chart-canvas chart-sm"></canvas>
         <div id="race-predictions" class="pred-grid"></div>
+        <div class="mini-help-note" style="margin-top:5px">Chạm vào 5K / 10K / 21K / 42K để lập chiến lược chia Pace Negative-Split &amp; nạp nước/gel!</div>
+        <div id="race-plan-box" class="race-plan-box" hidden></div>
       </article>
     </section>
 
@@ -656,13 +697,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v34-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v37-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v34</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v37</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -855,6 +896,75 @@
     </button>
   </div>
 
-  <script type="module" src="./app.js?v=36"></script>
+  <!-- Proof-First Offline Verification Lab Dialog (v37) -->
+  <dialog id="dlg-proof-lab" class="app-dialog dlg-wide" closedby="any" aria-labelledby="dlg-proof-title">
+    <form method="dialog">
+      <div class="card-head" style="margin-bottom:8px">
+        <h2 id="dlg-proof-title" style="margin:0">🔬 Phòng Kiểm Chứng Trực Quan</h2>
+        <button value="close" class="chip-btn" type="submit">Đóng</button>
+      </div>
+      <div class="proof-tabs" role="tablist" aria-label="Chọn mục kiểm chứng">
+        <button id="proof-tab-suite" type="button" class="diff-chip active" data-proof-tab="suite">6 bài kiểm chứng</button>
+        <button id="proof-tab-live" type="button" class="diff-chip" data-proof-tab="live">📡 Sóng GPS trực tiếp</button>
+        <button id="proof-tab-formulas" type="button" class="diff-chip" data-proof-tab="formulas">∑ Công thức thay số</button>
+      </div>
+
+      <section id="proof-panel-suite" class="proof-panel">
+        <div id="proof-summary-banner" class="callout" style="margin-bottom:8px">Bấm <strong>Chạy kiểm chứng ngay</strong> để máy bạn tự kiểm toán toàn bộ thuật toán GPS, A* &amp; sinh lý học 100% offline.</div>
+        <div class="proof-btn-row">
+          <button id="btn-run-proof" class="cta-btn cta-primary" type="button" style="flex:1;min-height:40px;font-size:13px">▶ Chạy kiểm chứng ngay</button>
+          <button id="btn-draw-proof-map" class="cta-btn cta-volt" type="button" style="flex:1;min-height:40px;font-size:13px" hidden>🗺️ Vẽ chứng minh A* lên bản đồ</button>
+        </div>
+        <ul id="proof-checks-list" class="proof-checks-list"></ul>
+      </section>
+
+      <section id="proof-panel-live" class="proof-panel" hidden>
+        <div class="mini-help-note" style="margin-bottom:6px">Nhật ký thời gian thực từ bộ lọc GPS của phiên chạy hiện tại (lọc sai số, gai, trôi đèn đỏ, cộng dốc 3D &amp; khớp đường A*).</div>
+        <div id="proof-live-grid" class="kpi-grid kpi-grid-3" style="margin-bottom:8px"></div>
+        <div id="proof-live-table" class="proof-live-table"></div>
+      </section>
+
+      <section id="proof-panel-formulas" class="proof-panel" hidden>
+        <div class="mini-help-note" style="margin-bottom:6px">Từng phép tính thay trực tiếp <strong>cân nặng, chiều cao, tuổi, giới tính</strong> của bạn kèm tài liệu gốc Google Scholar (DOI).</div>
+        <div id="proof-formulas-list" class="formulas-list"></div>
+      </section>
+    </form>
+  </dialog>
+
+  <!-- Run Deep-Dive Analysis Dialog (v37) -->
+  <dialog id="dlg-run-detail" class="app-dialog dlg-wide" closedby="any" aria-labelledby="rd-title">
+    <form method="dialog">
+      <div class="card-head" style="margin-bottom:6px">
+        <h2 id="rd-title" style="margin:0">Chi tiết buổi chạy</h2>
+        <button value="close" class="chip-btn" type="submit">Đóng</button>
+      </div>
+      <div id="rd-trust-banner" class="callout ok" style="margin-bottom:8px"></div>
+      <div id="rd-kpi-grid" class="kpi-grid kpi-grid-4" style="margin-bottom:8px"></div>
+      <div class="rd-section-label">BIỂU ĐỒ TỐC ĐỘ &amp; CAO ĐỘ</div>
+      <canvas id="chart-run-profile" class="chart-canvas chart-sm" style="margin-bottom:8px"></canvas>
+      <div class="card-head" style="margin-bottom:4px">
+        <span class="rd-section-label" style="margin:0">CHIA SPLIT TỪNG KM</span>
+        <span id="rd-pacing-badge" class="badge badge-info">--</span>
+      </div>
+      <div id="rd-splits-box" class="rd-splits-box" style="margin-bottom:8px"></div>
+      <div class="rd-section-label">PHÂN BỔ 5 VÙNG TỐC ĐỘ (VDOT)</div>
+      <div id="rd-zones-box" class="rd-zones-box" style="margin-bottom:8px"></div>
+      <div class="rd-section-label">KIỂM TOÁN TÍN HIỆU GPS</div>
+      <div id="rd-audit-box" class="rd-audit-box" style="margin-bottom:8px"></div>
+      <details class="rank-details" style="margin-bottom:8px">
+        <summary>Công thức thay số của chính buổi chạy này</summary>
+        <div id="rd-formulas-box" class="formulas-list" style="margin-top:6px"></div>
+      </details>
+      <div class="rd-actions-row">
+        <button id="btn-rd-map" class="chip-btn active" type="button">Bản đồ</button>
+        <button id="btn-rd-snap" class="chip-btn" type="button">Khớp đường A*</button>
+        <button id="btn-rd-gpx" class="chip-btn" type="button">GPX</button>
+        <button id="btn-rd-tcx" class="chip-btn" type="button">TCX (Garmin)</button>
+        <button id="btn-rd-card" class="chip-btn active" type="button">Thẻ PNG</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js?v=37"></script>
 </body>
 </html>

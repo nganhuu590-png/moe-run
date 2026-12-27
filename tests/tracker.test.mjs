@@ -14,6 +14,12 @@ import {
   evaluateTrackPrecision,
 } from '../app/router.js';
 import {
+  runLiveProofSuite,
+  analyzeRunDeepDive,
+  buildRacePacingPlan,
+} from '../app/proof.js';
+import { drawRunProfileChart } from '../app/charts.js';
+import {
   haversineMeters,
   filterGpsSample,
   GpsKalmanFilter,
@@ -341,7 +347,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v36'), 'Expected SW cache moe-run-offline-v36');
+  assert.ok(swText.includes('moe-run-offline-v37'), 'Expected SW cache moe-run-offline-v37');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1166,7 +1172,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v36'), 'Expected v36 badge in index.html');
+  assert.ok(html.includes('v37'), 'Expected v37 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1343,9 +1349,9 @@ test('v26 Google Auth fixes (SW bypass, COOP, In-App WebView detection, same-ori
   const fbJson = fs.readFileSync(path.join(ROOT_DIR, 'firebase.json'), 'utf8');
   assert.ok(fbJson.includes('same-origin-allow-popups'), 'firebase.json must set COOP same-origin-allow-popups');
 
-  // 3. Slimmed-down HTML removes clutter & has zero broken JS DOM refs
+  // 3. Slimmed-down HTML removes clutter (heatmap restored cleanly in v37 Analytics Pro) & has zero broken JS DOM refs
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
-  for (const removedId of ['btn-all-routes', 'gym-canvas', 'chart-heatmap', 'chart-splits', 'inp-fb-apikey']) {
+  for (const removedId of ['btn-all-routes', 'gym-canvas', 'chart-splits', 'inp-fb-apikey']) {
     assert.ok(!html.includes(`id="${removedId}"`), `Expected removed cluttered element #${removedId} to be gone`);
   }
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
@@ -1409,7 +1415,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 36'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 37'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1958,7 +1964,7 @@ test('v32 Explicit GPS enable button, clickable GPS badge & Vietnamese setup hel
   assert.ok(html.includes('Dịch vụ định vị') && html.includes('Vị trí chính xác') && html.includes('Các trang web Safari'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
   assert.ok(appJs.includes('function requestGpsPermissionAndLock'));
-  assert.ok(appJs.includes('el.dlgOnboarding, el.dlgSos, el.dlgGpsHelp]'));
+  assert.ok(appJs.includes('el.dlgOnboarding, el.dlgSos, el.dlgGpsHelp'));
   assert.ok(appJs.includes("el.btnEnableGps.textContent = '📍 GPS ✓'"));
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missing = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
@@ -2113,7 +2119,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "36.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "37.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2206,4 +2212,109 @@ test('v36 Ultra-precision GPS: perpendicular projection, Top-4 multi-candidate A
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV36 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV36, [], `Missing DOM IDs after v36: ${missingV36.join(', ')}`);
+});
+
+test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT), GPS audit log, Run Deep-Dive splits/zones/formulas, Race Pacing & Analytics Pro', () => {
+  // 1. Live proof suite passes 6/6 on BOTH real bundled city maps (NT & BMT)
+  const ntRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/nhatrang-map.json.gz'))).toString('utf8'));
+  const ntRouter = new OfflineRoadRouter().loadFromMapData(ntRaw);
+  const ntProof = runLiveProofSuite({ router: ntRouter, cityId: 'nhatrang', profile: { weightKg: 68, heightCm: 173, age: 25, sex: 'male' } });
+  assert.equal(ntProof.allPassed, true, `NT proof suite failed: ${JSON.stringify(ntProof.checks.filter((c) => !c.passed))}`);
+  assert.equal(ntProof.passedCount, 6);
+  assert.ok(ntProof.mapProof && ntProof.mapProof.roadM > ntProof.mapProof.chordM && ntProof.mapProof.vertices >= 4);
+
+  const bmtRaw = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data/bmt-map.json.gz'))).toString('utf8'));
+  const bmtRouter = new OfflineRoadRouter().loadFromMapData(bmtRaw);
+  const bmtProof = runLiveProofSuite({ router: bmtRouter, cityId: 'bmt', profile: { weightKg: 65, heightCm: 170, age: 26, sex: 'male' } });
+  assert.equal(bmtProof.allPassed, true, `BMT proof suite failed: ${JSON.stringify(bmtProof.checks.filter((c) => !c.passed))}`);
+  assert.equal(bmtProof.passedCount, 6);
+  assert.ok(bmtProof.mapProof && bmtProof.mapProof.roadM > bmtProof.mapProof.chordM);
+
+  // 2. RunTracker gpsAudit records accepted/rejected/slope3d/roadSnapped & recentFixes
+  let mono = 0;
+  let wall = 1700080000000;
+  const trk = new RunTracker({
+    nowFn: () => mono,
+    wallClockFn: () => wall,
+    useKalman: false,
+    roadMatcher: (p1, p2, opts) => ntRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts),
+  });
+  trk.start();
+  trk.ingestSample({ lat: 12.2388, lng: 109.1967, accuracy: 6, speed: 3.0, ele: 10, ts: wall });
+  // Rejected low-accuracy fix
+  mono += 2000; wall += 2000;
+  trk.ingestSample({ lat: 12.2390, lng: 109.1967, accuracy: 120, speed: 3.0, ts: wall });
+  // Rejected spike fix
+  mono += 2000; wall += 2000;
+  trk.ingestSample({ lat: 12.2480, lng: 109.2050, accuracy: 6, speed: 3.0, ts: wall });
+  // Accepted curved corner jump snapped via A* with +10m elevation
+  mono += 260_000; wall += 260_000;
+  trk.ingestSample({ lat: 12.2452, lng: 109.1912, accuracy: 10, speed: 3.2, ele: 20, ts: wall });
+  const snap = trk.getSnapshot();
+  assert.ok(snap.gpsAudit.rawFixes === 4 && snap.gpsAudit.acceptedFixes === 2);
+  assert.equal(snap.gpsAudit.rejected.low_accuracy, 1);
+  assert.equal(snap.gpsAudit.rejected.spike, 1);
+  assert.equal(snap.gpsAudit.roadSnappedGaps, 1);
+  assert.ok(snap.gpsAudit.roadSnappedBonusM > 10);
+  assert.ok(snap.gpsAudit.slope3dBonusM > 0);
+  assert.ok(snap.gpsAudit.recentFixes.length === 4);
+  const rec = trk.buildSessionRecord();
+  assert.equal(rec.audit.rejectedTotal, 2);
+  assert.equal(rec.audit.snappedGaps, 1);
+  trk.destroy();
+
+  // 3. analyzeRunDeepDive splits, negative split pacing, 5 zones summing to 100%, profile & formulas
+  const sampleRun = {
+    distanceM: 3100,
+    durationMs: 1050_000,
+    avgSpeedKmh: 10.63,
+    avgPaceSec: 339,
+    caloriesGross: 230,
+    rTSS: 30,
+    points: [
+      [12.2388, 109.1967, 0, 2.7, 5],
+      [12.2478, 109.1967, 360, 2.8, 7],
+      [12.2568, 109.1967, 710, 3.0, 9],
+      [12.2658, 109.1967, 1030, 3.3, 6],
+    ],
+  };
+  const deep = analyzeRunDeepDive(sampleRun, { weightKg: 65, heightCm: 170, age: 26, sex: 'male' });
+  assert.equal(deep.splits.length, 3);
+  assert.ok(deep.pacingLabel.includes('Negative Split'));
+  assert.equal(deep.zones.length, 5);
+  assert.equal(deep.zones.reduce((s, z) => s + z.pct, 0), 100);
+  assert.ok(deep.profileSeries.length >= 2);
+  assert.ok(deep.formulas.length >= 5);
+
+  // 4. Negative-Split Race Pacing Plan sums exactly to target finish time
+  const plan = buildRacePacingPlan({ targetKm: 5, finishSec: 1500, tempC: 31, humidityPct: 78, weightKg: 65 });
+  assert.equal(plan.splits.length, 5);
+  assert.equal(plan.splits.reduce((s, x) => s + x.segSec, 0), 1500);
+  assert.ok(plan.splits[4].paceSec < plan.splits[0].paceSec, 'Last km should be faster than first km (Negative Split)');
+
+  // 5. drawRunProfileChart runs cleanly on mock Canvas 2D
+  const noop = () => {};
+  const mockCtx = {
+    setTransform: noop, fillRect: noop, beginPath: noop, moveTo: noop, lineTo: noop,
+    closePath: noop, stroke: noop, fill: noop, fillText: noop,
+  };
+  const mockCanvas = {
+    width: 0, height: 0, clientWidth: 320, clientHeight: 160,
+    getBoundingClientRect: () => ({ width: 320, height: 160 }),
+    getContext: () => mockCtx,
+  };
+  drawRunProfileChart(mockCanvas, deep.profileSeries, 'dark');
+
+  // 6. SW precache, clean version strings (no stale v34) & 100% DOM ID integrity
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
+  assert.ok(html.includes('MoeRun-v37-android.apk'));
+  assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
+  assert.ok(html.includes('30 công trình Google Scholar DOI'));
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV37 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV37, [], `Missing DOM IDs after v37: ${missingV37.join(', ')}`);
 });

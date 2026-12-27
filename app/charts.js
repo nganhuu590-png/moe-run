@@ -604,3 +604,137 @@ export function drawActivityHeatmap(canvas, stats, theme = 'dark') {
   ctx.fillStyle = p.muted;
   ctx.fillText('Ít', lx - 2, ly);
 }
+
+// --- Speed (km/h) + Optional Elevation (m) Profile Chart for Run Deep-Dive (v37) ---
+export function drawRunProfileChart(canvas, series = [], theme = 'dark') {
+  if (!canvas) return;
+  const p = getPalette(theme);
+  const { ctx, w, h } = prepCanvas(canvas);
+  ctx.fillStyle = p.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  if (!Array.isArray(series) || series.length < 2) {
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Cần ≥2 điểm GPS để vẽ biểu đồ tốc độ & cao độ', w / 2, h / 2);
+    return;
+  }
+
+  const pad = { l: 32, r: 30, t: 22, b: 22 };
+  const pw = w - pad.l - pad.r;
+  const ph = h - pad.t - pad.b;
+
+  const maxDist = Math.max(0.1, series[series.length - 1].distKm || 0.1);
+  let maxSpd = 8;
+  let minEle = Infinity;
+  let maxEle = -Infinity;
+  let hasEle = false;
+  for (const s of series) {
+    if (s.speedKmh > maxSpd) maxSpd = s.speedKmh;
+    if (Number.isFinite(s.ele)) {
+      hasEle = true;
+      if (s.ele < minEle) minEle = s.ele;
+      if (s.ele > maxEle) maxEle = s.ele;
+    }
+  }
+  maxSpd = Math.ceil(maxSpd * 1.15);
+  const eleSpan = hasEle ? Math.max(5, maxEle - minEle) : 1;
+
+  const xAt = (d) => pad.l + (Math.min(maxDist, Math.max(0, d)) / maxDist) * pw;
+  const ySpd = (v) => pad.t + (1 - Math.max(0, Math.min(maxSpd, v)) / maxSpd) * ph;
+  const yEle = (e) => pad.t + (1 - (e - minEle) / eleSpan) * ph;
+
+  // Grid
+  ctx.strokeStyle = p.grid;
+  ctx.lineWidth = 1;
+  ctx.font = '600 9px system-ui, sans-serif';
+  ctx.fillStyle = p.muted;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= 2; i++) {
+    const val = (maxSpd * i) / 2;
+    const y = ySpd(val);
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(w - pad.r, y);
+    ctx.stroke();
+    ctx.fillText(`${val.toFixed(0)}`, pad.l - 4, y);
+  }
+
+  // Elevation background fill
+  if (hasEle) {
+    ctx.beginPath();
+    let started = false;
+    let firstX = pad.l;
+    let lastX = pad.l;
+    for (const s of series) {
+      if (!Number.isFinite(s.ele)) continue;
+      const x = xAt(s.distKm);
+      const y = yEle(s.ele);
+      if (!started) {
+        ctx.moveTo(x, pad.t + ph);
+        ctx.lineTo(x, y);
+        firstX = x;
+        started = true;
+      } else {
+        ctx.lineTo(x, y);
+      }
+      lastX = x;
+    }
+    if (started && lastX > firstX) {
+      ctx.lineTo(lastX, pad.t + ph);
+      ctx.closePath();
+      ctx.fillStyle = theme === 'light' ? 'rgba(2, 132, 199, 0.16)' : 'rgba(56, 189, 248, 0.18)';
+      ctx.fill();
+    }
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.tsb;
+    ctx.fillText(`${Math.round(maxEle)}m`, w - pad.r + 3, pad.t + 4);
+    ctx.fillText(`${Math.round(minEle)}m`, w - pad.r + 3, pad.t + ph - 4);
+  }
+
+  // Speed fill + line
+  ctx.beginPath();
+  ctx.moveTo(xAt(series[0].distKm), pad.t + ph);
+  for (const s of series) ctx.lineTo(xAt(s.distKm), ySpd(s.speedKmh));
+  ctx.lineTo(xAt(series[series.length - 1].distKm), pad.t + ph);
+  ctx.closePath();
+  ctx.fillStyle = theme === 'light' ? 'rgba(234, 88, 12, 0.14)' : 'rgba(198, 255, 0, 0.14)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.strokeStyle = p.ctl;
+  ctx.lineWidth = 2.1;
+  ctx.lineJoin = 'round';
+  series.forEach((s, i) => {
+    const x = xAt(s.distKm);
+    const y = ySpd(s.speedKmh);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // X axis km ticks
+  ctx.fillStyle = p.muted;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('0 km', pad.l, pad.t + ph + 5);
+  ctx.fillText(`${(maxDist / 2).toFixed(1)} km`, pad.l + pw / 2, pad.t + ph + 5);
+  ctx.fillText(`${maxDist.toFixed(1)} km`, w - pad.r, pad.t + ph + 5);
+
+  // Legend
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = p.ctl;
+  ctx.fillRect(pad.l, 7, 10, 4);
+  ctx.fillStyle = p.text;
+  ctx.fillText('Tốc độ (km/h)', pad.l + 14, 9);
+  if (hasEle) {
+    ctx.fillStyle = p.tsb;
+    ctx.fillRect(pad.l + 106, 7, 10, 4);
+    ctx.fillStyle = p.text;
+    ctx.fillText('Cao độ (m)', pad.l + 120, 9);
+  }
+}

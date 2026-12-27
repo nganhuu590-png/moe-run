@@ -1,10 +1,9 @@
-# Yêu cầu nâng cấp Moe Run v36 — Độ Chính Xác Tối Đa (HMM Multi-Candidate A* + Adaptive Kalman + GNSS 1Hz)
+# Yêu cầu nâng cấp Moe Run v37 — Siêu Cấp & Trung Tâm Kiểm Chứng Trực Quan 100% Offline ("Proof-First Pro Suite")
 
-- **Yêu cầu người dùng:** Cần độ chính xác đo quãng đường (km) và vẽ đường chạy **chính xác nhất**, xử lý kỹ các tình huống cua gấp 90°, ngõ cụt, nhiễu đứng yên đèn đỏ, gai GPS 1 điểm và dốc.
-- **Cơ sở khoa học & mã nguồn mở:** Newson & Krumm (2009, ACM SIGSPATIAL — HMM Map Matching), Ranacher et al. (2016, IJGIS — GPS Distance Overestimation), Paziewski et al. (2019 — Smartphone GNSS), `OpenTracks`, `FitoTrack`, `BRouter`, `GraphHopper`.
-- **5 nâng cấp kỹ thuật chính (100% offline trên ổ `D:`, `0 node_modules`):**
-  1. **Chiếu vuông góc lên đoạn đường + Multi-Candidate Top-4 A\* (`app/router.js`):** Khử hoàn toàn sai số quay ngược về đầu đỉnh khi snap; xét đồng thời Top-4 cạnh đường quanh điểm đầu & điểm cuối có phạt emission + hướng chạy (`prevBearingDeg`) để thoát bẫy ngõ cụt.
-  2. **Lọc gai GPS (`cleanTrackOutliers`) & Chấm điểm độ chính xác (`evaluateTrackPrecision`):** Hiển thị minh bạch độ tin cậy từng buổi chạy (`%` + `±m` + cảnh báo đoạn đứt sóng).
-  3. **Adaptive Corner-Preserving Kalman + Chống trôi đứng yên + Cộng dốc 3D (`app/tracker.js`):** Cua gấp `>= 35°` tự mở `qEff` không cắt góc; đứng yên (`< 0.7 m/s`) tự siết chống cộng nhích mét; cộng `Math.hypot(distM, dEle)` khi chạy dốc thật.
-  4. **Hạ ngưỡng khớp đường thực xuống `25m / 7s`** và bổ sung 2 bài báo gốc vào `SCIENTIFIC_REFERENCES` (30 bài).
-  5. **Native Android APK `v36` (GNSS 1Hz thật):** `requestLocationUpdates(GPS_PROVIDER, 1000L, 0f)`, lọc bỏ vị trí cache cũ `> 5s`, đếm số vệ tinh thật qua `GnssStatus.Callback`, truyền `"sat"` lên giao diện.
+- **Yêu cầu người dùng:** Nâng cấp mạnh hơn nữa, chi tiết hơn nữa, siêu cấp hơn nữa — nhưng mọi tính năng, con số và thuật toán phải **có chứng minh thực tế & đáng tin** ngay trong app để tự kiểm tra được.
+- **Các hạng mục chính (100% offline trên ổ `D:`, `0 node_modules`):**
+  1. **Trung Tâm Kiểm Chứng Trực Quan (`app/proof.js` + `#dlg-proof-lab`):** Tự chạy **6 bài kiểm chứng thật** ngay trên máy (0 mạng): WGS84 Haversine & chiếu vuông góc, HMM Multi-Candidate Top-4 A\* trên bản đồ Nha Trang / BMT thật, lọc gai GPS & dập trôi đèn đỏ, Kalman giữ góc cua 90°, cộng dốc 3D, và công thức sinh lý (ACSM, Mifflin-St Jeor, Tanaka, Brzycki). Cho phép **vẽ thẳng đường chim bay đỏ nét đứt vs đường cong phố thực A\* Neon Volt** lên bản đồ để mắt thấy tai nghe.
+  2. **Nhật ký kiểm toán GPS trực tiếp (`gpsAudit` trong `tracker.js`):** Đếm số điểm thô / đã nhận / từ chối (sai số cao, nhiễu, gai, trùng) / chặn trôi đứng yên / cộng dốc 3D (m) / khớp đường A\* (+m) và 8 bản ghi sóng gần nhất.
+  3. **Bảng Soi Chi Tiết Buổi Chạy Siêu Cấp (`#dlg-run-detail` + `drawRunProfileChart`):** Biểu đồ tốc độ + cao độ, bảng Split từng km (nhanh nhất / chậm nhất / đánh giá Negative Split), phân bổ 5 vùng VDOT (`E/M/T/I/R`), chứng nhận kiểm toán GPS, công thức thay số của chính buổi chạy, xuất GPX / Garmin TCX / Thẻ PNG.
+  4. **Analytics Pro Dashboard:** Lịch nhiệt 16 tuần (`drawActivityHeatmap` + chuỗi ngày Streak + Eddington), so sánh 2 buổi chạy A vs B (`drawSplitCompareChart` + chồng 2 cung trên bản đồ), chiến lược chia Pace Negative-Split & Nạp nước/Gel từng km khi bấm vào ô dự đoán 5K / 10K / 21K / 42K.
+  5. **Đồng bộ phiên bản & Android APK `v37`:** Sửa dòng `v34` cũ còn sót trong `#dlg-install` và `28 công trình` → `30 công trình`, nâng `CACHE_NAME` lên `moe-run-offline-v37`, precache `./proof.js`.
