@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=39">
+  <link rel="stylesheet" href="./styles.css?v=40">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v39</span>
+            <span id="version-badge" class="badge badge-volt">v40</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -86,6 +86,7 @@
         </div>
         <div id="review-banner" class="review-banner" hidden>
           <span id="review-banner-text">Xem lại</span>
+          <button id="btn-replay-route" class="chip-btn" type="button" hidden>▶ Phát lại</button>
           <button id="btn-close-review" class="chip-btn active" type="button">Đóng</button>
         </div>
         <div id="heatmap-legend" class="heatmap-legend">
@@ -144,6 +145,11 @@
             <span id="nav-cue-rem">Còn 0.00 km</span>
           </div>
           <button id="btn-nav-stop" class="chip-btn danger" type="button" title="Tắt dẫn đường">×</button>
+        </div>
+
+        <div id="segment-live-bar" class="segment-live-bar" hidden>
+          <strong id="seg-live-title">🏁 Đoạn tranh tài</strong>
+          <span id="seg-live-meta">Còn 0m · --:--/km</span>
         </div>
 
         <div id="body-recheck-banner" class="recheck-banner" hidden>
@@ -671,6 +677,15 @@
         <div class="mini-help-note">CSV: mở bằng Excel · GPX: file định vị chuẩn đồng hồ · PR: Kỷ lục cá nhân</div>
         <div id="hist-import-note" class="callout ok" hidden></div>
       </div>
+      <div class="glass-card">
+        <div class="card-head">
+          <h2>ĐOẠN ĐƯỜNG TRANH TÀI (SEGMENTS)</h2>
+          <span id="segments-city-badge" class="badge badge-volt">Nha Trang · 5 đoạn</span>
+        </div>
+        <div class="mini-help-note">Kiểu Strava 100% offline: chạy qua cổng xuất phát → đích để tự ghi huy chương 🥇 Vàng / 🥈 Bạc / 🥉 Đồng &amp; kỷ lục cá nhân (PR).</div>
+        <ul id="segments-list" class="segments-list"></ul>
+      </div>
+
       <ul id="history-list" class="history-list"></ul>
       <div id="history-empty" class="glass-card empty-state">
         <span>Chưa có buổi chạy nào. Bấm <strong>BẮT ĐẦU</strong> (hoặc bật <strong>THỬ</strong>).</span>
@@ -731,13 +746,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v39-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v40-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v39</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v40</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -985,12 +1000,14 @@
       <div id="rd-zones-box" class="rd-zones-box" style="margin-bottom:8px"></div>
       <div class="rd-section-label">KIỂM TOÁN TÍN HIỆU GPS</div>
       <div id="rd-audit-box" class="rd-audit-box" style="margin-bottom:8px"></div>
+      <div id="rd-segments-box" class="rd-segments-box" style="margin-bottom:8px" hidden></div>
       <details class="rank-details" style="margin-bottom:8px">
         <summary>Công thức thay số của chính buổi chạy này</summary>
         <div id="rd-formulas-box" class="formulas-list" style="margin-top:6px"></div>
       </details>
       <div class="rd-actions-row">
-        <button id="btn-rd-map" class="chip-btn active" type="button">Bản đồ</button>
+        <button id="btn-rd-replay" class="chip-btn active" type="button">▶ Phát lại</button>
+        <button id="btn-rd-map" class="chip-btn" type="button">Bản đồ</button>
         <button id="btn-rd-snap" class="chip-btn" type="button">Khớp đường A*</button>
         <button id="btn-rd-gpx" class="chip-btn" type="button">GPX</button>
         <button id="btn-rd-tcx" class="chip-btn" type="button">TCX (Garmin)</button>
@@ -999,6 +1016,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=39"></script>
+  <script type="module" src="./app.js?v=40"></script>
 </body>
 </html>

@@ -26,6 +26,13 @@ import {
   buildPlannedRouteGpx,
 } from '../app/coach.js';
 import {
+  OFFLINE_SEGMENTS,
+  getSegmentsForCity,
+  matchRunSegments,
+  computeSegmentLeaderboards,
+  evaluateLiveSegment,
+} from '../app/segments.js';
+import {
   haversineMeters,
   filterGpsSample,
   GpsKalmanFilter,
@@ -353,7 +360,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v39'), 'Expected SW cache moe-run-offline-v39');
+  assert.ok(swText.includes('moe-run-offline-v40'), 'Expected SW cache moe-run-offline-v40');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1178,7 +1185,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v39'), 'Expected v39 badge in index.html');
+  assert.ok(html.includes('v40'), 'Expected v40 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1421,7 +1428,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 39'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 40'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -2125,7 +2132,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "39.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "40.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2316,7 +2323,7 @@ test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT)
   assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
-  assert.ok(html.includes('MoeRun-v39-android.apk'));
+  assert.ok(html.includes('MoeRun-v40-android.apk'));
   assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
   assert.ok(html.includes('30 công trình Google Scholar DOI'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
@@ -2416,4 +2423,52 @@ test('v39 Strava-grade smoothness: GPU batched road strokes, camera flyTo/inerti
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV39 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV39, [], `Missing DOM IDs after v39: ${missingV39.join(', ')}`);
+});
+
+test('v40 Strava Offline Segments (10 NT & BMT segments), Live Sprint Detection & 60fps Flyby Replay', () => {
+  assert.equal(OFFLINE_SEGMENTS.length, 10);
+  assert.equal(getSegmentsForCity('nhatrang').length, 5);
+  assert.equal(getSegmentsForCity('bmt').length, 5);
+
+  // Build synthetic full Trần Phú run from DEMO_ROUTE_TRAN_PHU (~720s total, ~2470m)
+  const pts = DEMO_ROUTE_TRAN_PHU.map(([lat, lng], i) => [lat, lng, i * 70, 3.8]);
+  const run = { id: 'seg_test_1', startedAt: 1700090000000, points: pts };
+  const hits = matchRunSegments(run, getSegmentsForCity('nhatrang'));
+  assert.ok(hits.some((h) => h.segmentId === 'nt_seg_quangtruong'), 'Expected Trần Phú sprint segment match');
+  assert.ok(hits.some((h) => h.segmentId === 'nt_seg_tranphu_full'), 'Expected Trần Phú 2.5K full segment match');
+  const fullHit = hits.find((h) => h.segmentId === 'nt_seg_tranphu_full');
+  assert.ok(['gold', 'silver', 'bronze'].includes(fullHit.medal.key));
+
+  // Shortcut with <72% coverage must NOT match
+  const badShortcut = { id: 'bad', points: [[12.2388, 109.1967, 0], [12.2610, 109.1972, 600]] };
+  const badHits = matchRunSegments(badShortcut, [{
+    id: 'fake_long', city: 'nhatrang', name: 'Long', start: [12.2388, 109.1967], end: [12.2610, 109.1972], distM: 5000, goldSec: 900, silverSec: 1100, bronzeSec: 1300,
+  }]);
+  assert.equal(badHits.length, 0);
+
+  // Leaderboard aggregates PR & attempts
+  const lb = computeSegmentLeaderboards([run], 'nhatrang');
+  const tpRow = lb.find((r) => r.id === 'nt_seg_tranphu_full');
+  assert.equal(tpRow.attempts, 1);
+  assert.ok(tpRow.bestSec > 0 && tpRow.bestMedal);
+
+  // Live sprint detection: start -> active -> finish
+  const evStart = evaluateLiveSegment({ lat: 12.2388, lng: 109.1967 }, 'nhatrang', null, 1000);
+  assert.equal(evStart.status, 'started');
+  const evMid = evaluateLiveSegment({ lat: 12.2440, lng: 109.1964 }, 'nhatrang', { segment: evStart.segment, startedAtMs: 1000 }, 151_000);
+  assert.equal(evMid.status, 'active');
+  const evEnd = evaluateLiveSegment({ lat: 12.2484, lng: 109.1963 }, 'nhatrang', { segment: evStart.segment, startedAtMs: 1000 }, 261_000);
+  assert.equal(evEnd.status, 'finished');
+  assert.equal(evEnd.medal.key, 'gold');
+
+  // SW precache, map replay & 100% DOM ID integrity
+  const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("'./segments.js'"), 'sw.js must precache ./segments.js');
+  const mapJs = fs.readFileSync(path.join(APP_DIR, 'map.js'), 'utf8');
+  assert.ok(mapJs.includes('startReplay(') && mapJs.includes('stopReplay('));
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV40 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV40, [], `Missing DOM IDs after v40: ${missingV40.join(', ')}`);
 });

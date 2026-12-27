@@ -58,6 +58,12 @@ import {
   buildPlannedRouteGpx,
 } from './coach.js';
 import {
+  getSegmentsForCity,
+  matchRunSegments,
+  computeSegmentLeaderboards,
+  evaluateLiveSegment,
+} from './segments.js';
+import {
   renderMuscleBodyMapSvg,
   MUSCLE_LABELS,
 } from './gym-visual.js';
@@ -183,6 +189,7 @@ const el = {
   mapCaption: $('map-caption'),
   reviewBanner: $('review-banner'),
   reviewBannerText: $('review-banner-text'),
+  btnReplayRoute: $('btn-replay-route'),
   btnCloseReview: $('btn-close-review'),
   heatmapLegend: $('heatmap-legend'),
   btnZoomIn: $('btn-zoom-in'),
@@ -213,6 +220,9 @@ const el = {
   navCueText: $('nav-cue-text'),
   navCueRem: $('nav-cue-rem'),
   btnNavStop: $('btn-nav-stop'),
+  segmentLiveBar: $('segment-live-bar'),
+  segLiveTitle: $('seg-live-title'),
+  segLiveMeta: $('seg-live-meta'),
   liveZoneBadge: $('live-zone-badge'),
   bleHrStatus: $('ble-hr-status'),
   bodyRecheckBanner: $('body-recheck-banner'),
@@ -396,7 +406,9 @@ const el = {
   rdSplitsBox: $('rd-splits-box'),
   rdZonesBox: $('rd-zones-box'),
   rdAuditBox: $('rd-audit-box'),
+  rdSegmentsBox: $('rd-segments-box'),
   rdFormulasBox: $('rd-formulas-box'),
+  btnRdReplay: $('btn-rd-replay'),
   btnRdMap: $('btn-rd-map'),
   btnRdSnap: $('btn-rd-snap'),
   btnRdGpx: $('btn-rd-gpx'),
@@ -437,6 +449,8 @@ const el = {
   btnImportFile: $('btn-import-file'),
   inpImportFile: $('inp-import-file'),
   histImportNote: $('hist-import-note'),
+  segmentsCityBadge: $('segments-city-badge'),
+  segmentsList: $('segments-list'),
   historyList: $('history-list'),
   historyEmpty: $('history-empty'),
   btnClearHistory: $('btn-clear-history'),
@@ -545,6 +559,70 @@ let plannedRouteObj = null;
 let activeNavRoute = null;
 let lastNavVoiceKey = '';
 let lastOffRouteVoiceMs = 0;
+let activeReviewRun = null;
+let liveSegmentState = null;
+
+function renderSegmentsCard(runs = loadHistory()) {
+  if (!el.segmentsList) return;
+  const cityMeta = CITIES[currentCityId] || CITIES.nhatrang;
+  const rows = computeSegmentLeaderboards(runs, cityMeta.id);
+  if (el.segmentsCityBadge) {
+    el.segmentsCityBadge.textContent = `${cityMeta.shortName} · ${rows.length} đoạn`;
+  }
+  el.segmentsList.innerHTML = '';
+  for (const s of rows) {
+    const li = document.createElement('li');
+    li.className = 'segment-item';
+    const info = document.createElement('div');
+    info.className = 'segment-info';
+    const kmTxt = (s.distM / 1000).toFixed(2);
+    info.innerHTML = `<strong>${s.name}</strong><div class="segment-meta">${kmTxt} km · ${s.tag} · ${s.attempts} lần</div>`;
+    const pr = document.createElement('div');
+    pr.className = 'segment-pr';
+    const badge = document.createElement('span');
+    if (s.bestSec !== null && s.bestMedal) {
+      badge.className = 'badge badge-volt';
+      badge.textContent = `${s.bestMedal.icon} ${formatDuration(s.bestSec * 1000).replace(/^00:/, '')} (${s.bestPaceStr})`;
+    } else {
+      badge.className = 'badge badge-muted';
+      badge.textContent = `🥇 ≤${formatDuration(s.goldSec * 1000).replace(/^00:/, '')}`;
+    }
+    const btnShow = document.createElement('button');
+    btnShow.type = 'button';
+    btnShow.className = 'chip-btn';
+    btnShow.textContent = 'Xem';
+    btnShow.addEventListener('click', async () => {
+      const router = activeRouter && activeRouter.ready ? activeRouter : await ensureRouterForCity(cityMeta.id).catch(() => null);
+      const snapped = buildPlannedStreetRoute([s.start, s.end], router, profile);
+      activeNavRoute = snapped;
+      map.setPlannedRoute(snapped);
+      map.fitLatLngs(snapped.pathPts);
+      showTab('run');
+      el.statusNote.textContent = `🏁 Đoạn tranh tài: ${s.name} (${kmTxt} km) — bấm BẮT ĐẦU chạy qua cổng!`;
+    });
+    pr.append(badge, btnShow);
+    li.append(info, pr);
+    el.segmentsList.append(li);
+  }
+}
+
+function triggerRunReplay(run) {
+  if (!run || !(run.points?.length >= 2)) return;
+  activeReviewRun = run;
+  el.reviewBanner.hidden = false;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = false;
+  showTab('run');
+  const durMs = Math.max(5000, Math.min(11000, (run.points.length || 20) * 140));
+  map.startReplay(run.points, {
+    durMs,
+    onTick: ({ distM, tSec, speedKmh }) => {
+      setTextFast(el.reviewBannerText, `▶ ${formatDistance(distM)} km · ${formatDuration(tSec * 1000)} · ${speedKmh.toFixed(1)} km/h`);
+    },
+    onDone: () => {
+      setTextFast(el.reviewBannerText, `${formatDistance(run.distanceM)} km · ${run.caloriesGross || 0} kcal · Xong!`);
+    },
+  });
+}
 
 function setTextFast(node, val) {
   if (!node) return;
@@ -849,6 +927,18 @@ function openRunDetail(record) {
   `;
 
   el.rdFormulasBox.innerHTML = renderFormulaCardsHtml(deep.formulas || []);
+  if (el.rdSegmentsBox) {
+    const segHits = matchRunSegments(record, getSegmentsForCity(detectCityForLatLng(record.points?.[0]?.[0], record.points?.[0]?.[1]) || currentCityId));
+    if (segHits.length > 0) {
+      el.rdSegmentsBox.hidden = false;
+      el.rdSegmentsBox.innerHTML = `<strong>🏆 Đã chinh phục ${segHits.length} đoạn tranh tài:</strong>` +
+        segHits.map((h) => `<div>${h.medal.icon} ${h.name} — <strong>${formatDuration(h.elapsedSec * 1000).replace(/^00:/, '')}</strong> (${h.paceStr}/km)</div>`).join('');
+    } else {
+      el.rdSegmentsBox.hidden = true;
+      el.rdSegmentsBox.innerHTML = '';
+    }
+  }
+  if (el.btnRdReplay) el.btnRdReplay.disabled = !(record.points?.length >= 2);
   if (el.btnRdSnap) el.btnRdSnap.disabled = Boolean(record.demo || !(record.points?.length >= 2));
   if (el.btnRdGpx) el.btnRdGpx.disabled = !(record.points?.length > 0);
   if (el.btnRdTcx) el.btnRdTcx.disabled = !(record.points?.length > 0);
@@ -890,10 +980,20 @@ el.btnCmpMap?.addEventListener('click', () => {
   showTab('run');
 });
 
+el.btnRdReplay?.addEventListener('click', () => {
+  if (!activeDetailRun) return;
+  el.dlgRunDetail?.close();
+  triggerRunReplay(activeDetailRun);
+});
+el.btnReplayRoute?.addEventListener('click', () => {
+  if (activeReviewRun) triggerRunReplay(activeReviewRun);
+});
 el.btnRdMap?.addEventListener('click', () => {
   if (!activeDetailRun) return;
+  activeReviewRun = activeDetailRun;
   map.setReviewRoute(activeDetailRun.points || []);
   el.reviewBannerText.textContent = `${formatDistance(activeDetailRun.distanceM)} km · ${activeDetailRun.caloriesGross || 0} kcal`;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = !(activeDetailRun.points?.length >= 2);
   el.reviewBanner.hidden = false;
   el.dlgRunDetail?.close();
   showTab('run');
@@ -1340,6 +1440,35 @@ function renderTelemetry(snap) {
   }
   if (el.dlgProofLab?.open && !el.proofPanelLive?.hidden) {
     renderProofLivePanel(snap);
+  }
+
+  // Live Strava-style Segment Sprint Detection (v40)
+  if (el.segmentLiveBar) {
+    if (snap.state === 'running' && !snap.treadmillMode && snap.lastPosition) {
+      const ev = evaluateLiveSegment(snap.lastPosition, currentCityId, liveSegmentState);
+      if (ev.status === 'started') {
+        liveSegmentState = { segment: ev.segment, startedAtMs: ev.startedAtMs };
+        el.segmentLiveBar.hidden = false;
+        setTextFast(el.segLiveTitle, `🏁 Đua: ${ev.segment.name}`);
+        setTextFast(el.segLiveMeta, `Còn ${ev.distToEndM}m`);
+        if (voiceEnabled) speakVi(`Bắt đầu đoạn tranh tài ${ev.segment.name}`);
+      } else if (ev.status === 'active') {
+        el.segmentLiveBar.hidden = false;
+        setTextFast(el.segLiveTitle, `🏁 ${ev.segment.name}`);
+        setTextFast(el.segLiveMeta, `Còn ${ev.distToEndM}m · ${ev.paceStr}/km`);
+      } else if (ev.status === 'finished') {
+        liveSegmentState = null;
+        el.segmentLiveBar.hidden = false;
+        setTextFast(el.segLiveTitle, `${ev.medal.icon} Hoàn thành: ${ev.segment.name}`);
+        setTextFast(el.segLiveMeta, `${formatDuration(ev.elapsedSec * 1000).replace(/^00:/, '')} · ${ev.paceStr}/km`);
+        if (voiceEnabled) speakVi(`Hoàn thành đoạn ${ev.segment.name}, đạt huy chương ${ev.medal.label}`);
+      } else {
+        el.segmentLiveBar.hidden = true;
+      }
+    } else {
+      liveSegmentState = null;
+      el.segmentLiveBar.hidden = true;
+    }
   }
 
   // Turn-by-turn navigation & off-route voice alert (v38)
@@ -2746,6 +2875,7 @@ async function openAccountDialog() {
 function renderHistory() {
   const list = loadHistory();
   renderRankAndAccount(list);
+  renderSegmentsCard(list);
   const totalM = list.reduce((s, r) => s + (r.distanceM || 0), 0);
   const totalKcal = list.reduce((s, r) => s + (r.caloriesGross || 0), 0);
   el.histTotalKm.textContent = formatDistance(totalM);
@@ -2802,8 +2932,10 @@ function renderHistory() {
     btnView.className = 'chip-btn active';
     btnView.textContent = 'Nhiệt';
     btnView.addEventListener('click', () => {
+      activeReviewRun = r;
       map.setReviewRoute(r.points || []);
       el.reviewBannerText.textContent = `${formatDistance(r.distanceM)} km · ${r.caloriesGross || 0} kcal`;
+      if (el.btnReplayRoute) el.btnReplayRoute.hidden = !(r.points?.length >= 2);
       el.reviewBanner.hidden = false;
       showTab('run');
     });
@@ -3761,6 +3893,9 @@ el.btnGpsCenter.addEventListener('click', () => {
   }
 });
 el.btnCloseReview.addEventListener('click', () => {
+  map.stopReplay();
+  activeReviewRun = null;
+  if (el.btnReplayRoute) el.btnReplayRoute.hidden = true;
   map.clearOverlays();
   el.reviewBanner.hidden = true;
 });

@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (43 checks)
+      - name: Run unit tests (44 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,26 +88,26 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v39-android.apk"
-          ls -lh MoeRun-v39-android.apk
+          cp "$APK_SRC" "MoeRun-v40-android.apk"
+          ls -lh MoeRun-v40-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v39-android-apk
-          path: MoeRun-v39-android.apk
+          name: MoeRun-v40-android-apk
+          path: MoeRun-v40-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v39)"
+          name: "Moe Run Android APK (Latest Offline v40)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
-            - **Mượt như Strava 60–120fps `v39`**: gộp lệnh vẽ bản đồ (14.015 đường → tối đa 7 lệnh/khung hình), quán tính vuốt trượt êm, thu phóng đúng tâm 2 ngón & chạm đúp, `flyTo`, chấm GPS trượt mượt, dựng đồ thị A\* nền (`scheduleIdle`), cuộn danh sách 120fps (`content-visibility: auto`, bỏ blur thẻ cuộn, `tabular-nums`, rung nhẹ)
-            - **Tự vẽ cung chạy bám phố thực A\* & dẫn đường giọng nói `v38`** + **Điểm Sẵn Sàng (0–100) & Đồng hồ hồi phục**
-            - **Phòng Kiểm Chứng Trực Quan `v37`**: 6 bài test offline, vẽ thẳng đường chim bay đỏ vs đường phố thực A\* Neon Volt, chi tiết buổi chạy & Analytics Pro
+            - **Strava Offline Segments `v40`**: 10 đoạn đường tranh tài (5 Nha Trang + 5 Buôn Ma Thuột), tự nhận diện khi chạy qua, chấm huy chương Vàng/Bạc/Đồng, lưu PR & thanh đua trực tiếp
+            - **Phát lại đường chạy động 60fps (Flyby Replay) `v40`**: tua mượt cung chạy trên bản đồ thật với chấm phát sáng & chỉ số km/tốc độ live
+            - **Mượt như Strava 60–120fps `v39`** + **Tự vẽ cung bám phố A\* & dẫn đường giọng nói `v38`** + **Phòng Kiểm Chứng Trực Quan `v37`**
             - **GNSS 1Hz thật + HMM Top-4 A\* + bộ đệm đĩa `gps_fix_buffer.jsonl` (14.400 điểm ~4 giờ)**
-          files: MoeRun-v39-android.apk
+          files: MoeRun-v40-android.apk
           make_latest: true

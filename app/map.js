@@ -171,6 +171,7 @@ export class OfflineVectorMap {
     this.guideRoute = null; // { label, waypoints: [[lat,lng], ...] }
     this.proofOverlay = null; // { straightPts: [[lat,lng],[lat,lng]], roadPts: [[lat,lng],...] }
     this.plannedRoute = null; // { waypoints, pathPts, turns }
+    this._replay = null; // { pts, cum, totalM, startMs, durMs, onTick, onDone }
     this.disableDoubleTapZoom = false;
     this._tapCand = null;
     this._velX = 0;
@@ -472,6 +473,39 @@ export class OfflineVectorMap {
     this.lifetimeRoutes = null;
     this.proofOverlay = null;
     this.plannedRoute = null;
+    this._replay = null;
+    this.requestRender();
+  }
+
+  startReplay(points, { durMs = 8000, onTick = () => {}, onDone = () => {} } = {}) {
+    if (!Array.isArray(points) || points.length < 2) return false;
+    const pts = points.map((p) => (
+      Array.isArray(p)
+        ? { lat: p[0], lng: p[1], tSec: Number(p[2]) || 0, speed: Number(p[3]) || 0 }
+        : { lat: p.lat, lng: p.lng, tSec: Number(p.tSec) || 0, speed: Number(p.speed) || 0 }
+    ));
+    const cum = [0];
+    const rad = Math.PI / 180;
+    for (let i = 1; i < pts.length; i++) {
+      const dLat = (pts[i].lat - pts[i - 1].lat) * rad;
+      const dLng = (pts[i].lng - pts[i - 1].lng) * rad;
+      const r1 = pts[i - 1].lat * rad;
+      const r2 = pts[i].lat * rad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(r1) * Math.cos(r2) * Math.sin(dLng / 2) ** 2;
+      cum.push(cum[i - 1] + 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(a))));
+    }
+    const totalM = cum[cum.length - 1];
+    if (totalM < 5) return false;
+    this.setReviewRoute(points);
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this._replay = { pts, cum, totalM, startMs: nowMs, durMs: Math.max(2000, durMs), onTick, onDone };
+    this.requestRender();
+    return true;
+  }
+
+  stopReplay() {
+    if (!this._replay) return;
+    this._replay = null;
     this.requestRender();
   }
 
@@ -1088,6 +1122,65 @@ export class OfflineVectorMap {
 
     if (this.activeRoute && this.activeRoute.length >= 1) {
       this.drawRouteLatLng(ctx, this.activeRoute, th.route, th.routeHalo, th, sx, sy, true, false, this.heatmapMode);
+    }
+
+    // 60fps Strava-style Flyby Replay overlay (v40)
+    if (this._replay) {
+      const rp = this._replay;
+      const frac = Math.min(1, Math.max(0, (nowMs - rp.startMs) / rp.durMs));
+      const targetD = frac * rp.totalM;
+      let segIdx = 0;
+      while (segIdx < rp.cum.length - 2 && rp.cum[segIdx + 1] < targetD) segIdx++;
+      const segLen = Math.max(0.01, rp.cum[segIdx + 1] - rp.cum[segIdx]);
+      const localT = Math.min(1, Math.max(0, (targetD - rp.cum[segIdx]) / segLen));
+      const a = rp.pts[segIdx];
+      const b = rp.pts[segIdx + 1];
+      const rLat = a.lat + (b.lat - a.lat) * localT;
+      const rLng = a.lng + (b.lng - a.lng) * localT;
+      const rTime = a.tSec + (b.tSec - a.tSec) * localT;
+      const rSpdKmh = (a.speed + (b.speed - a.speed) * localT) * 3.6;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx(lonToWorldX(rp.pts[0].lng)), sy(latToWorldY(rp.pts[0].lat)));
+      for (let i = 1; i <= segIdx; i++) {
+        ctx.lineTo(sx(lonToWorldX(rp.pts[i].lng)), sy(latToWorldY(rp.pts[i].lat)));
+      }
+      ctx.lineTo(sx(lonToWorldX(rLng)), sy(latToWorldY(rLat)));
+      ctx.strokeStyle = 'rgba(198, 255, 0, 0.34)';
+      ctx.lineWidth = 11;
+      ctx.stroke();
+      ctx.strokeStyle = '#c6ff00';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      const rx = sx(lonToWorldX(rLng));
+      const ry = sy(latToWorldY(rLat));
+      ctx.beginPath();
+      ctx.arc(rx, ry, 14, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(198, 255, 0, 0.30)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#ff2a3c';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      try {
+        rp.onTick({ frac, distM: targetD, tSec: rTime, speedKmh: rSpdKmh });
+      } catch { /* ignore */ }
+      if (frac >= 1) {
+        const doneCb = rp.onDone;
+        this._replay = null;
+        try { doneCb(); } catch { /* ignore */ }
+      } else {
+        needsNextFrame = true;
+      }
     }
 
     // Proof-First Visual A* Overlay: dashed red chord vs solid Neon Volt street curve + turn dots
