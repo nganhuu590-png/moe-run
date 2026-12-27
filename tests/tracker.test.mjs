@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import {
   haversineMeters,
   filterGpsSample,
@@ -112,7 +113,8 @@ import {
 } from '../app/auth-sync.js';
 import { normalizeVi, CITIES, detectCityForLatLng } from '../app/map.js';
 
-const APP_DIR = path.resolve('D:/appchaybo/duanaaa/app');
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP_DIR = path.join(ROOT_DIR, 'app');
 
 test('haversineMeters calculates Nha Trang demo routes accurately', () => {
   const tp = DEMO_ROUTE_TRAN_PHU;
@@ -1013,7 +1015,7 @@ test('v19 Gym programs, BMI-aware recommendation, Onboarding & Gym storage', () 
   assert.equal(gp.programId, 'hybrid');
   assert.equal(gp.completed.hybrid.h1, true);
   assert.equal(gp.sessionsCount, 3);
-  assert.ok(fs.existsSync(path.resolve('D:/appchaybo/duanaaa/firebase.json')));
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'firebase.json')));
   delete globalThis.localStorage;
 });
 
@@ -1293,7 +1295,7 @@ test('v26 Google Auth fixes (SW bypass, COOP, In-App WebView detection, same-ori
   // 2. SW bypasses /__/ Firebase Auth endpoints & firebase.json has COOP header
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
   assert.ok(swText.includes("startsWith('/__/')"), 'SW must bypass /__/ Firebase Auth handler');
-  const fbJson = fs.readFileSync(path.resolve('D:/appchaybo/duanaaa/firebase.json'), 'utf8');
+  const fbJson = fs.readFileSync(path.join(ROOT_DIR, 'firebase.json'), 'utf8');
   assert.ok(fbJson.includes('same-origin-allow-popups'), 'firebase.json must set COOP same-origin-allow-popups');
 
   // 3. Slimmed-down HTML removes clutter & has zero broken JS DOM refs
@@ -1348,7 +1350,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
   }
 
   // 2. Native Android Kotlin/Gradle/Manifest files exist & contain critical offline GPS markers
-  const root = path.resolve('D:/appchaybo/duanaaa');
+  const root = ROOT_DIR;
   for (const rel of [
     'android/settings.gradle.kts',
     'android/build.gradle.kts',
