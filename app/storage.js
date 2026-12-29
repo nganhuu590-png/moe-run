@@ -22,6 +22,7 @@ export const GOAL_KEY = 'moe_run_goal_v1';
 export const INTERVAL_KEY = 'moe_run_interval_v1';
 export const METRONOME_KEY = 'moe_run_metronome_v1';
 export const KEEPALIVE_KEY = 'moe_run_keepalive_v1';
+export const MUSIC_SAFE_KEY = 'moe_run_music_safe_v1';
 export const COUNTDOWN_KEY = 'moe_run_countdown_v1';
 export const CITY_KEY = 'moe_run_city_v1';
 export const ONBOARDED_KEY = 'moe_run_onboarded_v1';
@@ -308,6 +309,27 @@ export function saveKeepAlive(enabled) {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(KEEPALIVE_KEY, val ? '1' : '0');
+    } catch {
+      // Ignore
+    }
+  }
+  return val;
+}
+
+export function loadMusicSafe() {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    return localStorage.getItem(MUSIC_SAFE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function saveMusicSafe(enabled) {
+  const val = Boolean(enabled);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(MUSIC_SAFE_KEY, val ? '1' : '0');
     } catch {
       // Ignore
     }

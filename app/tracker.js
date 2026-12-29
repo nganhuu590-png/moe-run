@@ -11,7 +11,7 @@ import {
   evaluateIntervalProgress,
 } from './science.js';
 import { estimateStrideMeters, evaluateSlopeGrade } from './features.js';
-import { computeBearingDeg, angularDiffDeg, evaluateTrackPrecision } from './router.js';
+import { computeBearingDeg, angularDiffDeg, evaluateTrackPrecision, snapTrackGapsToRoads } from './router.js';
 
 const EARTH_RADIUS_M = 6371008.8;
 const DEG_TO_RAD = Math.PI / 180;
@@ -200,6 +200,9 @@ export class CadenceMetronome {
       this.timerId = null;
     }
     this.running = false;
+    if (this.ctx && typeof this.ctx.suspend === 'function' && this.ctx.state === 'running') {
+      try { this.ctx.suspend().catch(() => {}); } catch { /* ignore */ }
+    }
   }
 
   destroy() {
@@ -237,16 +240,22 @@ export function buildSilentWavBuffer(sampleRate = 8000, seconds = 1) {
 }
 
 export class BackgroundKeepAlive {
-  constructor({ enabled = true } = {}) {
+  constructor({ enabled = true, musicSafe = true } = {}) {
     this.enabled = Boolean(enabled);
+    this.musicSafe = musicSafe !== false;
     this.running = false;
     this.audio = null;
     this.blobUrl = null;
     this.lastMetaMs = 0;
   }
 
+  setMusicSafe(flag) {
+    this.musicSafe = Boolean(flag);
+    if (this.musicSafe && this.running) this.stop();
+  }
+
   updateStats(distKm, durationStr, paceStr) {
-    if (!this.running) return false;
+    if (!this.running || this.musicSafe || hasNativeAndroidGps()) return false;
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
       return false;
     }
@@ -271,7 +280,8 @@ export class BackgroundKeepAlive {
   }
 
   start() {
-    if (!this.enabled || this.running) return false;
+    // Music-Safe mode (default) & Android APK native foreground service never steal Audio Focus / AVAudioSession
+    if (!this.enabled || this.running || this.musicSafe || hasNativeAndroidGps()) return false;
     if (typeof window === 'undefined' || typeof Audio === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
       return false;
     }
@@ -509,12 +519,17 @@ export class RunTracker {
     this.lastSlopeWarnMs = 0;
     this.lastLiveNotifyMs = 0;
     this.roadMatcher = typeof options.roadMatcher === 'function' ? options.roadMatcher : null;
+    this.roadSnapper = typeof options.roadSnapper === 'function' ? options.roadSnapper : null;
     this.bindNativeGpsHooks();
     this.resetData();
   }
 
   setRoadMatcher(fn) {
     this.roadMatcher = typeof fn === 'function' ? fn : null;
+  }
+
+  setRoadSnapper(fn) {
+    this.roadSnapper = typeof fn === 'function' ? fn : null;
   }
 
   setTreadmillMode(enabled) {
@@ -720,6 +735,8 @@ export class RunTracker {
     this.accSum = 0;
     this.accCount = 0;
     this.lastBearingDeg = null;
+    this.lastRoadEdgeIdx = null;
+    this.pendingJump = null;
     this.nativeSatCount = null;
     this.gpsAudit = {
       rawFixes: 0,
@@ -785,7 +802,7 @@ export class RunTracker {
     this.watchId = navigator.geolocation.watchPosition(
       (pos) => this.handleRawPosition(pos),
       (err) => this.handleGpsError(err),
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 20000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
     );
   }
 
@@ -854,6 +871,8 @@ export class RunTracker {
   handleRawPosition(pos) {
     const coords = pos?.coords;
     if (!coords) return;
+    if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+    if (Math.abs(coords.latitude) < 1e-5 && Math.abs(coords.longitude) < 1e-5) return;
     const sample = {
       lat: coords.latitude,
       lng: coords.longitude,
@@ -862,18 +881,25 @@ export class RunTracker {
       ele: Number.isFinite(coords.altitude) ? coords.altitude : null,
       ts: Number.isFinite(pos.timestamp) ? pos.timestamp : this.wallClockFn(),
     };
+    // Reject out-of-order / stale cached fixes while actively recording
+    if (this.state === 'running' && !this.demoMode && this.lastAccepted && sample.ts <= this.lastAccepted.ts) {
+      return;
+    }
     this.lastRawGpsMono = this.nowFn();
     this.gpsAccuracy = Number.isFinite(sample.accuracy) ? sample.accuracy : null;
     this.weakSignal = Number.isFinite(sample.accuracy) && sample.accuracy > this.gpsOpts.maxAccuracyM;
     this.gpsError = null;
-    this.lastPosition = sample;
 
     if (this.state === 'running') {
+      // Seed dot only when we have no valid position yet and fix is reasonably bounded
+      if (!this.lastPosition && (sample.accuracy ?? 999) <= 65) {
+        this.lastPosition = sample;
+      }
       const res = this.ingestSample(sample);
       if (!res.accepted && res.reason === 'low_accuracy') {
         this.onStatus({
           type: 'gps_locking',
-          message: `GPS yếu trong hẻm (±${Math.round(sample.accuracy || 0)}m) — vẫn giữ buổi chạy, chờ ra thoáng...`,
+          message: `GPS yếu trong hẻm (±${Math.round(sample.accuracy || 0)}m) — giữ nguyên vị trí tốt gần nhất, chờ ra thoáng...`,
         });
       }
     } else if (this.state === 'paused' && this.autoPaused && this.autoPause && !this.demoMode) {
@@ -890,6 +916,15 @@ export class RunTracker {
         this.emit();
       }
     } else {
+      // While idle/paused, do not let a coarse >100m tower glitch teleport away from a recent accurate lock
+      const hasRecentAccurate =
+        !this.demoMode &&
+        this.lastPosition &&
+        (this.lastPosition.accuracy ?? 999) <= 35 &&
+        (sample.ts - (this.lastPosition.ts || 0)) <= 30_000;
+      if (!(hasRecentAccurate && (sample.accuracy ?? 0) > 100)) {
+        this.lastPosition = sample;
+      }
       this.emit();
     }
   }
@@ -899,12 +934,12 @@ export class RunTracker {
     this.updateElapsed();
     const isWakeGap = !this.demoMode && this.lastAccepted && (sample.ts - this.lastAccepted.ts) >= 10_000;
     const optsForFix = isWakeGap
-      ? { ...this.gpsOpts, maxAccuracyM: Math.max(this.gpsOpts.maxAccuracyM, 75) }
+      ? { ...this.gpsOpts, maxAccuracyM: Math.max(this.gpsOpts.maxAccuracyM, 55) }
       : this.gpsOpts;
     const res = filterGpsSample(this.lastAccepted, sample, optsForFix);
     this.gpsAudit.rawFixes += 1;
-    if (!res.accepted) {
-      const rKey = res.reason || 'invalid';
+    const rejectFix = (reason) => {
+      const rKey = reason || 'invalid';
       this.gpsAudit.rejected[rKey] = (this.gpsAudit.rejected[rKey] || 0) + 1;
       this._pushAuditFix({
         ts: sample.ts,
@@ -916,8 +951,40 @@ export class RunTracker {
         status: `reject:${rKey}`,
       });
       this.emit();
-      return res;
+      return { accepted: false, reason: rKey };
+    };
+    if (!res.accepted) return rejectFix(res.reason);
+
+    // Extra anti-teleport guards for real outdoor GPS (never affect demo mode)
+    if (!this.demoMode && this.lastAccepted) {
+      const accVal = Number.isFinite(sample.accuracy) ? sample.accuracy : 0;
+      const dtSecCheck = Math.max(0.4, (sample.ts - this.lastAccepted.ts) / 1000);
+      if (isWakeGap && accVal > 45 && (res.distM || 0) > 120) {
+        return rejectFix('low_accuracy');
+      }
+      if (!isWakeGap) {
+        if (accVal > 38 && (res.distM || 0) > 20) {
+          return rejectFix('low_accuracy');
+        }
+        if ((res.distM || 0) > 40 && (res.speedMps || 0) > 9.5) {
+          return rejectFix('spike');
+        }
+        // 2-fix teleport confirmation: single >55m jump in <10s must be confirmed by a second nearby fix
+        if ((res.distM || 0) > 55 && dtSecCheck < 10) {
+          const pj = this.pendingJump;
+          const confirmed =
+            pj &&
+            (sample.ts - pj.ts) >= 400 &&
+            (sample.ts - pj.ts) <= 6000 &&
+            haversineMeters(pj.lat, pj.lng, sample.lat, sample.lng) <= 35;
+          if (!confirmed) {
+            this.pendingJump = { lat: sample.lat, lng: sample.lng, ts: sample.ts };
+            return rejectFix('spike');
+          }
+        }
+      }
     }
+    this.pendingJump = null;
 
     let lat = sample.lat;
     let lng = sample.lng;
@@ -989,10 +1056,14 @@ export class RunTracker {
     if (!this.demoMode && !this.treadmillMode && this.roadMatcher && this.lastAccepted) {
       const prevPt = this.lastAccepted;
       const dtSecGap = Math.max(0.4, (sample.ts - prevPt.ts) / 1000);
-      if (isWakeGap || distM >= 25 || dtSecGap >= 7) {
+      if (isWakeGap || distM >= 18 || dtSecGap >= 5) {
         let matched = null;
         try {
-          matched = this.roadMatcher(prevPt, { lat, lng }, { prevBearingDeg: this.lastBearingDeg });
+          matched = this.roadMatcher(prevPt, { lat, lng }, {
+            prevBearingDeg: this.lastBearingDeg,
+            maxSnapDistM: isWakeGap ? 160 : 120,
+            maxExpansions: 20000,
+          });
         } catch {
           matched = null;
         }
@@ -1030,6 +1101,12 @@ export class RunTracker {
                 });
               }
             }
+            // Snap endpoint directly onto matched road geometry (eliminates raw off-road endpoint)
+            const endPt = matched.points[matched.points.length - 1];
+            if (Array.isArray(endPt) && Number.isFinite(endPt[0]) && Number.isFinite(endPt[1])) {
+              lat = endPt[0];
+              lng = endPt[1];
+            }
             const rawChordForAudit = distM;
             distM = matched.distanceM;
             spdMps = roadSpdMps;
@@ -1041,6 +1118,33 @@ export class RunTracker {
               type: 'road_matched',
               message: `🛣️ Đã khớp đường thực (${Math.round(matched.distanceM)}m theo khúc cua)`,
             });
+          }
+        }
+      }
+    }
+
+    // Continuous O(1) live point-to-road snapping (glues normal 1Hz fixes onto street centerline)
+    if (!snappedNow && !this.demoMode && !this.treadmillMode && this.roadSnapper) {
+      let sn = null;
+      try {
+        sn = this.roadSnapper(lat, lng, {
+          maxSnapDistM: 30,
+          prevBearingDeg: this.lastBearingDeg,
+          prevEdgeIdx: this.lastRoadEdgeIdx,
+        });
+      } catch {
+        sn = null;
+      }
+      if (sn && sn.snapped && Number.isFinite(sn.lat) && Number.isFinite(sn.lng)) {
+        lat = sn.lat;
+        lng = sn.lng;
+        if (Number.isInteger(sn.edgeIdx)) this.lastRoadEdgeIdx = sn.edgeIdx;
+        if (this.lastAccepted && distM > 0) {
+          const snappedDist = haversineMeters(this.lastAccepted.lat, this.lastAccepted.lng, lat, lng);
+          const dtSecSnap = Math.max(0.4, (sample.ts - this.lastAccepted.ts) / 1000);
+          if (snappedDist <= this.gpsOpts.maxSpeedMps * dtSecSnap * 1.15) {
+            distM = snappedDist;
+            spdMps = distM / dtSecSnap;
           }
         }
       }
@@ -1396,6 +1500,56 @@ export class RunTracker {
     }
     this.emit();
     return true;
+  }
+
+  // Retroactively snap straight-line screen-off / alley gaps in active track to real road curves
+  repairUnmatchedGaps(router) {
+    if (this.demoMode || this.treadmillMode || !router || !router.ready || this.points.length < 2) {
+      return { changed: false, gapsMatched: 0, newDistanceM: this.distanceM };
+    }
+    const baseWall = this.startedAtWall || this.points[0].ts || this.wallClockFn();
+    const compact = this.points.map((p) => {
+      const row = [p.lat, p.lng, Math.max(0, Math.round(((p.ts || baseWall) - baseWall) / 1000)), p.speed || 0];
+      if (Number.isFinite(p.ele)) row.push(p.ele);
+      return row;
+    });
+    const res = snapTrackGapsToRoads(compact, router, {
+      minGapM: 22,
+      minGapSec: 4,
+      maxSnapDistM: 160,
+      maxExpansions: 20000,
+    });
+    if (!res.changed || !Array.isArray(res.points) || res.points.length < 2) {
+      return { changed: false, gapsMatched: 0, newDistanceM: this.distanceM };
+    }
+    const rebuilt = [];
+    let cum = 0;
+    for (let i = 0; i < res.points.length; i++) {
+      const rp = res.points[i];
+      if (i > 0) {
+        cum += haversineMeters(res.points[i - 1][0], res.points[i - 1][1], rp[0], rp[1]);
+      }
+      rebuilt.push({
+        lat: rp[0],
+        lng: rp[1],
+        ts: baseWall + (Number(rp[2]) || 0) * 1000,
+        acc: 10,
+        speed: Number(rp[3]) || 0,
+        ele: Number.isFinite(rp[4]) ? rp[4] : null,
+        cumDist: cum,
+      });
+    }
+    this.points = rebuilt;
+    this.distanceM = Math.max(this.distanceM, cum);
+    this.roadSnappedGaps += res.gapsMatched;
+    if (this.gpsAudit) {
+      this.gpsAudit.roadSnappedGaps += res.gapsMatched;
+      this.gpsAudit.roadSnappedBonusM += Math.max(0, res.newDistanceM - res.oldDistanceM);
+    }
+    this.lastAccepted = rebuilt[rebuilt.length - 1];
+    this.lastPosition = this.lastAccepted;
+    this.emit();
+    return { changed: true, gapsMatched: res.gapsMatched, newDistanceM: this.distanceM };
   }
 
   stop() {

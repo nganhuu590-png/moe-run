@@ -306,33 +306,33 @@ class GpsForegroundService : Service(), LocationListener {
         val acc = if (location.hasAccuracy()) location.accuracy.toDouble() else 999.0
         val prev = lastValidLoc
         val gapSec = if (prev != null) ((location.time - prev.time) / 1000.0).coerceAtLeast(0.4) else 0.0
-        val maxAccAllowed = if (gapSec >= 10.0) 65.0 else 30.0
-        if (acc <= maxAccAllowed) {
-            if (prev != null) {
-                val distM = prev.distanceTo(location).toDouble()
-                val spd = distM / gapSec
-                val repSpd = if (location.hasSpeed()) location.speed.toDouble() else spd
-                if (distM >= 2.0 && spd <= 12.0 && (repSpd >= 0.5 || distM >= 4.0)) {
-                    nativeDistanceM += distM
-                    lastValidLoc = location
-                }
-            } else {
+        val maxAccAllowed = if (gapSec >= 15.0) 60.0 else 45.0
+        // Reject coarse cell-tower / multipath glitches BEFORE buffering or pushing to WebView
+        if (acc > maxAccAllowed) return
+        if (prev != null) {
+            val distCheckM = prev.distanceTo(location).toDouble()
+            if (distCheckM / gapSec > 11.0 && distCheckM > 35.0) return
+            val repSpd = if (location.hasSpeed()) location.speed.toDouble() else (distCheckM / gapSec)
+            if (distCheckM >= 2.0 && (repSpd >= 0.5 || distCheckM >= 4.0)) {
+                nativeDistanceM += distCheckM
                 lastValidLoc = location
             }
-            val elapsedSec = if (startWallMs > 0L) ((System.currentTimeMillis() - startWallMs) / 1000L).coerceAtLeast(0L) else 0L
-            val h = elapsedSec / 3600L
-            val m = (elapsedSec % 3600L) / 60L
-            val s = elapsedSec % 60L
-            val durStr = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
-            val distKm = String.format(Locale.US, "%.2f", nativeDistanceM / 1000.0)
-            val paceStr = if (nativeDistanceM >= 20.0 && elapsedSec > 0L) {
-                val pSec = (elapsedSec / (nativeDistanceM / 1000.0)).toLong()
-                String.format(Locale.US, "%d:%02d", pSec / 60L, pSec % 60L)
-            } else {
-                "--:--"
-            }
-            updateNotificationStats(distKm, durStr, paceStr)
+        } else {
+            lastValidLoc = location
         }
+        val elapsedSec = if (startWallMs > 0L) ((System.currentTimeMillis() - startWallMs) / 1000L).coerceAtLeast(0L) else 0L
+        val h = elapsedSec / 3600L
+        val m = (elapsedSec % 3600L) / 60L
+        val s = elapsedSec % 60L
+        val durStr = String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+        val distKm = String.format(Locale.US, "%.2f", nativeDistanceM / 1000.0)
+        val paceStr = if (nativeDistanceM >= 20.0 && elapsedSec > 0L) {
+            val pSec = (elapsedSec / (nativeDistanceM / 1000.0)).toLong()
+            String.format(Locale.US, "%d:%02d", pSec / 60L, pSec % 60L)
+        } else {
+            "--:--"
+        }
+        updateNotificationStats(distKm, durStr, paceStr)
         val json = formatFixJson(location)
         fixBuffer.offer(json)
         while (fixBuffer.size > MAX_BUFFERED_FIXES) {

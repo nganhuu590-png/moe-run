@@ -104,6 +104,8 @@ import {
   saveMetronomeBpm,
   loadKeepAlive,
   saveKeepAlive,
+  loadMusicSafe,
+  saveMusicSafe,
   loadCountdownEnabled,
   saveCountdownEnabled,
   loadCityId,
@@ -207,6 +209,7 @@ const el = {
   btnTreadmill: $('btn-treadmill'),
   btnTreadmillStep: $('btn-treadmill-step'),
   btnBleHr: $('btn-ble-hr'),
+  btnMusicSafe: $('btn-music-safe'),
   btnRoutePlan: $('btn-route-plan'),
   btnOpenProof: $('btn-open-proof'),
   btnSos: $('btn-sos'),
@@ -290,6 +293,7 @@ const el = {
   recSpeedNote: $('rec-speed-note'),
   inpAutoPause: $('inp-autopause'),
   inpKeepAlive: $('inp-keepalive'),
+  inpMusicSafe: $('inp-music-safe'),
   inpCountdown: $('inp-countdown'),
   tdeeMacroBox: $('tdee-macro-box'),
   countdownOverlay: $('countdown-overlay'),
@@ -524,10 +528,11 @@ const el = {
 let voiceEnabled = localStorage.getItem(VOICE_KEY) !== '0';
 let autoPauseEnabled = localStorage.getItem(AUTOPAUSE_KEY) === '1';
 let keepAliveEnabled = loadKeepAlive();
+let musicSafeEnabled = loadMusicSafe();
 let countdownEnabled = loadCountdownEnabled();
 let countdownTimer = null;
 let previewTierNum = null;
-const keepAlive = new BackgroundKeepAlive({ enabled: keepAliveEnabled });
+const keepAlive = new BackgroundKeepAlive({ enabled: keepAliveEnabled, musicSafe: musicSafeEnabled || hasNativeAndroidGps() });
 let lastCheckpointMs = 0;
 let currentTheme = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
 let profile = loadProfile();
@@ -1257,6 +1262,50 @@ function applyVoiceUi() {
   el.btnVoice.setAttribute('aria-pressed', String(voiceEnabled));
 }
 
+function applyMusicSafeUi() {
+  if (el.btnMusicSafe) {
+    el.btnMusicSafe.textContent = musicSafeEnabled ? '🎵 Giữ nhạc to' : '🔔 Có bíp/giọng';
+    el.btnMusicSafe.classList.toggle('active', musicSafeEnabled);
+    el.btnMusicSafe.setAttribute('aria-pressed', String(musicSafeEnabled));
+  }
+  if (el.inpMusicSafe) {
+    el.inpMusicSafe.checked = musicSafeEnabled;
+  }
+  keepAlive.setMusicSafe(musicSafeEnabled || hasNativeAndroidGps());
+  if (musicSafeEnabled) {
+    keepAlive.stop();
+    try { window.speechSynthesis?.cancel?.(); } catch { /* ignore */ }
+  }
+}
+
+function playSafeCueTone(freq = 880, dur = 0.16, vol = 0.08) {
+  if (musicSafeEnabled || !voiceEnabled) return false;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.value = vol;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    let closed = false;
+    const closeCtx = () => {
+      if (closed) return;
+      closed = true;
+      try { ctx.close?.().catch?.(() => {}); } catch { /* ignore */ }
+    };
+    osc.onended = closeCtx;
+    osc.start();
+    osc.stop(ctx.currentTime + dur);
+    setTimeout(closeCtx, Math.round((dur + 0.12) * 1000));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function applyMetronomeUi() {
   if (!el.btnMetronome) return;
   el.btnMetronome.textContent = metronomeBpm > 0 ? String(metronomeBpm) : '🥁';
@@ -1269,6 +1318,7 @@ let lastSpokenText = '';
 let lastSpokenAtMs = 0;
 
 function speakVi(text, { cancel = true } = {}) {
+  if (musicSafeEnabled) return false;
   if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
   const msg = String(text).trim();
   if (!msg) return false;
@@ -1294,22 +1344,7 @@ function announceSplit(split) {
     try { navigator.vibrate([60, 50, 80]); } catch { /* ignore */ }
   }
   if (!voiceEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.18);
-    }
-  } catch {
-    // Ignore audio context restriction
-  }
+  playSafeCueTone(880, 0.18, 0.08);
   speakVi(`Đã hoàn thành ki lô mét số ${split.km}, tốc độ ${split.speedKmh} ki lô mét mỗi giờ`);
 }
 
@@ -1323,20 +1358,7 @@ function announceGoalMilestone(ev) {
     ? `🎯 HOÀN THÀNH MỤC TIÊU ${ev.goal.label}!`
     : `🔥 Đã đạt 50% mục tiêu ${ev.goal.label}`;
   if (!voiceEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = isDone ? 1046 : 784;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (isDone ? 0.28 : 0.16));
-    }
-  } catch { /* ignore */ }
+  playSafeCueTone(isDone ? 1046 : 784, isDone ? 0.28 : 0.16, 0.08);
   const msg = isDone
     ? `Chúc mừng, bạn đã hoàn thành mục tiêu ${ev.goal.label}`
     : `Bạn đã hoàn thành một nửa mục tiêu ${ev.goal.label}`;
@@ -1358,20 +1380,7 @@ function announceIntervalPhase(ev) {
       : `Vòng ${ev.round}: hồi phục nhẹ`;
   el.statusNote.textContent = `⏱ ${msgText}`;
   if (!voiceEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = isDone ? 1046 : isWork ? 920 : 587;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (isDone ? 0.28 : 0.16));
-    }
-  } catch { /* ignore */ }
+  playSafeCueTone(isDone ? 1046 : isWork ? 920 : 587, isDone ? 0.28 : 0.16, 0.08);
   speakVi(msgText);
 }
 
@@ -1712,7 +1721,7 @@ function renderTelemetry(snap) {
   map.setActiveRoute(snap.points);
   if (snap.lastPosition) {
     map.setGps(snap.lastPosition);
-    if (!snap.demoMode && !autoDetectedCityOnce && snap.state === 'idle') {
+    if (!snap.demoMode && !autoDetectedCityOnce && (snap.state === 'idle' || snap.state === 'running')) {
       const detected = detectCityForLatLng(snap.lastPosition.lat, snap.lastPosition.lng);
       if (detected && detected !== currentCityId) {
         autoDetectedCityOnce = true;
@@ -2500,22 +2509,7 @@ function startGymRestTimer(seconds) {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
         try { navigator.vibrate([120, 50, 120]); } catch { /* ignore */ }
       }
-      if (voiceEnabled) {
-        try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) {
-            const ctx = new AudioCtx();
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.frequency.value = 980;
-            gain.gain.value = 0.09;
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start();
-            osc.stop(ctx.currentTime + 0.25);
-          }
-        } catch { /* ignore */ }
-      }
+      playSafeCueTone(980, 0.25, 0.09);
       return;
     }
     const remSec = Math.ceil(remMs / 1000);
@@ -3957,21 +3951,7 @@ function playCountdownBeep(freq = 720, dur = 0.12) {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try { navigator.vibrate(dur > 0.2 ? [80, 40, 120] : 45); } catch { /* ignore */ }
   }
-  if (!voiceEnabled) return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) {
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = freq;
-      gain.gain.value = 0.08;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + dur);
-    }
-  } catch { /* ignore */ }
+  playSafeCueTone(freq, dur, 0.08);
 }
 
 function startRunImmediate() {
@@ -4060,6 +4040,9 @@ el.dlgStop.addEventListener('close', () => {
   const val = el.dlgStop.returnValue;
   if (val === 'save') {
     keepAlive.stop();
+    if (activeRouter?.ready && !tracker.demoMode && !tracker.treadmillMode) {
+      tracker.repairUnmatchedGaps(activeRouter);
+    }
     const record = tracker.stop();
     clearActiveRun();
     if (record && (record.durationMs >= 1000 || record.distanceM > 0)) {
@@ -4169,9 +4152,21 @@ if (el.inpKeepAlive) {
   el.inpKeepAlive.addEventListener('change', () => {
     keepAliveEnabled = saveKeepAlive(el.inpKeepAlive.checked);
     keepAlive.setEnabled(keepAliveEnabled);
-    if (keepAliveEnabled && tracker.state === 'running') keepAlive.start();
+    if (keepAliveEnabled && !musicSafeEnabled && tracker.state === 'running') keepAlive.start();
   });
 }
+
+const toggleMusicSafe = (nextVal) => {
+  musicSafeEnabled = saveMusicSafe(nextVal);
+  applyMusicSafeUi();
+  if (el.statusNote) {
+    el.statusNote.textContent = musicSafeEnabled
+      ? '🎵 Đã bật Giữ nhạc to — Spotify/YouTube/Apple Music phát chuẩn 100%'
+      : '🔔 Đã bật âm báo/giọng nói km (có thể làm nhỏ nhạc tạm thời)';
+  }
+};
+el.btnMusicSafe?.addEventListener('click', () => toggleMusicSafe(!musicSafeEnabled));
+el.inpMusicSafe?.addEventListener('change', () => toggleMusicSafe(Boolean(el.inpMusicSafe.checked)));
 
 if (el.inpCountdown) {
   el.inpCountdown.addEventListener('change', () => {
@@ -4227,7 +4222,14 @@ document.addEventListener('visibilitychange', () => {
     flushActiveRun();
     stopGymPlayback();
   } else if (document.visibilityState === 'visible') {
-    if (tracker.state === 'running') tracker.onWakeFromBackground();
+    if (tracker.state === 'running') {
+      tracker.onWakeFromBackground();
+      setTimeout(() => {
+        if (tracker.state === 'running' && activeRouter?.ready) {
+          tracker.repairUnmatchedGaps(activeRouter);
+        }
+      }, 1800);
+    }
     if (currentTab === 'gym') {
       startGymPhotoLoop();
     }
@@ -4763,24 +4765,32 @@ async function loadOfflineCity(cityId = 'nhatrang', { userInitiated = false } = 
     const data = await fetchOfflineCityData(meta);
     map.loadData(data, meta);
     renderSegmentsCard();
+    const bindActiveRouter = (router) => {
+      activeRouter = router;
+      tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
+      tracker.setRoadSnapper((lat, lng, opts) => (activeRouter ? activeRouter.snapPoint(lat, lng, opts) : null));
+      el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${router.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
+      if (tracker.state === 'running' && !tracker.demoMode && !tracker.treadmillMode) {
+        tracker.repairUnmatchedGaps(router);
+      }
+    };
     const cachedRouter = cityRouterCache.get(meta.id);
     if (cachedRouter && cachedRouter.ready) {
-      activeRouter = cachedRouter;
-      tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
-      el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${cachedRouter.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
+      bindActiveRouter(cachedRouter);
+    } else if (tracker.state === 'running' || Boolean(loadActiveRun())) {
+      const router = new OfflineRoadRouter().loadFromMapData(data);
+      cityRouterCache.set(meta.id, router);
+      if (currentCityId === meta.id) bindActiveRouter(router);
     } else {
       activeRouter = null;
+      tracker.setRoadSnapper(null);
       el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · Offline`;
       const cityIdAtStart = meta.id;
       scheduleIdle(() => {
         if (cityRouterCache.has(cityIdAtStart)) return;
         const router = new OfflineRoadRouter().loadFromMapData(data);
         cityRouterCache.set(cityIdAtStart, router);
-        if (currentCityId === cityIdAtStart) {
-          activeRouter = router;
-          tracker.setRoadMatcher((p1, p2, opts) => (activeRouter ? activeRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts) : null));
-          el.mapCaption.textContent = `${data.roads.length.toLocaleString('vi-VN')} đường · A* ${router.nodeCount.toLocaleString('vi-VN')} nút · Offline`;
-        }
+        if (currentCityId === cityIdAtStart) bindActiveRouter(router);
       });
     }
     if (userInitiated) {
@@ -4833,6 +4843,7 @@ async function registerSw() {
 }
 
 applyVoiceUi();
+applyMusicSafeUi();
 applyMetronomeUi();
 applyGoalSetupUi();
 populateStaticPlanControls();

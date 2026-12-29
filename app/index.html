@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=42">
+  <link rel="stylesheet" href="./styles.css?v=43">
 </head>
 <body>
   <!-- Fullscreen High-Security Google Approval Gate (#v29) -->
@@ -53,7 +53,7 @@
           <h1 class="brand-title">MOE <span>RUN</span></h1>
           <div class="status-row">
             <span id="offline-badge" class="badge badge-muted">Loading...</span>
-            <span id="version-badge" class="badge badge-volt">v42</span>
+            <span id="version-badge" class="badge badge-volt">v43</span>
             <span id="gps-badge" class="badge badge-muted" role="button" tabindex="0" title="Bấm để bật hoặc xin quyền định vị GPS">GPS: chờ</span>
           </div>
         </div>
@@ -127,6 +127,7 @@
           </select>
           <button id="btn-treadmill" class="chip-btn" type="button" aria-pressed="false" title="Đo bước chân trong nhà không cần GPS">Máy chạy</button>
           <button id="btn-ble-hr" class="chip-btn" type="button" aria-pressed="false" title="Kết nối vòng/dây đeo nhịp tim Bluetooth LE (HR)">❤️ HR</button>
+          <button id="btn-music-safe" class="chip-btn active" type="button" aria-pressed="true" title="Không làm nhỏ nhạc Spotify / YouTube / Apple Music trên Android &amp; iPhone">🎵 Giữ nhạc to</button>
         </div>
         <div id="ble-hr-status" class="mini-help-note hr-live-note" hidden></div>
 
@@ -405,6 +406,10 @@
         <label class="toggle-row">
           <input id="inp-keepalive" type="checkbox" checked>
           <span>Giữ chạy nền khi tắt màn hình (Khóa đen OLED + MediaSession Chrome/Safari)</span>
+        </label>
+        <label class="toggle-row">
+          <input id="inp-music-safe" type="checkbox" checked>
+          <span>Bảo vệ nhạc nền Android &amp; iPhone (không làm nhỏ Spotify / YouTube / Apple Music)</span>
         </label>
         <label class="toggle-row">
           <input id="inp-countdown" type="checkbox" checked>
@@ -758,13 +763,13 @@
       <h2 id="dlg-install-title">Cài Moe Run 100% Offline</h2>
       <p>Tắt mạng hoặc bật chế độ máy bay, bật GPS vệ tinh vẫn đo quãng đường &amp; hiện bản đồ TP. Nha Trang + TP. Buôn Ma Thuột.</p>
       <ol class="install-steps">
-        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v42-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
+        <li><strong>Khuyên dùng (Android — App .apk cài thẳng):</strong> Tải file <code>MoeRun-v43-android.apk</code> từ mục <em>GitHub Releases (android-latest)</em> để cài như app thật. Bản đồ, 50 ảnh Gym &amp; dịch vụ nền <strong>GPS vệ tinh phần cứng</strong> nằm hẳn trong máy — khóa màn hình vẫn ghi liên tục, không bao giờ mất cache.</li>
         <li><strong>Cài nhanh trên trình duyệt / iPhone (Home Screen):</strong> Mở link bằng Safari/Chrome → <em>Chia sẻ → Thêm vào MH chính</em> (giúp trình duyệt giữ bộ nhớ offline bền vững hơn).</li>
         <li>Khi chạy trên web, bật nút <strong>🔒 Khóa đen OLED</strong> thay vì tắt màn hình cứng để GPS chạy ổn định.</li>
       </ol>
       <div class="apk-update-box">
         <button id="btn-check-apk-update" class="chip-btn active" type="button">Kiểm tra bản APK mới</button>
-        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v42</div>
+        <div id="apk-update-status" class="mini-help-note" style="margin-top:5px">Phiên bản hiện tại: v43</div>
       </div>
       <div class="dialog-actions">
         <button id="btn-prompt-install" value="install" class="cta-btn cta-primary" type="button" hidden>Cài ngay</button>
@@ -1028,6 +1033,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./app.js?v=42"></script>
+  <script type="module" src="./app.js?v=43"></script>
 </body>
 </html>

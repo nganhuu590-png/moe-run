@@ -376,6 +376,57 @@ export class OfflineRoadRouter {
     return picked;
   }
 
+  // O(1)-spatial continuous road snapping for live 1Hz GPS points (continuity + heading weighted)
+  snapPoint(lat, lng, { maxSnapDistM = 30, prevBearingDeg = null, prevEdgeIdx = null } = {}) {
+    if (!this.ready || !Number.isFinite(lat) || !Number.isFinite(lng)) return { snapped: false };
+    const cands = this.findNearestSegments(lat, lng, maxSnapDistM, 6);
+    if (!cands.length) return { snapped: false };
+    const prevEdge = Number.isInteger(prevEdgeIdx) && prevEdgeIdx >= 0 ? this.edges[prevEdgeIdx] : null;
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i];
+      let score = c.proj.distM;
+      if (prevEdge) {
+        if (c.edgeIdx === prevEdgeIdx) {
+          score -= 7;
+        } else if (
+          c.edge.u === prevEdge.u ||
+          c.edge.u === prevEdge.v ||
+          c.edge.v === prevEdge.u ||
+          c.edge.v === prevEdge.v
+        ) {
+          score -= 4;
+        }
+      }
+      if (Number.isFinite(prevBearingDeg)) {
+        const b = computeBearingDeg(
+          this.nodeLat[c.edge.u],
+          this.nodeLng[c.edge.u],
+          this.nodeLat[c.edge.v],
+          this.nodeLng[c.edge.v]
+        );
+        const diffBi = Math.min(angularDiffDeg(b, prevBearingDeg), angularDiffDeg((b + 180) % 360, prevBearingDeg));
+        if (diffBi <= 35) score -= 3;
+        else if (diffBi >= 65) score += 4;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    if (!best) return { snapped: false };
+    return {
+      snapped: true,
+      lat: best.proj.lat,
+      lng: best.proj.lng,
+      distM: best.proj.distM,
+      edgeIdx: best.edgeIdx,
+      u: best.edge.u,
+      v: best.edge.v,
+    };
+  }
+
   routeBetween(lat1, lng1, lat2, lng2, opts = {}) {
     if (!this.ready) return { matched: false, reason: 'not_ready' };
     if (
@@ -388,7 +439,7 @@ export class OfflineRoadRouter {
     }
 
     const maxSnapDistM = Number.isFinite(opts.maxSnapDistM) ? opts.maxSnapDistM : 140;
-    const maxExpansions = Number.isFinite(opts.maxExpansions) ? opts.maxExpansions : 14000;
+    const maxExpansions = Number.isFinite(opts.maxExpansions) ? opts.maxExpansions : 20000;
     const maxDetourRatio = Number.isFinite(opts.maxDetourRatio) ? opts.maxDetourRatio : 3.2;
     const minChordM = Number.isFinite(opts.minChordM) ? opts.minChordM : 18;
     const maxChordM = Number.isFinite(opts.maxChordM) ? opts.maxChordM : 15000;

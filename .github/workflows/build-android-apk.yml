@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run unit tests (46 checks)
+      - name: Run unit tests (47 checks)
         run: node --test tests/tracker.test.mjs
 
       - name: Setup JDK 17 (Temurin)
@@ -88,26 +88,26 @@ jobs:
       - name: Stage APK artifact
         run: |
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_SRC" "MoeRun-v42-android.apk"
-          ls -lh MoeRun-v42-android.apk
+          cp "$APK_SRC" "MoeRun-v43-android.apk"
+          ls -lh MoeRun-v43-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MoeRun-v42-android-apk
-          path: MoeRun-v42-android.apk
+          name: MoeRun-v43-android-apk
+          path: MoeRun-v43-android.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Release (android-latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: "Moe Run Android APK (Latest Offline v42)"
+          name: "Moe Run Android APK (Latest Offline v43)"
           body: |
             Bản cài **Moe Run Android (.apk)** đóng gói sẵn **100% offline**:
-            - **Kho Máy Gym 48 bài & Giáo án 3 nhánh (`v42`, tải lười siêu nhẹ)**: 6 nhóm thiết bị (Máy khối, Cáp, Smith, Tạ đòn, Tạ đơn, Xà/Thân), hướng dẫn chỉnh máy + máy thay thế, lọc & tìm kiếm tiếng Việt tức thì, 3 nhánh Giáo án (Chạy 4 tuần · Chạy+Gym · Gym theo máy 3/4/5 buổi) — **0 KB ảnh thêm**
-            - **34 công trình Google Scholar DOI**: bổ sung Haugen (2023), Maeo (2021 & 2023), Llanos-Lagos (2024)
-            - **Gỡ 5 xung đột & nén nhẹ (`v41`)** + **Strava Segments & Replay 60fps (`v40`)** + **Mượt 60–120fps (`v39`)**
-            - **GNSS 1Hz thật + HMM Top-4 A\* + bộ đệm đĩa `gps_fix_buffer.jsonl` (14.400 điểm ~4 giờ)**
-          files: MoeRun-v42-android.apk
+            - **Sửa lỗi nhảy GPS & mất chấm (`v43`)**: khóa chống ghi đè điểm rác ±150m, lọc định vị trạm BTS ngay trong `GpsForegroundService`, chốt xác nhận 2-điểm chống teleport, giữ bám tâm bản đồ rộng hơn
+            - **Bám đường thực liên tục & khi tắt máy (`v43`)**: `snapPoint()` kéo từng điểm 1Hz về tim đường, build A\* ngay lập tức khi đang chạy/khôi phục, tự gọi `repairUnmatchedGaps()` khi mở máy & trước khi Lưu
+            - **Bảo vệ nhạc nền Android & iPhone (`v43`)**: mặc định `musicSafe: true` không làm nhỏ Spotify / YouTube / Apple Music, gom 5 chỗ `AudioContext` về `playSafeCueTone()` tự đóng, thêm nút **`🎵 Giữ nhạc to`**
+            - **Kho Máy Gym 48 bài & Giáo án 3 nhánh (`v42`)** + **34 công trình DOI**
+          files: MoeRun-v43-android.apk
           make_latest: true

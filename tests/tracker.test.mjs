@@ -360,7 +360,7 @@ test('Full Nha Trang gzipped map: old .json DELETED, .json.gz < 1 MB, all roads/
   }
 
   const swText = fs.readFileSync(path.join(APP_DIR, 'sw.js'), 'utf8');
-  assert.ok(swText.includes('moe-run-offline-v42'), 'Expected SW cache moe-run-offline-v42');
+  assert.ok(swText.includes('moe-run-offline-v43'), 'Expected SW cache moe-run-offline-v43');
   const match = swText.match(/PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   const items = Array.from(match[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   assert.ok(items.includes('./data/nhatrang-map.json.gz'));
@@ -1185,7 +1185,7 @@ test('v22 5-tab layout, dedicated Gym 3D tab, 360° camera rotation & open super
   for (const id of ['tab-run', 'tab-gym', 'tab-plan', 'tab-analytics', 'tab-history', 'view-gym', 'inline-leaderboard-list', 'version-badge']) {
     assert.ok(html.includes(`id="${id}"`), `Missing #${id} in index.html`);
   }
-  assert.ok(html.includes('v42'), 'Expected v42 badge in index.html');
+  assert.ok(html.includes('v43'), 'Expected v43 badge in index.html');
   assert.ok(html.includes('id="physique-tier-table"'), 'Expected physique-tier-table in index.html');
   assert.ok(html.includes('id="glossary-list"'), 'Expected glossary-list in index.html');
 
@@ -1428,7 +1428,7 @@ test('v27 Native Android APK project, GitHub Actions build workflow & MoeNativeG
     assert.ok(fs.existsSync(path.join(root, rel)), `Missing required Android/CI file: ${rel}`);
   }
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
-  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 42'));
+  assert.ok(gradleApp.includes('syncWebAssets') && gradleApp.includes('versionCode = 43'));
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('ACCESS_FINE_LOCATION') && manifest.includes('FOREGROUND_SERVICE_LOCATION'));
   const fgs = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
@@ -1991,7 +1991,7 @@ test('v33 iPhone Safari GPS 2-stage fallback, warm indoor badge, live debug coor
   const css = fs.readFileSync(path.join(APP_DIR, 'styles.css'), 'utf8');
   assert.ok(css.includes('.chip-btn.gps-warm'));
   const trk = fs.readFileSync(path.join(APP_DIR, 'tracker.js'), 'utf8');
-  assert.ok(trk.includes('maximumAge: 3000, timeout: 20000'));
+  assert.ok(trk.includes('maximumAge: 0, timeout: 20000'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
   assert.ok(appJs.includes('enableHighAccuracy: false, maximumAge: 60000, timeout: 10000'));
   assert.ok(appJs.includes('chip-btn gps-warm'));
@@ -2023,9 +2023,12 @@ test('v34 Continuous screen-off/phone-off auto-resume, wake-up distance bridge, 
   assert.equal(t2.elapsedMs, 210_000);
   assert.equal(t2.lastAccepted.ts, lastTsBeforeOff);
 
-  // Wake-up GPS fix ~500m further north with 65m indoor/wake accuracy MUST be accepted & bridge distance!
-  const bridge = t2.ingestSample({ lat: 12.2442, lng: 109.1967, accuracy: 65, speed: 2.8, ts: wall });
-  assert.equal(bridge.accepted, true, 'Wake-up fix after >=10s gap with acc <=75m must bridge distance');
+  // Coarse wake-up cell-tower fix (65m, 500m jump) is rejected by v43 anti-teleport guard
+  const badBridge = t2.ingestSample({ lat: 12.2442, lng: 109.1967, accuracy: 65, speed: 2.8, ts: wall });
+  assert.equal(badBridge.accepted, false, 'Coarse 65m wake-up teleport must be rejected in v43');
+  // Valid wake-up satellite fix ~500m further north with 42m accuracy bridges distance cleanly!
+  const bridge = t2.ingestSample({ lat: 12.2442, lng: 109.1967, accuracy: 42, speed: 2.8, ts: wall });
+  assert.equal(bridge.accepted, true, 'Wake-up fix after >=10s gap with acc <=45m must bridge distance');
   assert.ok(t2.distanceM - distBeforeOff >= 450 && t2.distanceM - distBeforeOff <= 560, `Expected ~500m bridged distance, got ${t2.distanceM - distBeforeOff}`);
   t2.destroy();
 
@@ -2132,7 +2135,7 @@ test('v35 Offline A* road-graph matching (Nha Trang & BMT real .json.gz), curved
   const fgs = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
   assert.ok(fgs.includes('gps_fix_buffer.jsonl') && fgs.includes('appendFixToDisk') && fgs.includes('14400'));
   const mainKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/MainActivity.kt'), 'utf8');
-  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "42.0"'));
+  assert.ok(mainKt.includes('requestBatteryUnrestricted') && mainKt.includes('getAppVersion(): String = "43.0"'));
   const manifest = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.ok(manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'));
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
@@ -2323,7 +2326,7 @@ test('v37 Proof-First Super Suite: 6 live offline verification checks (NT & BMT)
   assert.ok(swText.includes("'./proof.js'"), 'sw.js must precache ./proof.js');
   const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
   assert.ok(!html.includes('MoeRun-v34-android.apk'), 'Stale v34 APK reference must be updated');
-  assert.ok(html.includes('MoeRun-v42-android.apk'));
+  assert.ok(html.includes('MoeRun-v43-android.apk'));
   assert.ok(html.includes('id="dlg-proof-lab"') && html.includes('id="dlg-run-detail"'));
   assert.ok(html.includes('34 công trình Google Scholar DOI'));
   const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
@@ -2492,7 +2495,7 @@ test('v41 Conflict-free audit, lightweight optimized Gym assets (< 2 MB), speakV
   assert.ok(appJs.includes('clearOverlays({ keepPlanned: Boolean(activeNavRoute) })'), 'startRunImmediate must keep activeNavRoute');
   assert.ok(appJs.includes('btnMoreTools') && appJs.includes('runExtraTools'), 'Expected collapsed extra tools toggle');
   assert.ok(html.includes('id="btn-more-tools"') && html.includes('id="run-extra-tools" class="run-tools-bar run-extra-tools" hidden'));
-  assert.ok(adminHtml.includes('?v=42') && adminHtml.includes('v42'));
+  assert.ok(adminHtml.includes('?v=43') && adminHtml.includes('v43'));
 
   // 4) Dead CSS rules removed
   assert.ok(!stylesCss.includes('.gym-canvas'), 'Dead .gym-canvas CSS must be removed');
@@ -2600,4 +2603,89 @@ test('v42 Multi-Machine Gym Catalog (48 exercises, 6 equipment types), 3-Track H
   const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
   const missingV42 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
   assert.deepEqual(missingV42, [], `Missing DOM IDs after v42: ${missingV42.join(', ')}`);
+});
+
+test('v43 Anti-Teleport GPS, Live Continuous Road-Snapping, Screen-Off Auto-Repair & Music-Safe Audio (Android/iPhone)', async () => {
+  const { loadMusicSafe } = await import('../app/storage.js');
+  const { GymTempoCoach } = await import('../app/features.js');
+  const ntData = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(APP_DIR, 'data', 'nhatrang-map.json.gz'))).toString('utf8'));
+  const ntRouter = new OfflineRoadRouter().loadFromMapData(ntData);
+
+  // 1) Garbage ±180m jump / 50m/s teleport must NOT overwrite tracker.lastPosition while running
+  let mono = 0;
+  let wall = 1700200000000;
+  const tr = new RunTracker({
+    nowFn: () => mono,
+    wallClockFn: () => wall,
+    useKalman: false,
+    roadMatcher: (p1, p2, opts) => ntRouter.routeBetween(p1.lat, p1.lng, p2.lat, p2.lng, opts),
+    roadSnapper: (lat, lng, opts) => ntRouter.snapPoint(lat, lng, opts),
+  });
+  tr.start();
+  tr.handleRawPosition({ coords: { latitude: 12.2388, longitude: 109.1967, accuracy: 6, speed: 3.0 }, timestamp: wall });
+  const goodLat = tr.lastPosition.lat;
+  const goodLng = tr.lastPosition.lng;
+
+  mono += 2000; wall += 2000;
+  tr.handleRawPosition({ coords: { latitude: 12.2480, longitude: 109.2080, accuracy: 180, speed: 3.0 }, timestamp: wall });
+  assert.ok(Math.abs(tr.lastPosition.lat - goodLat) < 1e-4 && Math.abs(tr.lastPosition.lng - goodLng) < 1e-4, 'Coarse jump must not overwrite lastPosition');
+
+  // 2) Single-point 90m multipath glitch in 2s rejected by 2-fix teleport confirmation
+  mono += 2000; wall += 2000;
+  tr.handleRawPosition({ coords: { latitude: 12.2396, longitude: 109.1967, accuracy: 12, speed: 3.0 }, timestamp: wall });
+  assert.equal(tr.points.length, 1, 'Single >55m jump must wait for confirmation fix');
+
+  // Genuine continuous run along Trần Phú snaps sideways noise onto road centerline
+  const baseLat = 12.2388;
+  const baseLng = 109.1967;
+  const rawOff = ntRouter.snapPoint(baseLat + 0.001, baseLng + 0.00011, { maxSnapDistM: 30 });
+  assert.equal(rawOff.snapped, true, 'snapPoint must snap off-road noise to Trần Phú');
+  assert.ok(rawOff.distM > 1 && rawOff.distM < 30);
+  const cont = ntRouter.snapPoint(baseLat + 0.0015, baseLng + 0.00010, { maxSnapDistM: 30, prevEdgeIdx: rawOff.edgeIdx, prevBearingDeg: 0 });
+  assert.equal(cont.snapped, true);
+
+  mono += 3000; wall += 3000;
+  tr.handleRawPosition({ coords: { latitude: 12.2390, longitude: 109.1968, accuracy: 7, speed: 3.2 }, timestamp: wall });
+  assert.ok(tr.points.length >= 2);
+  tr.destroy();
+
+  // 3) repairUnmatchedGaps retroactively restores curved street points across screen-off gap
+  const trGap = new RunTracker({ nowFn: () => mono, wallClockFn: () => wall, useKalman: false });
+  trGap.start();
+  trGap.points = [
+    { lat: 12.2388, lng: 109.1967, ts: wall, acc: 8, speed: 3.0, cumDist: 0 },
+    { lat: 12.2484, lng: 109.1963, ts: wall + 300_000, acc: 10, speed: 3.5, cumDist: haversineMeters(12.2388, 109.1967, 12.2484, 109.1963) },
+  ];
+  trGap.startedAtWall = wall;
+  trGap.lastAccepted = trGap.points[1];
+  const rep = trGap.repairUnmatchedGaps(ntRouter);
+  assert.equal(rep.changed, true, 'repairUnmatchedGaps must snap straight-line screen-off gap');
+  assert.ok(rep.gapsMatched >= 1 && trGap.points.length >= 2);
+  trGap.destroy();
+
+  // 4) Music-Safe default (zero WAV/MediaSession hijack) & auto-closing AudioContext
+  assert.equal(loadMusicSafe(), true, 'Music-safe mode must default to true');
+  const ka = new BackgroundKeepAlive({ enabled: true });
+  assert.equal(ka.musicSafe, true);
+  assert.equal(ka.start(), false);
+  const gtc = new GymTempoCoach();
+  gtc.stop();
+
+  const appJs = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
+  const featJs = fs.readFileSync(path.join(APP_DIR, 'features.js'), 'utf8');
+  const mapJs = fs.readFileSync(path.join(APP_DIR, 'map.js'), 'utf8');
+  const fgsKt = fs.readFileSync(path.join(ROOT_DIR, 'android/app/src/main/java/com/nganmoe/moerun/GpsForegroundService.kt'), 'utf8');
+  const html = fs.readFileSync(path.join(APP_DIR, 'index.html'), 'utf8');
+
+  assert.equal((appJs.match(/new AudioCtx\(/g) || []).length, 1, 'app.js must only create AudioContext inside playSafeCueTone');
+  assert.ok(appJs.includes('function playSafeCueTone(') && appJs.includes('ctx.close'), 'playSafeCueTone must close AudioContext');
+  assert.ok(featJs.includes('this.ctx.close'), 'GymTempoCoach.stop must close AudioContext');
+  assert.ok(appJs.includes('repairUnmatchedGaps(') && appJs.includes('setRoadSnapper('));
+  assert.ok(mapJs.includes('0.14'), 'map.js must widen inCity bbox margin to 0.14');
+  assert.ok(fgsKt.includes('if (acc > maxAccAllowed) return'), 'GpsForegroundService must filter bad fixes before buffering');
+  assert.ok(html.includes('id="btn-music-safe"') && html.includes('id="inp-music-safe"'));
+
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]));
+  const missingV43 = Array.from(appJs.matchAll(/\$\('([^']+)'\)/g)).map((m) => m[1]).filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingV43, [], `Missing DOM IDs after v43: ${missingV43.join(', ')}`);
 });

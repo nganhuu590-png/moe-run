@@ -279,6 +279,10 @@ export class GymTempoCoach {
       clearTimeout(this.timerId);
       this.timerId = null;
     }
+    if (this.ctx) {
+      try { this.ctx.close?.().catch?.(() => {}); } catch { /* ignore */ }
+      this.ctx = null;
+    }
     this.onPhase('');
   }
 }

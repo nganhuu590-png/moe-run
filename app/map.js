@@ -363,8 +363,8 @@ export class OfflineVectorMap {
         }
       }
       const inCity = this.bbox &&
-        pos.lng >= this.bbox[0] - 0.05 && pos.lng <= this.bbox[2] + 0.05 &&
-        pos.lat >= this.bbox[1] - 0.05 && pos.lat <= this.bbox[3] + 0.05;
+        pos.lng >= this.bbox[0] - 0.14 && pos.lng <= this.bbox[2] + 0.14 &&
+        pos.lat >= this.bbox[1] - 0.14 && pos.lat <= this.bbox[3] + 0.14;
       if ((this.followGps && inCity) || (!this.hasAutoCenteredGps && inCity)) {
         const targetZoom = (!this.hasAutoCenteredGps && this.zoom < 14.5) ? 14.8 : this.zoom;
         this.flyTo(pos.lat, pos.lng, targetZoom, this.hasAutoCenteredGps ? 260 : 320);
@@ -382,14 +382,14 @@ export class OfflineVectorMap {
     this.followGps = Boolean(follow);
     if (this.followGps && this.gps) {
       const inCity = !this.bbox || (
-        this.gps.lng >= this.bbox[0] - 0.05 && this.gps.lng <= this.bbox[2] + 0.05 &&
-        this.gps.lat >= this.bbox[1] - 0.05 && this.gps.lat <= this.bbox[3] + 0.05
+        this.gps.lng >= this.bbox[0] - 0.14 && this.gps.lng <= this.bbox[2] + 0.14 &&
+        this.gps.lat >= this.bbox[1] - 0.14 && this.gps.lat <= this.bbox[3] + 0.14
       );
       if (inCity) {
         this.flyTo(this.gps.lat, this.gps.lng, this.zoom < 14.6 ? 15.0 : this.zoom, 280);
         return;
       }
-      this.followGps = false;
+      // Keep followGps armed so the dot snaps back cleanly once a valid in-city fix arrives
     }
     this.requestRender();
   }
